@@ -184,6 +184,8 @@ const RESEARCH={
   armor:  {name:'Thicker armour',  note:'-10% damage taken', max:3, time:30, cost:l=>[80+50*l,90+50*l]}
 };
 const BUILD_MENU=['farm','training','tavern','forge','tower'];
+// Fog of war: how far the player's units and buildings see, in tiles. Troops see at least as far as they auto-attack (AGGRO, about 6.6 tiles).
+const SIGHT={worker:5,warrior:7,marksman:7,mage:7,hero:8,keep:9,farm:4,training:5,tavern:5,forge:5,tower:8,site:3};
 const AURA_R=150, AURA=0.15, AGGRO=210, PLAY_BONUS=0.10, ECON_CARRY=3;
 // Gold shop tracks (levels read from chain by net.js): [Combat, Vitality, Fortune, Luck]
 const SHOP_DMG=0.05, SHOP_HP=0.05, SHOP_CARRY=1, SHOP_LUCK=0.02;
@@ -205,17 +207,20 @@ const inMap=(x,y)=>x>=0&&y>=0&&x<MW&&y<MH;
 function blocked(x,y){return !inMap(x,y)||G.terrain[idx(x,y)]!==GRASS||G.occ[idx(x,y)]!==0}
 const mirror=(tx,ty,w,h)=>({tx:MW-tx-w,ty:MH-ty-h});
 
+const newFog=()=>({vis:new Uint8Array(N),seen:new Uint8Array(N),when:new Float32Array(N).fill(-1),mem:new Map(),t:0,ver:0});
 function newGame(seed,level){
   const L=AI_LEVEL[level]||AI_LEVEL.easy;
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
        ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
        players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0},alarm:null,leader:null,shop:[0,0,0,0]})),
-       ai:{t:0,wave:L.wave,attacking:false,L}};
+       ai:{t:0,wave:L.wave,attacking:false,L},
+       fog:newFog(),fogAI:newFog(),treeVer:0};   // what each side has seen: see updateVision
     genMap(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected
   }
+  {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
   for(const owner of [0,1]){
     const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner);
     for(let i=0;i<5;i++){
@@ -224,6 +229,7 @@ function newGame(seed,level){
       if(i<3) gatherOre(u); else gatherTimberNear(u);
     }
   }
+  updateVision();
   return G;
 }
 
@@ -423,7 +429,7 @@ function doGather(u,o,dt){
       const i=idx(o.tx,o.ty); const take=Math.min(carryOf(u.owner),G.treeAmt[i]);
       if(take<=0||G.terrain[i]!==TREE){o.phase='go';return}
       G.treeAmt[i]-=take;u.carry=take;u.carryType='timber';
-      if(G.treeAmt[i]<=0) G.terrain[i]=GRASS;
+      if(G.treeAmt[i]<=0){G.terrain[i]=GRASS;G.treeVer++}
     }
     o.phase='ret';u.path=null;
   }else{
@@ -576,6 +582,47 @@ function separate(){
 }
 function nudge(u,dx,dy){const nx=u.x+dx,ny=u.y+dy; if(!blocked((nx/T)|0,(ny/T)|0)){u.x=nx;u.y=ny}}
 
+/* Fog of war. Each side has its own: G.fog is the player's, G.fogAI the AI's.
+   vis: tiles seen right now; seen: tiles ever explored; when: when each tile was last seen; mem: enemy buildings as last seen.
+   Trees block sight, except from the Keep and towers, which are tall enough to see over them.
+   It uses no randomness, so a given seed still plays out the same every time. */
+const DISCS=[], RAYS=[];
+function disc(r){if(DISCS[r])return DISCS[r];const o=[];for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r+r)o.push(x,y);return DISCS[r]=o}
+// for every tile in a disc, the tiles on the straight line to it (ends left out): a tree on any of them hides the tile
+const rnd=v=>Math.sign(v)*Math.round(Math.abs(v));
+function rays(r){if(RAYS[r])return RAYS[r];const d=disc(r),out=[];
+  for(let i=0;i<d.length;i+=2){const x=d[i],y=d[i+1],n=Math.max(Math.abs(x),Math.abs(y)),mid=[];for(let k=1;k<n;k++)mid.push(rnd(x*k/n),rnd(y*k/n));out.push({x,y,mid})}
+  return RAYS[r]=out}
+function sightOf(e){
+  if(e.kind==='unit') return UNIT[e.type].hero?SIGHT.hero:SIGHT[e.type];
+  return (e.done?SIGHT[e.type]:SIGHT.site)+(e.w>>1);
+}
+// the tiles one unit or building sees, kept until it moves to another tile, finishes building, or a tree is felled
+function sightList(e){
+  const r=sightOf(e), cx=(e.x/T)|0, cy=(e.y/T)|0, tall=e.kind==='bld'&&e.done&&(e.type==='keep'||e.type==='tower');
+  const key=cx+','+cy+','+r+','+(tall?-1:G.treeVer);
+  if(e.sight&&e.sight.key===key) return e.sight.list;
+  const out=[];
+  for(const ry of rays(r)){
+    const x=cx+ry.x,y=cy+ry.y; if(!inMap(x,y)) continue;
+    let ok=true;
+    if(!tall) for(let j=0;j<ry.mid.length;j+=2){const mx=cx+ry.mid[j],my=cy+ry.mid[j+1]; if(inMap(mx,my)&&G.terrain[idx(mx,my)]===TREE){ok=false;break}}
+    if(ok) out.push(idx(x,y));
+  }
+  e.sight={key,list:out}; return out;
+}
+function bldVisible(b,F){const v=(F||G.fog).vis;for(let y=b.ty;y<b.ty+b.h;y++)for(let x=b.tx;x<b.tx+b.w;x++)if(v[idx(x,y)])return true;return false}
+function visionFor(o){
+  const F=o?G.fogAI:G.fog, vis=F.vis, seen=F.seen, when=F.when, foe=enemyOf(o); vis.fill(0);
+  for(const e of G.ents){ if(e.owner!==o||e.dead) continue; for(const k of sightList(e)){vis[k]=1;seen[k]=1;when[k]=G.time} }
+  // enemy buildings are remembered as last seen, and forgotten once their ground is seen without them
+  for(const e of G.ents) if(e.kind==='bld'&&e.owner===foe&&!e.dead&&bldVisible(e,F))
+    F.mem.set(e.id,{id:e.id,kind:'bld',type:e.type,owner:foe,tx:e.tx,ty:e.ty,w:e.w,h:e.h,x:e.x,y:e.y,done:e.done,prog:e.prog,hp:e.hp,maxHp:e.maxHp,queue:[],research:null,ghost:true});
+  for(const [id,m] of F.mem){const e=G.byId.get(id); if((!e||e.dead)&&bldVisible(m,F)) F.mem.delete(id)}
+  F.ver++;
+}
+function updateVision(){visionFor(0);visionFor(1)}
+
 function tick(dt){
   if(G.over) return;
   G.time+=dt;
@@ -586,12 +633,15 @@ function tick(dt){
     G.ents=G.ents.filter(e=>{if(e.dead)G.byId.delete(e.id);return !e.dead});
     for(const o of [0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over={winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
   }
+  G.fog.t-=dt; if(G.fog.t<=0){G.fog.t=0.1;updateVision()}
   for(const f of G.fx) f.t-=dt;
   if(G.fx.length) G.fx=G.fx.filter(f=>f.t>0);
   G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}
 }
 
-/* ---------- 5. AI opponent (same rules as the player, no cheating) ---------- */
+/* ---------- 5. AI opponent (same rules as the player, and the same fog of war) ----------
+   It attacks only what its own units and buildings have seen (G.fogAI). With nothing seen it marches on the corner opposite
+   its Keep, where a player would look first on a mirrored map, then searches the ground it has seen least recently. */
 function aiAssign(u){
   const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===1&&e.type==='worker'&&e.order.t==='gather');
   const tim=ws.filter(w=>w.order.res==='timber').length;
@@ -621,6 +671,15 @@ function aiBuild(type){
   w.prev=w.order.t==='gather'?{res:w.order.res,tx:w.order.tx,ty:w.order.ty}:null;
   w.order={t:'build',bid:b.id};w.path=null; return true;
 }
+// Where to look for the player: first the corner opposite the AI's Keep, then the open ground seen longest ago, nearer first.
+function aiSearch(units){
+  const F=G.fogAI, g=G.ai.guess;
+  if(g&&!F.seen[idx((g.x/T)|0,(g.y/T)|0)]) return g;
+  let cx=0,cy=0; for(const u of units){cx+=u.x;cy+=u.y} cx/=units.length*T; cy/=units.length*T;
+  let best=-1,bs=-1e9;
+  for(let i=0;i<N;i++){ if(G.terrain[i]!==GRASS||G.occ[i]) continue; const s=(G.time-F.when[i])-3*Math.hypot(i%MW-cx,((i/MW)|0)-cy); if(s>bs){bs=s;best=i} }
+  return best<0?null:tileC(best);
+}
 function aiTick(){
   const mine=G.ents.filter(e=>e.owner===1), P=G.players[1], A=G.ai, L=A.L;
   const blds=t=>mine.filter(e=>e.kind==='bld'&&e.type===t), done=t=>blds(t).filter(b=>b.done);
@@ -647,14 +706,15 @@ function aiTick(){
   if(tav&&L.hero&&!hasHero(1)) train(1,tav,['hero_warrior','hero_marksman','hero_mage'][(G.rand()*3)|0]);
   const forge=done('forge')[0];
   if(forge&&!forge.research&&P.ore>L.researchOre&&G.time>L.first){const k=P.up.weapons<=P.up.armor?'weapons':'armor'; if(P.up[k]<L.maxUp) research(1,forge,k)}
-  // attack and defend
-  const foes=G.ents.filter(e=>e.owner===0);
+  // attack and defend, knowing only what it has seen
+  const F=G.fogAI, known=[...F.mem.values()], seenFoes=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&F.vis[idx((e.x/T)|0,(e.y/T)|0)]);
   if(!A.attacking&&army.length>=A.wave&&G.time>Math.max(L.first,A.nextAttack||0)){A.attacking=true;A.wave=Math.min(L.army,A.wave+L.grow)}
   if(A.attacking&&army.length<3){A.attacking=false;A.nextAttack=G.time+L.rest}   // a beaten wave is followed by a pause
   if(A.attacking){
-    for(const u of army) if(u.order.t==='idle'){
-      const t=nearest(foes.filter(e=>e.kind==='bld'),u.x,u.y)||nearest(foes,u.x,u.y);
-      if(t){u.order={t:'amove',x:t.x,y:t.y}; if(!goTo(u,t.x,t.y)) u.order={t:'idle'}}
+    const idle=army.filter(u=>u.order.t==='idle'), goal=idle.length&&!known.length&&!seenFoes.length?aiSearch(idle):null;
+    for(const u of idle){
+      const t=nearest(known,u.x,u.y)||nearest(seenFoes,u.x,u.y)||goal;
+      if(t){u.order={t:'amove',x:t.x,y:t.y}; if(!goTo(u,t.x,t.y)){u.order={t:'idle'}; if(t===goal) F.when[idx((t.x/T)|0,(t.y/T)|0)]=G.time}}   // unreachable: look elsewhere next time
     }
   }else if(P.alarm&&G.time-P.alarm.time<6){
     for(const u of army) if(u.order.t==='idle'&&Math.hypot(u.x-P.alarm.x,u.y-P.alarm.y)>120){
@@ -719,6 +779,34 @@ let cv,ctx,mini,mctx,vw=1,vh=1,dpr=1,terrainCv=null;
 const cam={x:0,y:0,z:1};
 const ui={sel:[],placing:null,box:null,paused:true,started:false,lastTap:null,idleI:0,touch:false,keys:new Set()};
 const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
+// Fog of war on screen and in input. DDWC.ui.fog=false shows the whole map, for testing.
+const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog;
+const tileVis=(tx,ty)=>inMap(tx,ty)&&G.fog.vis[idx(tx,ty)]===1;
+const seeAt=(x,y)=>!fogOn()||tileVis((x/T)|0,(y/T)|0);
+const seenTile=(tx,ty)=>!fogOn()||(inMap(tx,ty)&&G.fog.seen[idx(tx,ty)]===1);
+function areaSeen(tx,ty,w,h){for(let y=ty;y<ty+h;y++)for(let x=tx;x<tx+w;x++)if(!seenTile(x,y))return false;return true}
+// What the player knows of an entity: the entity itself, its last-seen copy (an enemy building in fog), or nothing.
+function known(e){
+  if(!e||!fogOn()||e.owner!==1) return e||null;
+  if(e.kind==='unit') return seeAt(e.x,e.y)?e:null;
+  return bldVisible(e)?e:G.fog.mem.get(e.id)||null;
+}
+// The fog is worked out one pixel per tile, then smoothed once into a larger canvas with one step per art pixel (16 per tile),
+// which is drawn unsmoothed each frame: a soft edge in the game's chunky pixel manner, about five times cheaper than smoothing the whole screen every frame.
+let fogCv=null,fogBig=null,fogVer=-1,fogSrc=null,fogLast=null;
+const FOG_DIM=140, FOG_RES=16;
+function fogTexture(){
+  const F=G.fog;
+  if(!fogCv){fogCv=document.createElement('canvas');fogCv.width=MW;fogCv.height=MH;fogBig=document.createElement('canvas');fogBig.width=MW*FOG_RES;fogBig.height=MH*FOG_RES}
+  if(F===fogSrc&&F.ver===fogVer) return fogBig;
+  const fresh=F!==fogSrc; fogSrc=F;fogVer=F.ver;
+  const g=fogCv.getContext('2d'),im=g.createImageData(MW,MH),d=im.data;
+  for(let i=0;i<N;i++){d[i*4]=12;d[i*4+1]=15;d[i*4+2]=10;d[i*4+3]=!F.seen[i]?255:F.vis[i]?0:FOG_DIM}
+  if(!fresh&&fogLast){let same=true;for(let i=3;i<d.length;i+=4)if(d[i]!==fogLast[i]){same=false;break} if(same) return fogBig}
+  fogLast=d;g.putImageData(im,0,0);
+  const bg=fogBig.getContext('2d');bg.clearRect(0,0,fogBig.width,fogBig.height);bg.imageSmoothingEnabled=true;bg.drawImage(fogCv,0,0,fogBig.width,fogBig.height);
+  return fogBig;
+}
 const hash=(x,y)=>{let h=Math.imul((x|0)+(G?G.seed:0)|0,0x27d4eb2d)^Math.imul((y|0)+7,0x165667b1);h=Math.imul(h^h>>>15,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return((h^h>>>16)>>>0)/4294967296};
 
 /* Pixel art is drawn by code at half resolution and scaled up 2x unsmoothed, so it sits with the 26px hero portraits. */
@@ -1002,7 +1090,7 @@ function drawBuilding(b,selected){
   const c=TEAM[b.owner], x=b.tx*T, y=b.ty*T, w=b.w*T, h=b.h*T, sp=bldSprite(b.type,b.owner), top=BLD_TOP[b.type]*2;
   ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(b.x+4,y+h-3,w*0.54,h*0.2,0,0,7);ctx.fill();
   ctx.imageSmoothingEnabled=false;const sw=sp.width*2,sh2=sp.height*2,sx0=x-2,sy0=y-top-2;
-  if(b.done){ctx.drawImage(sp,sx0,sy0,sw,sh2);bldLife(b,sx0+2,sy0+2)}
+  if(b.done){ctx.drawImage(sp,sx0,sy0,sw,sh2);if(!b.ghost)bldLife(b,sx0+2,sy0+2)}       // a ghost is an enemy building as last seen, so nothing moves on it
   else{
     const cut=Math.round(sp.height*(1-clamp(b.prog,0.08,1)));
     ctx.globalAlpha=0.22;ctx.drawImage(sp,sx0,sy0,sw,sh2);ctx.globalAlpha=1;
@@ -1012,9 +1100,22 @@ function drawBuilding(b,selected){
     ctx.fillStyle=WOOD[0];ctx.fillRect(x,sy0+cut*2-2,w,1);
   }
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,w-2,h-2)}
+  if(b.ghost) return;
   if(selected||b.hp<b.maxHp) drawHp(b.x,y-top-8,w*0.8,b.hp/b.maxHp);
   const p=!b.done?b.prog:b.queue.length?b.qprog:b.research?b.research.prog:-1;
   if(p>=0){ctx.fillStyle='#000a';ctx.fillRect(x+6,y+h-9,w-12,6);ctx.fillStyle=!b.done?'#e3ab3c':c.body;ctx.fillRect(x+7,y+h-8,(w-14)*clamp(p,0,1),4)}
+}
+// Roofs rise into the rows above a building's footprint, which the fog may cover even when part of the building is seen.
+// After the fog is drawn, every building the player knows is drawn again on top, down to its bottom row (dimmed if it is only remembered).
+function dimSprite(type,owner){const k='d'+type+owner;if(SPRITES[k])return SPRITES[k];const sp=bldSprite(type,owner),c=document.createElement('canvas');c.width=sp.width;c.height=sp.height;
+  const g=c.getContext('2d');g.drawImage(sp,0,0);g.globalCompositeOperation='source-atop';g.fillStyle=`rgba(12,15,10,${FOG_DIM/255})`;g.fillRect(0,0,c.width,c.height);return SPRITES[k]=c}
+function roofHidden(b){const v=G.fog.vis,rows=Math.ceil(BLD_TOP[b.type]*2/T);for(let y=b.ty-rows;y<b.ty+b.h-1;y++)for(let x=b.tx;x<b.tx+b.w;x++)if(!v[idx(clamp(x,0,MW-1),clamp(y,0,MH-1))])return true;return false}
+function drawRoof(b,selected){
+  const top=BLD_TOP[b.type]*2, sp=b.ghost?dimSprite(b.type,b.owner):bldSprite(b.type,b.owner), x=b.tx*T, y=b.ty*T, sx0=x-2, sy0=y-top-2, rows=top/2+1+(b.h-1)*T/2;   // everything above the footprint's bottom row: no unit stands there, so nothing should cover it
+  ctx.imageSmoothingEnabled=false;ctx.drawImage(sp,0,0,sp.width,rows,sx0,sy0,sp.width*2,rows*2);
+  if(b.ghost) return;
+  bldLife(b,sx0+2,sy0+2);
+  if(selected||b.hp<b.maxHp) drawHp(b.x,y-top-8,b.w*T*0.8,b.hp/b.maxHp);
 }
 function drawMine(m,selected){
   const x=m.tx*T,y=m.ty*T;
@@ -1034,16 +1135,18 @@ function render(){
   ctx.save();ctx.scale(cam.z,cam.z);ctx.translate(-cam.x,-cam.y);
   const x0=Math.max(0,cam.x),y0=Math.max(0,cam.y),x1=Math.min(WW,cam.x+vw/cam.z),y1=Math.min(WH,cam.y+vh/cam.z);
   if(x1>x0&&y1>y0){ctx.imageSmoothingEnabled=false;ctx.drawImage(terrainCv,x0/2,y0/2,(x1-x0)/2,(y1-y0)/2,x0,y0,x1-x0,y1-y0)}
-  const sel=new Set(ui.sel);
+  const sel=new Set(ui.sel), fog=fogOn();
   const tx0=Math.max(0,(x0/T|0)-1),tx1=Math.min(MW-1,(x1/T|0)+1),ty0=Math.max(0,(y0/T|0)-1),ty1=Math.min(MH-1,(y1/T|0)+1);
-  // rally lines
-  for(const id of ui.sel){const b=G.byId.get(id); if(b&&b.kind==='bld'&&b.rally){ctx.strokeStyle='#9cff8a99';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.rally.x,b.rally.y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#9cff8a';ctx.beginPath();ctx.arc(b.rally.x,b.rally.y,5,0,7);ctx.fill()}}
   const vis=e=>e.x>x0-80&&e.x<x1+80&&e.y>y0-80&&e.y<y1+80;
-  for(const e of G.ents) if(e.kind==='mine'&&vis(e)) drawMine(e,sel.has(e.id));
+  for(const e of G.ents) if(e.kind==='mine'&&vis(e)&&seenTile((e.x/T)|0,(e.y/T)|0)) drawMine(e,sel.has(e.id));
+  // enemy buildings out of sight are drawn as last seen, including ones destroyed since
+  const shown=[];
+  for(const e of G.ents) if(e.kind==='bld'){const k=known(e); if(k) shown.push(k)}
+  if(fog) for(const m of G.fog.mem.values()) if(!G.byId.has(m.id)) shown.push(m);
   // buildings are tall now: draw them row by row with the trees and units so nearer things cover farther ones
-  const bs=G.ents.filter(e=>e.kind==='bld'&&e.x>x0-120&&e.x<x1+120&&e.y>y0-120&&e.y<y1+160).sort((a,b)=>(a.ty+a.h)-(b.ty+b.h));let bi=0;
+  const bs=shown.filter(e=>e.x>x0-120&&e.x<x1+120&&e.y>y0-120&&e.y<y1+160).sort((a,b)=>(a.ty+a.h)-(b.ty+b.h));let bi=0;
   while(bi<bs.length&&bs[bi].ty+bs[bi].h-1<ty0){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
-  const us=G.ents.filter(e=>e.kind==='unit'&&vis(e)).sort((a,b)=>a.y-b.y);
+  const us=G.ents.filter(e=>e.kind==='unit'&&vis(e)&&(e.owner===0||seeAt(e.x,e.y))).sort((a,b)=>a.y-b.y);
   let ui_=0;
   for(let y=ty0;y<=ty1;y++){
     for(let x=tx0;x<=tx1;x++) if(G.terrain[idx(x,y)]===TREE) drawTree(x,y);
@@ -1053,8 +1156,10 @@ function render(){
   while(bi<bs.length){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
   while(ui_<us.length){drawUnit(us[ui_],sel.has(us[ui_].id));ui_++}
   // hero auras for the player's selected hero
-  for(const id of ui.sel){const u=G.byId.get(id); if(u&&u.kind==='unit'&&UNIT[u.type].hero&&!UNIT[u.type].econ){ctx.strokeStyle='#f1c45355';ctx.lineWidth=1.5;ctx.setLineDash([4,7]);ctx.beginPath();ctx.arc(u.x,u.y,AURA_R,0,7);ctx.stroke();ctx.setLineDash([])}}
+  for(const id of ui.sel){const u=G.byId.get(id); if(u&&u.owner===0&&u.kind==='unit'&&UNIT[u.type].hero&&!UNIT[u.type].econ){ctx.strokeStyle='#f1c45355';ctx.lineWidth=1.5;ctx.setLineDash([4,7]);ctx.beginPath();ctx.arc(u.x,u.y,AURA_R,0,7);ctx.stroke();ctx.setLineDash([])}}
   for(const f of G.fx){
+    if(f.k==='ping') continue;                       // drawn over the fog below
+    if(fog&&(f.k==='shot'?f.owner!==0&&!seeAt(f.x0,f.y0)&&!seeAt(f.x1,f.y1):!seeAt(f.x,f.y))) continue;   // fights out of sight stay hidden
     if(f.k==='shot'){
       const p=1-clamp(f.t/(f.d||0.14),0,1), dx=f.x1-f.x0, dy=f.y1-f.y0, an=Math.atan2(dy,dx);
       if(!f.seen){f.seen=1; if(!f.far) chips(f.x1,f.y1,3,['#ffffff','#ffe08a','#dfe6ea'],90)}
@@ -1070,17 +1175,29 @@ function render(){
       }
     }
     else if(f.k==='puff'){if(!f.seen){f.seen=1;chips(f.x,f.y,f.big?18:7,['#d7c39a','#ad906e','#74665b','#efe2c4'],f.big?220:120)}const a=clamp(f.t/0.5,0,1),r=(f.big?46:16)*(1.3-a);ctx.fillStyle=`rgba(215,195,154,${a*0.45})`;ctx.beginPath();ctx.arc(f.x,f.y,r,0,7);ctx.fill()}
-    else if(f.k==='ping'){const a=clamp(f.t/0.45,0,1);ctx.strokeStyle=`rgba(${f.col},${a})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(f.x,f.y,6+(1-a)*16,0,7);ctx.stroke()}
   }
   {const now=performance.now(),dt=ui.paused?0:Math.min(0.05,(now-(render.last||now))/1000);render.last=now;
    for(let i=PFX.length-1;i>=0;i--){const q=PFX[i];q.t-=dt;if(q.t<=0){PFX.splice(i,1);continue}q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=260*dt;ctx.fillStyle=INK;ctx.fillRect(q.x-2,q.y-2,4,4);ctx.fillStyle=q.c;ctx.fillRect(q.x-1,q.y-1,2,2)}
    if(PFX.length>400) PFX.length=0}
+  // fog of war over the world
+  if(fog){
+    const fc=fogTexture();ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(fc,0,0,fc.width,fc.height,0,0,WW,WH);
+    // trees and roofs on the edge rows and columns reach past the map: the edge fog is stretched out to cover them
+    ctx.drawImage(fc,0,0,fc.width,1,0,-2*T,WW,2*T);ctx.drawImage(fc,0,fc.height-1,fc.width,1,0,WH,WW,T);
+    ctx.drawImage(fc,0,0,1,fc.height,-T,0,T,WH);ctx.drawImage(fc,fc.width-1,0,1,fc.height,WW,0,T,WH);
+    for(const b of bs) if(b.done&&roofHidden(b)) drawRoof(b,sel.has(b.id));
+    ctx.imageSmoothingEnabled=false;
+  }
+  // over the fog: rally lines, order pings and the building footprint
+  for(const id of ui.sel){const b=G.byId.get(id); if(b&&b.kind==='bld'&&b.owner===0&&b.rally){ctx.strokeStyle='#9cff8a99';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.rally.x,b.rally.y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#9cff8a';ctx.beginPath();ctx.arc(b.rally.x,b.rally.y,5,0,7);ctx.fill()}}
+  for(const f of G.fx) if(f.k==='ping'){const a=clamp(f.t/0.45,0,1);ctx.strokeStyle=`rgba(${f.col},${a})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(f.x,f.y,6+(1-a)*16,0,7);ctx.stroke()}
   if(ui.placing){
-    const p=ui.placing,d=BLD[p.type]; p.ok=canPlace(p.type,p.tx,p.ty);
+    const p=ui.placing,d=BLD[p.type],seen=areaSeen(p.tx,p.ty,d.w,d.h); p.ok=seen&&canPlace(p.type,p.tx,p.ty);
     ctx.fillStyle=p.ok?'rgba(123,214,107,.38)':'rgba(229,87,77,.42)';ctx.strokeStyle=p.ok?'#7bd66b':'#e5574d';ctx.lineWidth=2;
     ctx.fillRect(p.tx*T,p.ty*T,d.w*T,d.h*T);ctx.strokeRect(p.tx*T,p.ty*T,d.w*T,d.h*T);
-    ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.name,(p.tx+d.w/2)*T,(p.ty+d.h/2)*T-(p.ok?8:0));
-    if(p.ok){ctx.font='600 11px sans-serif';ctx.fillText('Tap again to build',(p.tx+d.w/2)*T,(p.ty+d.h/2)*T+9)}
+    ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.name,(p.tx+d.w/2)*T,(p.ty+d.h/2)*T-(p.ok||!seen?8:0));
+    if(p.ok||!seen){ctx.font='600 11px sans-serif';ctx.fillText(p.ok?'Tap again to build':'Not explored',(p.tx+d.w/2)*T,(p.ty+d.h/2)*T+9)}
   }
   ctx.restore();
   if(ui.box){const b=ui.box;ctx.strokeStyle='#9cff8a';ctx.fillStyle='rgba(156,255,138,.12)';ctx.lineWidth=1.5;ctx.fillRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0)}
@@ -1089,11 +1206,17 @@ let miniT=0;
 function renderMini(){
   const W=mini.width,H=mini.height,sx=W/MW,sy=H/MH;
   mctx.fillStyle='#25331f';mctx.fillRect(0,0,W,H);
-  for(let i=0;i<N;i++){const t=G.terrain[i]; if(t===GRASS) continue; mctx.fillStyle=t===TREE?'#15220f':'#5a5d54';mctx.fillRect((i%MW)*sx,((i/MW)|0)*sy,sx+.5,sy+.5)}
-  for(const e of G.ents){
+  const fog=fogOn();
+  for(let i=0;i<N;i++){const t=G.terrain[i]; if(t===GRASS||fog&&!G.fog.seen[i]) continue; mctx.fillStyle=t===TREE?'#15220f':'#5a5d54';mctx.fillRect((i%MW)*sx,((i/MW)|0)*sy,sx+.5,sy+.5)}
+  for(const e0 of G.ents){
+    const e=e0.kind==='mine'?(seenTile((e0.x/T)|0,(e0.y/T)|0)?e0:null):known(e0); if(!e) continue;
     if(e.kind==='mine'){mctx.fillStyle=e.amount>0?'#e3ab3c':'#555';mctx.fillRect(e.tx*sx,e.ty*sy,2*sx,2*sy)}
     else if(e.kind==='bld'){mctx.fillStyle=TEAM[e.owner].body;mctx.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
     else{mctx.fillStyle=TEAM[e.owner].body;mctx.fillRect(e.x/T*sx-2,e.y/T*sy-2,4,4)}
+  }
+  if(fog){
+    for(const m of G.fog.mem.values()) if(!G.byId.has(m.id)){mctx.fillStyle=TEAM[1].body;mctx.fillRect(m.tx*sx,m.ty*sy,m.w*sx,m.h*sy)}
+    const fc=fogTexture();mctx.imageSmoothingEnabled=true;mctx.drawImage(fc,0,0,fc.width,fc.height,0,0,W,H);
   }
   mctx.strokeStyle='#fff';mctx.lineWidth=2;mctx.strokeRect(cam.x/T*sx,cam.y/T*sy,vw/cam.z/T*sx,vh/cam.z/T*sy);
 }
@@ -1103,10 +1226,11 @@ const mySel=()=>ui.sel.map(id=>G.byId.get(id)).filter(e=>e&&e.owner===0);
 function select(ids){ui.sel=ids;if(ui.placing&&!mySel().some(e=>e.type==='worker')) cancelPlace()}
 function entityAt(wx,wy){
   let best=null,bd=1e9; const pad=ui.touch?12:5;
-  for(const e of G.ents){ if(e.kind!=='unit') continue; const d=Math.hypot(e.x-wx,e.y-wy); if(d<e.r+pad&&d<bd){bd=d;best=e} }
+  for(const e of G.ents){ if(e.kind!=='unit'||!known(e)) continue; const d=Math.hypot(e.x-wx,e.y-wy); if(d<e.r+pad&&d<bd){bd=d;best=e} }
   if(best) return best;
-  const tx=(wx/T)|0,ty=(wy/T)|0; if(!inMap(tx,ty)) return null;
-  const id=G.occ[idx(tx,ty)]; return id?G.byId.get(id):null;
+  const tx=(wx/T)|0,ty=(wy/T)|0; if(!inMap(tx,ty)||!seenTile(tx,ty)) return null;    // nothing to tap on unexplored ground
+  const id=G.occ[idx(tx,ty)], e=id?G.byId.get(id):null;
+  return e&&(e.kind==='mine'||known(e))?e:null;        // an enemy building in fog can be tapped only where it was seen
 }
 function ping(x,y,col){G.fx.push({k:'ping',x,y,t:0.45,col:col||'156,255,138'})}
 function command(units,e,wx,wy){
@@ -1123,7 +1247,7 @@ function command(units,e,wx,wy){
     ping(e.x,e.y);return;
   }
   const tx=(wx/T)|0,ty=(wy/T)|0;
-  if(inMap(tx,ty)&&G.terrain[idx(tx,ty)]===TREE&&workers.length){
+  if(inMap(tx,ty)&&seenTile(tx,ty)&&G.terrain[idx(tx,ty)]===TREE&&workers.length){
     for(const w of workers){w.prev=null;gatherTimber(w,tx,ty)}
     if(army.length) orderMove(army,wx,wy); ping(wx,wy,'169,113,63');return;
   }
@@ -1167,6 +1291,7 @@ function moveGhost(sx,sy,lift){
 function cancelPlace(){ui.placing=null;document.getElementById('place').style.display='none'}
 function confirmPlace(){
   const p=ui.placing; if(!p) return;
+  const d=BLD[p.type]; if(!areaSeen(p.tx,p.ty,d.w,d.h)){toast('Explore that ground first');return}
   const err=build(0,p.type,p.tx,p.ty,mySel().filter(e=>e.type==='worker'));
   if(err){toast(err);return}
   cancelPlace();
@@ -1250,10 +1375,10 @@ function hud(){
   const s=Math.floor(G.time);$('rTime').textContent=((s/60)|0)+':'+String(s%60).padStart(2,'0');
   let idle=0,army=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0){if(e.type==='worker'){if(e.order.t==='idle')idle++}else army++}
   $('nIdle').textContent=idle;$('nArmy').textContent=army;
-  ui.sel=ui.sel.filter(id=>G.byId.has(id));
-  const sel=ui.sel.map(id=>G.byId.get(id)), one=sel.length===1?sel[0]:null;
+  const sel=[]; ui.sel=ui.sel.filter(id=>{const k=known(G.byId.get(id)); if(k) sel.push(k); return !!k});   // enemies that slip into the fog drop out of the selection
+  const one=sel.length===1?sel[0]:null;
   // info box
-  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+P.up.weapons+P.up.armor:'');
+  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+P.up.weapons+P.up.armor+(one.ghost?'|g':''):'');
   if(iSig!==infoSig){infoSig=iSig;$('info').innerHTML=infoHtml(sel,one,P)}
   // command buttons
   const list=buttons(sel,one,P,used,cap);
@@ -1273,6 +1398,7 @@ function infoHtml(sel,one,P){
     const d=BLD[one.type];
     let extra=!one.done?`Building ${Math.round(one.prog*100)}%`:one.queue.length?`Queue: ${one.queue.map(q=>UNIT[q].name).join(', ')}`:d.supply?`+${d.supply} supply`:d.dmg?`${d.dmg} dmg, ranged`:'';
     if(one.type==='forge') extra+=` Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`;
+    if(one.ghost) return `<h3 class="cz">${d.name} (enemy)</h3><p>Out of sight. Shown as last seen.</p>`;
     return `<h3 class="cz">${d.name}${one.owner===1?' (enemy)':''}</h3>${bar}<p>${Math.ceil(one.hp)}/${one.maxHp} HP${extra?' · '+extra:''}</p>`;
   }
   const n={};for(const e of sel){const nm=e.kind==='unit'?UNIT[e.type].name:BLD[e.type].name;n[nm]=(n[nm]||0)+1}
@@ -1302,6 +1428,7 @@ const HELP=`<ul>
 <li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen.</li>
 <li><b>Order:</b> with units selected, tap ground to move, an enemy to attack, a mine or trees to gather.</li>
 <li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the minimap.</li>
+<li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
 <li><b>Grow:</b> Farms raise supply. The Training Ground makes troops, the Tavern summons your leader, the Forge upgrades your army.</li>
