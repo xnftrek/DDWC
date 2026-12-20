@@ -1,14 +1,14 @@
-/* DDWC live connection. Loaded only where config.js is present (the GitHub Pages site).
-   - Hero lookup: mainnet, read-only, through Helius.
+/* DDWC live connection. Loaded only on the game site.
+   No API key lives in this page: it talks to Solana's public endpoints.
+   - Hero lookup: mainnet, read-only.
    - Gold shop: DEVNET test deployment. Nothing here can touch mainnet Gold.
    Exposes window.DDWC_LIVE. */
 (function(){
 'use strict';
-const NET=window.DDWC_NET; if(!NET||!NET.helius) return;
 const C={
   cluster:'devnet',
-  heroRpc:'https://mainnet.helius-rpc.com/?api-key='+NET.helius,
-  shopRpc:'https://devnet.helius-rpc.com/?api-key='+NET.helius,
+  heroRpc:'https://api.mainnet-beta.solana.com',
+  shopRpc:'https://api.devnet.solana.com',
   ddCollection:'2scFxeoURimNCY9msxt6pwARLcAuARkWy9ivbvSbTrJu',   // DeFi Dungeons heroes, mainnet
   team:'6CNDzDvwfPvRDJmEcKmAN7RSNzGLhEELe4AgdN79RswZ',
   program:'BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa',        // DDWC shop, devnet
@@ -57,20 +57,33 @@ async function slots(){
   return addrIdx;
 }
 async function heroes(wallet){
-  const idx=await slots(), out=[];
-  for(let page=1;page<=20;page++){
-    const r=await rpc(C.heroRpc,'searchAssets',{ownerAddress:wallet,grouping:['collection',C.ddCollection],page,limit:1000});
-    const items=r.items||[];
-    for(const a of items){
-      if(a.burnt) continue;
-      const s=idx.get(a.id); if(s==null) continue;      // identity is the address; the archive supplies art and class
-      const f=a.plugins&&a.plugins.freeze_delegate, au=(f&&f.authority)||{};
-      // "in play" = frozen by the DeFi Dungeons team's authority
-      out.push({slot:s,addr:a.id,play:!!(f&&f.data&&f.data.frozen&&(au.type==='UpdateAuthority'||au.address===C.team))});
-    }
-    if(items.length<1000) break;
+  const idx=await slots(), W=await web3(), team=new W.PublicKey(C.team).toBytes(), out=[];
+  // every Core asset this wallet owns in the DeFi Dungeons collection, straight from the chain
+  const r=await rpc(C.heroRpc,'getProgramAccounts',[C.core,{encoding:'base64',filters:[{memcmp:{offset:1,bytes:wallet}},{memcmp:{offset:34,bytes:C.ddCollection}}]}]);
+  for(const a of r){
+    const s=idx.get(a.pubkey); if(s==null) continue;      // identity is the address; the archive supplies art and class
+    out.push({slot:s,addr:a.pubkey,play:inPlay(bytes(a.account.data[0]),team)});
   }
   return out;
+}
+// "in play" = the hero's freeze is on and held by the DeFi Dungeons team's authority
+function inPlay(d,team){
+  try{
+    if(d[0]!==1) return false;
+    const v=new DataView(d.buffer,d.byteOffset); let i=66;
+    i+=4+v.getUint32(i,true); i+=4+v.getUint32(i,true);          // name, uri
+    i+=d[i]===1?9:1;                                              // optional sequence number
+    if(i>=d.length||d[i]!==3) return false;                       // plugin header
+    let j=Number(v.getBigUint64(i+1,true)); if(j>=d.length||d[j]!==4) return false;
+    const n=v.getUint32(j+1,true); j+=5;
+    for(let k=0;k<n;k++){
+      const typ=d[j],auth=d[j+1]; j+=2; let isTeam=false;
+      if(auth===3){isTeam=team.every((b,x)=>d[j+x]===b); j+=32}
+      const off=Number(v.getBigUint64(j,true)); j+=8;
+      if(typ===1&&d[off+1]===1) return auth===2||isTeam;
+    }
+  }catch(_){}
+  return false;
 }
 
 /* ---- shop: devnet ---- */
@@ -144,7 +157,8 @@ function buy(track){
   ixs.push(ix(4,[track],[m(S.user,0,1),m(S.config,1),m(new PK(C.mint),1),m(S.gold,1),m(S.player,1),m(new PK(C.token))]));
   return send(ixs);
 }
-const L=window.DDWC_LIVE={cluster:C.cluster,address:null,hasWallet:()=>!!provider(),connect,heroes,shop,unlock,buy,
+async function addresses(){const m=await slots(),out=[];for(const [k,v] of m)out[v]=k;return out}
+const L=window.DDWC_LIVE={cluster:C.cluster,address:null,addresses,hasWallet:()=>!!provider(),connect,heroes,shop,unlock,buy,
   TRACKS:[{name:'Combat',note:'+5% damage per level'},{name:'Vitality',note:'+5% troop health per level'},
           {name:'Fortune',note:'Goblins carry 1 more per level'},{name:'Luck',note:'2% per level to fell an ordinary troop in one strike'}]};
 })();

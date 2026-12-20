@@ -127,7 +127,7 @@ button.tile.lock{opacity:.4}
 </style>
 <div id="ov"><div class="card" id="ovCard"></div></div>
 
-<script>if(/\.github\.io$|^localhost$|^127\./.test(location.hostname))document.write('<script src="config.js"><\/script><script src="net.js"><\/script>')</script>
+<script>if(/\.github\.io$|^localhost$|^127\./.test(location.hostname))document.write('<script src="net.js"><\/script>')</script>
 <script src="heroes.js"></script>
 <script src="traits.js"></script>
 <script>
@@ -1163,7 +1163,7 @@ const HELP=`<ul>
 function startScreen(){
   showCard(`<h1 class="cz">DDWC</h1><h2>Skirmish prototype · you are blue, the AI is red</h2>${HELP}
   ${HD?`<div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
-  <p class="note" id="wMsg">${LIVE?'Optional. Heroes are read live from Solana, read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
+  <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
   <button class="go" id="go">Start · Easy AI</button>
   <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Start · Normal AI</button>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan.</p>`);
@@ -1226,7 +1226,7 @@ function walletUi(){
     if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w)){msg('That does not look like a Solana wallet address.');return}
     let src='';
     if(LIVE){msg('Looking up heroes…');
-      try{list=await LIVE.heroes(w)}catch(e){list=fromSnapshot(w);src=' (live lookup failed, showing the '+HD.snapshot+' snapshot)'}
+      try{list=await LIVE.heroes(w)}catch(e){list=fromSnapshot(w);src=' Ownership is from the '+HD.snapshot+' snapshot.';try{const A=await LIVE.addresses();for(const h of list)h.addr=A[h.slot]}catch(_){}}
       if(ui.wallet!==w) return;
     }else list=fromSnapshot(w);
     const n=list.length;withHouse();

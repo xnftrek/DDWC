@@ -22,10 +22,10 @@ Status: prototype. Single player against an AI, touch-first for iPad, mouse and 
 
 On the GitHub Pages site the start screen can:
 
-- **Look up a wallet's heroes live** (mainnet, read-only, through Helius). Art and class come from the archive in this repository, matched by hero address.
+- **Look up a wallet's heroes.** Ownership comes from the archive snapshot in this repository. A live lookup is tried first against Solana's public endpoint, which currently refuses browser requests, so the snapshot is what you see.
 - **Connect a wallet** (Solflare, Phantom or Backpack, where the browser has one) and use the **Gold shop on devnet**: unlock a hero as leader and buy the four upgrade tracks with test Gold. Purchases burn test Gold. Nothing touches mainnet.
 
-Files: `net.js` (wallet, lookup, shop client), `config.js` (a Helius key that only works from this site's domain), `addrs.txt` (hero addresses in archive order), `vendor/` (pinned copy of @solana/web3.js 1.99.0).
+No API key is published with the site. Files: `net.js` (wallet, lookup, shop client), `addrs.txt` (hero addresses in archive order), `vendor/` (pinned copy of @solana/web3.js 1.99.0).
 
 On devnet a hero is represented by a test copy whose name is the real hero's address. `shop/client/devnet-grant.mjs` gives a wallet devnet SOL, test Gold and test copies.
 
