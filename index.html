@@ -108,7 +108,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #ov .note{color:var(--dim);font-size:12px;margin:12px 0 0}
 #ov .card{touch-action:pan-y}
 .wal{display:flex;gap:8px;margin:0 0 6px}
-.maps{display:flex;gap:10px;margin:4px 0 14px}
+.maps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 14px}
 .mapb{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:8px;background:#0006;border:2px solid var(--line);border-radius:10px;color:var(--ink);text-align:left;min-height:44px}
 .mapb canvas{width:100%;aspect-ratio:64/44;image-rendering:pixelated;border-radius:4px;display:block}
 .mapb b{font-size:15px}.mapb span{font-size:12px;color:var(--dim);line-height:1.25}
@@ -203,7 +203,8 @@ const CLS_UNIT={W:'hero_warrior',K:'hero_marksman',M:'hero_mage',P:'hero_mage',G
 // Maps. Both are the same size and symmetric through the centre, so neither side has an advantage.
 const MAPS={wildwood:{name:'Wildwood',note:'Open ground and scattered woods. Bases in opposite corners.'},
             divide:{name:'Divide',note:'A forest wall splits the map. Three passes, and a rich mine in the middle.'},
-            crags:{name:'Crags',note:'Rock ridges that can never be cut. Winding canyons, little timber, plenty of ore.',cliffs:true}};   // cliffs: rock is painted as raised ridges
+            crags:{name:'Crags',note:'Rock ridges that can never be cut. Winding canyons, little timber, plenty of ore.',cliffs:true},
+            deepwood:{name:'Deepwood',note:'Forest everywhere. Nobody can reach anybody until a way is chopped through.',sealed:true}};   // sealed: no open way between the bases at the start   // cliffs: rock is painted as raised ridges
 const AI_LEVEL={easy:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:1e9,hero:false,towers:1,gap:22,rest:150,maxUp:0},
                 normal:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:450,hero:true,towers:2,gap:9,rest:75,maxUp:2}};
 
@@ -227,9 +228,9 @@ function newGame(seed,level,map){
        players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0},alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
        fog:newFog(),fogAI:newFog(),treeVer:0,map};   // what each side has seen: see updateVision
-    ({divide:genDivide,crags:genCrags}[map]||genMap)(G.seed);
+    ({divide:genDivide,crags:genCrags,deepwood:genDeepwood}[map]||genMap)(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
-    if(findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected
+    if(MAPS[map].sealed||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
   }
   {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
   for(const owner of [0,1]){
@@ -358,6 +359,29 @@ function genCrags(seed){
   }
   for(const [x,y,amt] of mines){addMine(x,y,amt); const m=mirror(x,y,2,2); addMine(m.tx,m.ty,amt)}
   addMine(centre.tx,centre.ty,7000);
+  placeBuilding('keep',0,pk.tx,pk.ty,true);
+  placeBuilding('keep',1,ek.tx,ek.ty,true);
+}
+
+// Deepwood: forest everywhere. Each side starts in a clearing with two mines; more clearings with richer mines lie hidden
+// in the forest, the richest in the centre. No open way joins the bases: one has to be chopped (the AI does it too, see aiTunnel).
+// Only the top half is generated; the bottom half is the top turned through the centre.
+function genDeepwood(seed){
+  const R=rng(seed);
+  const pk={tx:4,ty:20}, ek=mirror(4,20,3,3);
+  const mines=[[10,16,6000],[10,26,4000],[21,7,4500],[43,8,4500]];   // two at home, two in hidden clearings (each also mirrored)
+  const centre={tx:31,ty:21};
+  const glades=[[5.5,21.5,9.5],[22,8,3.6],[44,9,3.6],[32,22,5.2]];   // home, two hidden, centre (x, y, radius); each mirrored
+  const ph=R()*6.28;
+  const open=(x,y)=>{for(const [gx,gy,gr] of glades){const a=Math.atan2(y-gy,x-gx),r=gr*(1+0.13*Math.sin(a*5+ph+gx));
+    if(Math.hypot(x-gx,y-gy)<r||Math.hypot(x-(MW-1-gx),y-(MH-1-gy))<r) return true} return false};
+  for(let i=0;i<N/2;i++){
+    const x=i%MW,y=(i/MW)|0, t=open(x,y)?GRASS:TREE;
+    G.terrain[i]=t; G.terrain[N-1-i]=t;
+    if(t===TREE){G.treeAmt[i]=40;G.treeAmt[N-1-i]=40}
+  }
+  for(const [x,y,amt] of mines){addMine(x,y,amt); const m=mirror(x,y,2,2); addMine(m.tx,m.ty,amt)}
+  addMine(centre.tx,centre.ty,8000);
   placeBuilding('keep',0,pk.tx,pk.ty,true);
   placeBuilding('keep',1,ek.tx,ek.ty,true);
 }
@@ -778,6 +802,32 @@ function aiSearch(units){
   for(let i=0;i<N;i++){ if(G.terrain[i]!==GRASS||G.occ[i]) continue; const s=(G.time-F.when[i])-3*Math.hypot(i%MW-cx,((i/MW)|0)-cy); if(s>bs){bs=s;best=i} }
   return best<0?null:tileC(best);
 }
+// When forest cuts the AI off from where it expects you (Deepwood), it plans the cheapest way through, trees costing more
+// than open ground and rock impassable, and returns the next standing tree on it for its lumber goblins to chop.
+function aiTunnel(){
+  const A=G.ai, k=G.ents.find(e=>e.type==='keep'&&e.owner===1); if(!k||!A.guess) return -1;
+  const g={tx:((A.guess.x/T)|0)-1,ty:((A.guess.y/T)|0)-1,w:3,h:3};
+  if(G.time>=(A.openAt||0)){A.openAt=G.time+8; A.open=!!findPathAdj(k.x,k.y+T*2,g); if(A.open) A.tunnel=null}
+  if(A.open) return -1;
+  if(A.tunnel){for(const i of A.tunnel) if(G.terrain[i]===TREE) return i; A.tunnel=null}   // all felled: plan again
+  const sx=(k.x/T)|0, sy=((k.y/T)|0)+2, dist=new Float32Array(N).fill(1e9), from=new Int32Array(N).fill(-1), hp=[];
+  const push=(d,i)=>{hp.push([d,i]);let c=hp.length-1;while(c>0){const p=(c-1)>>1;if(hp[p][0]<=hp[c][0])break;[hp[p],hp[c]]=[hp[c],hp[p]];c=p}};
+  const pop=()=>{const t=hp[0],l=hp.pop();if(hp.length){hp[0]=l;let p=0;for(;;){const a=2*p+1,b=a+1;let m=p;if(a<hp.length&&hp[a][0]<hp[m][0])m=a;if(b<hp.length&&hp[b][0]<hp[m][0])m=b;if(m===p)break;[hp[p],hp[m]]=[hp[m],hp[p]];p=m}}return t};
+  dist[idx(sx,sy)]=0; push(0,idx(sx,sy)); let end=-1;
+  while(hp.length){
+    const [d,c]=pop(); if(d>dist[c]) continue;
+    const cx=c%MW, cy=(c/MW)|0; if(rectDist(cx,cy,g)===1){end=c;break}
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){            // straight steps only, so the tunnel is walkable once cut
+      const nx=cx+dx,ny=cy+dy; if(!inMap(nx,ny)) continue; const n=idx(nx,ny);
+      if(G.occ[n]||G.terrain[n]===ROCK) continue;
+      const nd=d+(G.terrain[n]===TREE?4:1); if(nd<dist[n]){dist[n]=nd;from[n]=c;push(nd,n)}
+    }
+  }
+  if(end<0) return -1;
+  const path=[]; for(let n=end;n>=0;n=from[n]) path.push(n);
+  A.tunnel=path.reverse().filter(i=>G.terrain[i]===TREE);
+  return A.tunnel.length?A.tunnel[0]:-1;
+}
 function aiTick(){
   const mine=G.ents.filter(e=>e.owner===1), P=G.players[1], A=G.ai, L=A.L;
   const blds=t=>mine.filter(e=>e.kind==='bld'&&e.type===t), done=t=>blds(t).filter(b=>b.done);
@@ -785,6 +835,12 @@ function aiTick(){
   const army=mine.filter(e=>e.kind==='unit'&&e.type!=='worker');
   const cap=supplyCap(1), used=supplyUsed(1);
   for(const w of workers) if(w.order.t==='idle') aiAssign(w);
+  const tip=aiTunnel();
+  if(tip>=0){                                       // at least two lumber goblins chop the next tree of the tunnel
+    const tx=tip%MW, ty=(tip/MW)|0, cut=workers.filter(w=>w.order.t==='gather'&&w.order.res==='timber');
+    for(const w of workers) if(cut.length<2&&w.order.t==='gather'&&w.order.res==='ore'){gatherTimber(w,tx,ty);cut.push(w)}
+    for(const w of cut){const o=w.order; if(o.phase==='go'&&(o.tx!==tx||o.ty!==ty)){o.tx=tx;o.ty=ty;w.path=null}}
+  }
   for(const b of mine) if(b.kind==='bld'&&!b.done&&!workers.some(w=>w.order.t==='build'&&w.order.bid===b.id)){
     const w=nearest(workers.filter(x=>x.order.t!=='build'),b.x,b.y); if(w){w.order={t:'build',bid:b.id};w.path=null}
   }
@@ -1433,6 +1489,7 @@ function command(units,e,wx,wy){
   if(e&&e.kind==='mine'){
     if(e.amount<=0) toast('That mine is empty');
     for(const w of workers){w.prev=null;gatherOre(w,e.amount>0?e:null)}
+    if(workers.length&&e.amount>0&&!findPathAdj(workers[0].x,workers[0].y,e)) toast('No way through. Chop a path first');
     if(army.length) orderMove(army,wx,wy); ping(e.x,e.y,'227,171,60');return;
   }
   if(e&&e.kind==='bld'&&e.owner===0&&!e.done&&workers.length){
@@ -1442,9 +1499,11 @@ function command(units,e,wx,wy){
   const tx=(wx/T)|0,ty=(wy/T)|0;
   if(inMap(tx,ty)&&seenTile(tx,ty)&&G.terrain[idx(tx,ty)]===TREE&&workers.length){
     for(const w of workers){w.prev=null;gatherTimber(w,tx,ty)}
+    {const o=workers[0].order; if(o.t==='gather'&&!findPathAdj(workers[0].x,workers[0].y,{tx:o.tx,ty:o.ty,w:1,h:1})) toast('No way through. Chop a path first')}
     if(army.length) orderMove(army,wx,wy); ping(wx,wy,'169,113,63');return;
   }
   orderMove(units,wx,wy);ping(wx,wy);
+  if(units.every(u=>u.order.t==='idle')) toast('No way through. Chop a path first');
 }
 function tap(sx,sy,right){
   const w=s2w(sx,sy), e=entityAt(w.x,w.y), units=mySel().filter(x=>x.kind==='unit'), blds=mySel().filter(x=>x.kind==='bld');
@@ -1792,7 +1851,7 @@ if(HAS_DOM){
 // headless and debugging handle
 globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.round(sec/STEP);for(let i=0;i<n&&!G.over;i++)tick(STEP)},
   train,research,build,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
-  sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted}};
+  sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted},findPathAdj};
 </script>
 </body>
 </html>
