@@ -1180,14 +1180,18 @@ function walletUi(){
   let list=[], shop=null, pick=null, busy=false;      // list: [{slot,addr,play}] (addr is null when it came from the snapshot)
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
   const connected=()=>!!(LIVE&&LIVE.address&&LIVE.address===ui.wallet);
-  // practice (no wallet connected): any hero may lead. Connected: only heroes unlocked in the shop.
-  const usable=h=>!connected()||!!(shop&&shop.unlocked.has(h.addr));
+  // One house leader is free for everyone. Any other hero must be unlocked in the shop by a connected wallet.
+  const HOUSE=11057;                                   // slot of goblin #11050
+  const usable=h=>h.slot===HOUSE||!!(connected()&&shop&&shop.unlocked.has(h.addr));
+  const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
   const msg=t=>{$('wMsg').textContent=t};
   function showSel(){
     const L=pick; ui.leader=L&&usable(L)?{slot:L.slot,num:HD.num[L.slot],cls:HD.cls[L.slot],play:L.play}:null;
     if(!L){$('wSel').innerHTML='';return}
     const cls=HD.cls[L.slot]; let lock='';
-    if(connected()&&shop) lock=shop.unlocked.has(L.addr)?' · unlocked':!shop.asset.has(L.addr)?'<br><span class="warn">Locked. This hero has no test copy on devnet yet.</span>'
+    if(L.slot===HOUSE) lock=' · free leader';
+    else if(!connected()) lock='<br><span class="warn">Locked.</span> '+(LIVE?'Connect a wallet and unlock this hero in the Gold shop.':'Unlocking needs the game site and a connected wallet.');
+    else if(shop) lock=shop.unlocked.has(L.addr)?' · unlocked':!shop.asset.has(L.addr)?'<br><span class="warn">Locked. This hero has no test copy on devnet yet.</span>'
       :`<br><span class="warn">Locked.</span> <button class="buy" id="wUnlock" ${busy||(shop.gold||0)<shop.prices.unlock?'disabled':''}>Unlock for ${fmt(shop.prices.unlock)} Gold</button>`;
     $('wSel').innerHTML=`<span class="tile" style="${tileCss(L.slot,52)}"></span><span><b>${ui.leader?'Leader':'Hero'}: #${HD.num[L.slot]} · ${CLS_NAME[cls]}</b><br>${CLS_UNIT[cls]==='hero_merchant'?'Economy leader: goblins carry more':'Fights with a damage aura'}${L.play?' · in play in DeFi Dungeons, +10%':' · not in play, no bonus'}${lock}</span>`;
   }
@@ -1217,7 +1221,7 @@ function walletUi(){
   async function load(){
     const w=inp.value.trim();
     try{localStorage.setItem('ddwc.wallet',w)}catch(_){}
-    list=[];shop=null;pick=null;ui.wallet=w;ui.shop=null;showGrid();showSel();showShop();
+    list=[];shop=null;pick=null;ui.wallet=w;ui.shop=null;withHouse();showGrid();showSel();showShop();
     if(!w){msg('Paste a wallet address first.');return}
     if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w)){msg('That does not look like a Solana wallet address.');return}
     let src='';
@@ -1225,11 +1229,12 @@ function walletUi(){
       try{list=await LIVE.heroes(w)}catch(e){list=fromSnapshot(w);src=' (live lookup failed, showing the '+HD.snapshot+' snapshot)'}
       if(ui.wallet!==w) return;
     }else list=fromSnapshot(w);
-    if(!list.length) msg('No DeFi Dungeons heroes found for that wallet'+(LIVE&&!src?'.':' in the snapshot.'));
+    const n=list.length;withHouse();
+    if(!n) msg('No DeFi Dungeons heroes found for that wallet'+(LIVE&&!src?'.':' in the snapshot.'));
     else{
       list.sort((a,b)=>order.indexOf(HD.cls[a.slot])-order.indexOf(HD.cls[b.slot])||HD.num[a.slot]-HD.num[b.slot]);
-      const cnt={};for(const h of list)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
-      msg(list.length+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Tap one to lead your army.'+src);
+      const cnt={};for(const h of list)if(h.addr!==null||h.slot!==HOUSE||n===list.length)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
+      msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. The goblin is free; the others unlock in the Gold shop.'+src);
     }
     showGrid();await refreshShop();
   }
@@ -1247,7 +1252,7 @@ function walletUi(){
     for(const x of $('wGrid').children)x.classList.toggle('on',x===b);showSel()});
   $('wSel').addEventListener('click',e=>{if(e.target.id==='wUnlock'&&pick){const h=pick;act(()=>LIVE.unlock(h.addr),'Hero #'+HD.num[h.slot]+' unlocked.')}});
   $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const t=+b.dataset.t;act(()=>LIVE.buy(t),LIVE.TRACKS[t].name+' upgraded.')});
-  showSel(); if(inp.value) load();
+  withHouse();showGrid();showSel(); if(inp.value) load();
 }
 function bindHud(){
   $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||G.over)return;const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});

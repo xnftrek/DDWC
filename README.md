@@ -29,4 +29,4 @@ Files: `net.js` (wallet, lookup, shop client), `config.js` (a Helius key that on
 
 On devnet a hero is represented by a test copy whose name is the real hero's address. `shop/client/devnet-grant.mjs` gives a wallet devnet SOL, test Gold and test copies.
 
-Without a connected wallet the game is in practice mode: any hero may lead and no shop upgrades apply.
+Goblin #11050 is the free leader for everyone. Any other hero must be unlocked in the shop by a connected wallet, and shop upgrades apply only while connected.
