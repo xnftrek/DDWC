@@ -67,6 +67,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
   <button id="bIdle"><b id="nIdle">0</b>Idle goblin</button>
   <button id="bArmy"><b id="nArmy">0</b>Army</button>
   <button id="bHome"><b>&#8962;</b>Keep</button>
+  <button id="bWave" style="display:none"><b id="nWave">0/10</b><span id="tWave">Wave</span></button>
 </div>
 
 <style>
@@ -109,6 +110,8 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #ov .card{touch-action:pan-y}
 .wal{display:flex;gap:8px;margin:0 0 6px}
 .maps{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:4px 0 14px}
+.modes{display:flex;gap:10px}.modeb{flex:1;min-height:48px;border-radius:10px;border:2px solid var(--line);background:#0006;color:var(--ink);font-weight:700;font-size:15px}
+.modeb[aria-pressed=true]{border-color:var(--ore);background:#3a2c1299}
 .mapb{flex:1;min-width:0;display:flex;flex-direction:column;align-items:stretch;gap:5px;padding:8px;background:#0006;border:2px solid var(--line);border-radius:10px;color:var(--ink);text-align:left;min-height:44px}
 .mapb canvas{width:100%;aspect-ratio:64/44;image-rendering:pixelated;border-radius:4px;display:block}
 .mapb b{font-size:15px}.mapb span{font-size:12px;color:var(--dim);line-height:1.25}
@@ -204,7 +207,14 @@ const CLS_UNIT={W:'hero_warrior',K:'hero_marksman',M:'hero_mage',P:'hero_mage',G
 const MAPS={wildwood:{name:'Wildwood',note:'Open ground and scattered woods. Bases in opposite corners.'},
             divide:{name:'Divide',note:'A forest wall splits the map. Three passes, and a rich mine in the middle.'},
             crags:{name:'Crags',note:'Rock ridges that can never be cut. Winding canyons, little timber, plenty of ore.',cliffs:true},
+            road:{name:'The Road',note:'Tower defence. Waves march down a winding road to your Keep; build in the alcoves beside it.',td:true,cliffs:true},
             deepwood:{name:'Deepwood',note:'Forest everywhere. Nobody can reach anybody until a way is chopped through.',sealed:true}};   // sealed: no open way between the bases at the start   // cliffs: rock is painted as raised ridges
+// Tower defence: waves of red troops march from the gate to your Keep. first: seconds before wave 1; gap: the building break
+// after each wave is beaten; size(n): troops in wave n; hp: extra health per wave.
+const TD_LEVEL={easy:{waves:10,first:75,gap:30,size:n=>2+n,hp:0.07},normal:{waves:15,first:75,gap:25,size:n=>3+Math.round(n*1.4),hp:0.09}};
+const BOUNTY={worker:[5,3],warrior:[8,6],marksman:[8,6],mage:[10,8],hero_warrior:[50,40],hero_marksman:[50,40],hero_mage:[50,40],hero_merchant:[50,40]};   // [ore, timber] paid for each enemy killed
+const TD_GATE={tx:62,ty:6};
+const TD_KEEP={dmg:20,range:210,cd:1.0}, TD_HERO_HP=0.7;   // the Keep's own bow in tower defence; wave heroes have 70% of their usual health
 const AI_LEVEL={easy:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:1e9,hero:false,towers:1,gap:22,rest:150,maxUp:0},
                 normal:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:450,hero:true,towers:2,gap:9,rest:75,maxUp:2}};
 
@@ -228,13 +238,14 @@ function newGame(seed,level,map){
        players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0},alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
        fog:newFog(),fogAI:newFog(),treeVer:0,map};   // what each side has seen: see updateVision
-    ({divide:genDivide,crags:genCrags,deepwood:genDeepwood}[map]||genMap)(G.seed);
+    ({divide:genDivide,crags:genCrags,deepwood:genDeepwood,road:genRoad}[map]||genMap)(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
-    if(MAPS[map].sealed||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
+    if(MAPS[map].sealed||MAPS[map].td||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
   }
   {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
+  if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;G.td={level:level==='normal'?'normal':'easy',wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[level==='normal'?'normal':'easy'].first}}
   for(const owner of [0,1]){
-    const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner);
+    const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner); if(!k) continue;            // tower defence: the red side has no Keep
     for(let i=0;i<5;i++){
       const p=freeSpotNear(k,i);
       const u=spawnUnit('worker',owner,p.x,p.y);
@@ -386,6 +397,31 @@ function genDeepwood(seed){
   placeBuilding('keep',1,ek.tx,ek.ty,true);
 }
 
+// The Road (tower defence): solid rock, with a road three tiles wide winding from the gate on the right edge to your base on
+// the left. Grass alcoves open off the road (each onto one stretch only, so none is a short cut) and are where towers go.
+// The road itself can't be built on, so it can never be blocked.
+function genRoad(seed){
+  const R=rng(seed);
+  G.terrain.fill(ROCK); G.noBuild=new Uint8Array(N);
+  const road=[[63,6],[50,6],[50,37],[36,37],[36,6],[21,6],[21,21],[11,21]];
+  const pads=[[38,10,46,33],[24,10,34,33],[52,10,62,33],[23,0,34,4],[37,39,49,43]];   // x0,y0,x1,y1; each touches the road on one side
+  const woods=[[0,0,18,11],[0,32,18,43]];          // timber behind the base, fenced off from the road by rock
+  const segD=(x,y,[ax,ay],[bx,by])=>{const dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=clamp(((x-ax)*dx+(y-ay)*dy)/l,0,1);return Math.hypot(x-ax-t*dx,y-ay-t*dy)};
+  for(let y=0;y<MH;y++) for(let x=0;x<MW;x++){
+    const i=idx(x,y);
+    let onRoad=false; for(let k=0;k<road.length-1;k++) if(segD(x,y,road[k],road[k+1])<=1.5){onRoad=true;break}
+    const base=Math.hypot(x-5.5,y-21.5)<9.2;
+    if(onRoad){G.terrain[i]=GRASS; if(!base) G.noBuild[i]=1}
+    else if(base) G.terrain[i]=GRASS;
+    else for(const [x0,y0,x1,y1] of pads) if(x>=x0&&x<=x1&&y>=y0&&y<=y1){G.terrain[i]=GRASS;break}
+    for(const [x0,y0,x1,y1] of woods) if(!onRoad&&!base&&x>=x0&&x<=x1&&y>=y0&&y<=y1){G.terrain[i]=R()<0.12?GRASS:TREE;if(G.terrain[i]===TREE)G.treeAmt[i]=40}
+  }
+  for(const [gx,gy,gr] of [[2.5,14.5,2.7],[2.5,28.5,2.7],[60,30,1.8],[25,31,1.8]])                 // timber: two groves at home, a little in the alcoves
+    for(let y=0;y<MH;y++) for(let x=0;x<MW;x++){const i=idx(x,y); if(G.terrain[i]===GRASS&&!G.noBuild[i]&&Math.hypot(x-gx,y-gy)<gr*(0.8+R()*0.3)){G.terrain[i]=TREE;G.treeAmt[i]=40}}
+  addMine(9,15,8000); addMine(9,26,6000);
+  placeBuilding('keep',0,4,20,true);
+}
+
 function addEnt(e){e.id=G.nextId++;G.ents.push(e);G.byId.set(e.id,e);return e}
 function setOcc(e,v){for(let y=e.ty;y<e.ty+e.h;y++)for(let x=e.tx;x<e.tx+e.w;x++)G.occ[idx(x,y)]=v}
 function addMine(tx,ty,amount){const m=addEnt({kind:'mine',type:'mine',owner:-1,tx,ty,w:2,h:2,x:(tx+1)*T,y:(ty+1)*T,amount,hp:1,maxHp:1});setOcc(m,m.id);return m}
@@ -488,8 +524,10 @@ function stepMove(u,dt){
   if(!u.path||u.pi>=u.path.length) return true;
   const p=u.path[u.pi], dx=p.x-u.x, dy=p.y-u.y, d=Math.hypot(dx,dy), sp=UNIT[u.type].speed*dt;
   if(Math.abs(dx)>0.5) u.face=dx>0?1:-1;
-  if(d<=sp){
-    u.x=p.x;u.y=p.y;u.pi++;
+  // a waypoint on the way counts as reached within half a tile: in a crowd at a corner, units pushing each other apart
+  // could otherwise never touch it and would stand there for good. Only the end of the path must be reached exactly.
+  if(d<=sp||d<T*0.5&&u.pi<u.path.length-1){
+    if(d<=sp){u.x=p.x;u.y=p.y} u.pi++;          // no jump when a waypoint is passed early
     if(u.pi<u.path.length){const q=u.path[u.pi]; if(blocked((q.x/T)|0,(q.y/T)|0)){u.path=null;return 'blocked'}}
     return u.pi>=u.path.length;
   }
@@ -581,6 +619,7 @@ function acquire(u,range){
   let best=null,bs=1e9;
   for(const e of G.ents){
     if(e.owner<0||e.owner===u.owner||e.hp<=0) continue;
+    if(G.td&&u.owner===1&&e.kind==='bld'&&e.type!=='keep') continue;   // tower defence: the waves march past your buildings to the Keep
     const d=distTo(u,e); if(d>range) continue;
     const s=d+(e.kind==='bld'?(e.type==='tower'?20:140):0)+(e.kind==='unit'&&UNIT[e.type].worker?50:0);
     if(s<bs){bs=s;best=e}
@@ -641,6 +680,10 @@ function doAttack(u,o,dt){
     if(!p){endAttack(u,o);return}
     u.path=p;u.pi=0;
   }
+  if(u.pi>=u.path.length){                          // at the end of the path but still out of reach (a melee unit at a
+    const nx=t.kind==='unit'?t.x:clamp(u.x,t.tx*T,(t.tx+t.w)*T), ny=t.kind==='unit'?t.y:clamp(u.y,t.ty*T,(t.ty+t.h)*T);   // building's corner): step straight in
+    const dx=nx-u.x,dy=ny-u.y,l=Math.hypot(dx,dy)||1,sp=Math.min(d.speed*dt,l); u.x+=dx/l*sp;u.y+=dy/l*sp; return;
+  }
   stepMove(u,dt);
 }
 function updateUnit(u,dt){
@@ -687,9 +730,10 @@ function updateBuilding(b,dt){
     const r=RESEARCH[b.research.key]; b.research.prog+=dt/r.time;
     if(b.research.prog>=1){G.players[b.owner].up[b.research.key]++;hooks.onEvent('research',b);b.research=null}
   }
-  if(d.dmg){
+  const gun=d.dmg?d:G.td&&b.type==='keep'?TD_KEEP:null;   // in tower defence the Keep shoots too: the last line of defence
+  if(gun){
     if(b.cd>0) b.cd-=dt;
-    else{const t=acquire(b,d.range); if(t){strike(b,t,d.dmg,0);b.cd=d.cd}else b.cd=0.25}
+    else{const t=acquire(b,gun.range); if(t){strike(b,t,gun.dmg,0);b.cd=gun.cd}else b.cd=0.25}
   }
 }
 function separate(){
@@ -752,13 +796,46 @@ function tick(dt){
   for(const e of list){ if(e.dead) continue; if(e.kind==='unit') updateUnit(e,dt); else if(e.kind==='bld') updateBuilding(e,dt); }
   separate();
   if(G.ents.some(e=>e.dead)){
-    G.ents=G.ents.filter(e=>{if(e.dead)G.byId.delete(e.id);return !e.dead});
-    for(const o of [0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over={winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
+    G.ents=G.ents.filter(e=>{if(e.dead){G.byId.delete(e.id);if(G.td&&e.owner===1&&e.kind==='unit'){const b=BOUNTY[e.type]||[0,0];G.players[0].ore+=b[0];G.players[0].timber+=b[1]}}return !e.dead});
+    for(const o of G.td?[0]:[0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over={winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
   }
   G.fog.t-=dt; if(G.fog.t<=0){G.fog.t=0.1;updateVision()}
   for(const f of G.fx) f.t-=dt;
   if(G.fx.length) G.fx=G.fx.filter(f=>f.t>0);
-  G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}
+  if(G.td) tdTick(dt);
+  else{G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}}
+}
+
+/* Tower defence director: sends each wave's troops out of the gate one by one and keeps them marching on your Keep. Once a
+   wave is beaten, a building break counts down to the next (D.next; null while a wave is out). The match is won when the
+   last wave is beaten. Troops in later waves have more health and Forge upgrades. */
+function tdTick(dt){
+  const D=G.td, L=TD_LEVEL[D.level], k=G.ents.find(e=>e.type==='keep'&&e.owner===0); if(!k) return;
+  if(D.queue.length){
+    D.spawnT-=dt;
+    if(D.spawnT<=0){
+      D.spawnT=0.9;
+      const u=spawnUnit(D.queue.shift(),1,(TD_GATE.tx-0.5)*T,(TD_GATE.ty+0.5)*T+(G.rand()-.5)*T*1.6);
+      u.maxHp=Math.round(u.maxHp*(1+L.hp*(D.wave-1))*(UNIT[u.type].hero?TD_HERO_HP:1));u.hp=u.maxHp;
+      u.order={t:'amove',x:k.x,y:k.y};goTo(u,k.x,k.y);
+    }
+  }else if(D.next==null){                         // a wave is out: when it is beaten, start the break, or win after the last
+    if(!G.ents.some(e=>e.owner===1)){if(D.wave>=L.waves){G.over={winner:0};hooks.onEvent('over',G.over);return} D.next=G.time+L.gap;hooks.onEvent('break',{n:D.wave})}
+  }else if(G.time>=D.next){
+    const n=++D.wave, q=[];
+    for(let i=0;i<L.size(n);i++){const r=G.rand();q.push(n>=5&&r<0.2?'mage':n>=3&&r<0.5?'marksman':'warrior')}
+    if(n%5===0) q.push(['hero_warrior','hero_mage','hero_marksman'][(n/5-1)%3]);           // a hero leads every fifth wave
+    D.queue=q;D.spawnT=0;D.next=null;
+    G.players[1].up.weapons=G.players[1].up.armor=Math.min(3,(n-1)>>2);
+    hooks.onEvent('wave',{n,of:L.waves});
+  }
+  D.t-=dt;
+  if(D.t<=0){D.t=1; for(const u of G.ents) if(u.owner===1&&u.kind==='unit'&&u.order.t==='idle'){u.order={t:'amove',x:k.x,y:k.y};if(!goTo(u,k.x,k.y))u.order={t:'idle'}}}
+}
+// Call the next wave now, for a bonus of ore for the time saved. Returns the bonus, or -1 if a wave is still coming out.
+function sendWave(){
+  const D=G.td; if(!D||D.next==null||D.wave>=TD_LEVEL[D.level].waves) return -1;   // only during a break
+  const bonus=Math.max(0,Math.round((D.next-G.time)*1.5)); G.players[0].ore+=bonus; D.next=G.time; return bonus;
 }
 
 /* ---------- 5. AI opponent (same rules as the player, and the same fog of war) ----------
@@ -902,7 +979,7 @@ function cancelLast(o,b){
 }
 function canPlace(type,tx,ty){
   const d=BLD[type];
-  for(let y=ty;y<ty+d.h;y++) for(let x=tx;x<tx+d.w;x++) if(blocked(x,y)) return false;
+  for(let y=ty;y<ty+d.h;y++) for(let x=tx;x<tx+d.w;x++) if(blocked(x,y)||G.noBuild&&G.noBuild[idx(x,y)]) return false;   // never on the tower defence road
   return true;
 }
 function build(o,type,tx,ty,workers){
@@ -934,7 +1011,7 @@ const cam={x:0,y:0,z:1};
 const ui={sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',lastTap:null,idleI:0,touch:false,keys:new Set()};
 const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
 // Fog of war on screen and in input. DDWC.ui.fog=false shows the whole map, for testing.
-const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog;
+const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog&&!G.td;     // tower defence shows the whole road
 const tileVis=(tx,ty)=>inMap(tx,ty)&&G.fog.vis[idx(tx,ty)]===1;
 const seeAt=(x,y)=>!fogOn()||tileVis((x/T)|0,(y/T)|0);
 const seenTile=(tx,ty)=>!fogOn()||(inMap(tx,ty)&&G.fog.seen[idx(tx,ty)]===1);
@@ -1096,6 +1173,14 @@ function buildTerrain(){
     let c;
     if(dirt+(vnoise(x/6,y/6+70)-.5)*0.5<1) c=DI[Math.min(2,(n*3.2)|0)];
     else{c=GR[Math.min(3,(n*4.2)|0)];const h=hash(x*3+1,y*7+2); if(h>0.9982)c=h>0.9991?[255,226,120]:[236,150,190]; else if(h>0.986)c=[44,108,78]; else if(h>0.975)c=[165,183,115]}
+    if(G.noBuild){                                  // the tower defence road: packed dirt with ruts and a ragged edge
+      const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15,rd=(i,j)=>inMap(i,j)&&G.noBuild[idx(i,j)];
+      if(rd(tx,ty)){
+        const edge=(lx<2&&!rd(tx-1,ty))||(lx>13&&!rd(tx+1,ty))||(ly<2&&!rd(tx,ty-1))||(ly>13&&!rd(tx,ty+1));
+        if(!edge||hash(x*3,y*5)<0.55){const m=vnoise(x/7,y/7)*0.7+hash(x,y)*0.3; c=DI[Math.min(2,(m*3.2)|0)];
+          if(vnoise(x/2+40,y/9)>0.82||vnoise(x/9,y/2+40)>0.82) c=[118,92,70]}                        // ruts
+      }
+    }
     if(cliffs){                                     // ridges as raised rock: stone top, lit rim, dark outline, cliff face and shadow on the south side
       const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15,rk=(dx,dy)=>{const nx=tx+dx,ny=ty+dy;return !inMap(nx,ny)||G.terrain[idx(nx,ny)]===ROCK};
       if(G.terrain[idx(tx,ty)]===ROCK){
@@ -1306,12 +1391,21 @@ function treeShadowed(k){const key='ts'+k;if(SPRITES[key])return SPRITES[key];
   g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(24,47,15,6,0,0,7);g.fill();g.imageSmoothingEnabled=false;g.drawImage(treeSprite(k),0,0,44,52);
   return SPRITES[key]=c;
 }
+// The tower defence gate: two stone pillars on the map's right edge with a red glow between them, brighter while a wave comes out.
+function drawGate(){
+  const x=TD_GATE.tx*T, y=(TD_GATE.ty-2)*T, h=T*5, busy=G.td.queue.length>0, pulse=0.55+0.25*Math.sin(G.time*4)+(busy?0.25:0);
+  const g=ctx.createRadialGradient(x+T,y+h/2,4,x+T,y+h/2,T*2.2);g.addColorStop(0,`rgba(255,110,80,${pulse})`);g.addColorStop(1,'rgba(229,87,77,0)');
+  ctx.fillStyle=g;ctx.fillRect(x-T*1.5,y-T,T*4,h+T*2);
+  for(const px of [x-6,x+T*2-10]){R4(INK,px-2,y-14,20,h+16);R4('#9a917f',px,y-12,16,h+12);R4('#c9c2b0',px,y-12,16,4);R4('#74665b',px+12,y-8,4,h+8)}
+  R4(INK,x-8,y-22,T*2+4,12);R4('#9a917f',x-6,y-20,T*2,8);R4('#c9c2b0',x-6,y-20,T*2,3);
+}
 function render(){
   ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#0c0f0a';ctx.fillRect(0,0,vw,vh);
   if(!G) return;
   ctx.save();ctx.scale(cam.z,cam.z);ctx.translate(-cam.x,-cam.y);
   const x0=Math.max(0,cam.x),y0=Math.max(0,cam.y),x1=Math.min(WW,cam.x+vw/cam.z),y1=Math.min(WH,cam.y+vh/cam.z);
   if(x1>x0&&y1>y0){ctx.imageSmoothingEnabled=false;ctx.drawImage(terrainCv,x0/2,y0/2,(x1-x0)/2,(y1-y0)/2,x0,y0,x1-x0,y1-y0)}
+  if(G.td) drawGate();
   const sel=new Set(ui.sel), fog=fogOn();
   const tx0=Math.max(0,(x0/T|0)-1),tx1=Math.min(MW-1,(x1/T|0)+1),ty0=Math.max(0,(y0/T|0)-1),ty1=Math.min(MH-1,(y1/T|0)+1);
   const vis=e=>e.x>x0-80&&e.x<x1+80&&e.y>y0-80&&e.y<y1+80;
@@ -1627,6 +1721,10 @@ function hud(){
   const s=Math.floor(G.time);$('rTime').textContent=((s/60)|0)+':'+String(s%60).padStart(2,'0');
   let idle=0,army=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0){if(e.type==='worker'){if(e.order.t==='idle')idle++}else army++}
   $('nIdle').textContent=idle;$('nArmy').textContent=army;
+  if(G.td){const D=G.td,L=TD_LEVEL[D.level],left=D.next==null?0:Math.max(0,Math.ceil(D.next-G.time));
+    $('bWave').style.display='';$('nWave').textContent=D.wave+'/'+L.waves;
+    $('tWave').textContent=D.next==null?(D.queue.length?'Coming':'Fighting'):'Next '+((left/60)|0)+':'+String(left%60).padStart(2,'0')+' · Send'}
+  else $('bWave').style.display='none';
   const sel=[]; ui.sel=ui.sel.filter(id=>{const k=known(G.byId.get(id)); if(k) sel.push(k); return !!k});   // enemies that slip into the fog drop out of the selection
   const one=sel.length===1?sel[0]:null;
   // info box
@@ -1680,6 +1778,7 @@ const HELP=`<ul>
 <li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen.</li>
 <li><b>Order:</b> with units selected, tap ground to move, an enemy to attack, a mine or trees to gather.</li>
 <li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the minimap.</li>
+<li><b>Tower defence:</b> pick it under Mode on the start screen. Waves march down the road to your Keep; build towers in the grass alcoves beside it, never on the road. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
@@ -1698,16 +1797,21 @@ function startScreen(){
   showCard(`<h1 class="cz">DDWC</h1><h2>Skirmish prototype · you are blue, the AI is red</h2>${HELP}
   ${HD?`<div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
   <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
-  <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
-  <button class="go" id="go">Start · Easy AI</button>
-  <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Start · Normal AI</button>
+  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button></div>
+  <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
+  <button class="go" id="go">${ui.mode==='td'?'Start · Easy · '+TD_LEVEL.easy.waves+' waves':'Start · Easy AI'}</button>
+  <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">${ui.mode==='td'?'Start · Normal · '+TD_LEVEL.normal.waves+' waves':'Start · Normal AI'}</button>
   <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
   const seed=()=>(Math.random()*1e6)|0;
-  $('go').onclick=()=>{boot(seed(),'easy',ui.map);ui.started=true;hideCard()};
-  $('go2').onclick=()=>{boot(seed(),'normal',ui.map);ui.started=true;hideCard()};
+  const pick=()=>ui.mode==='td'?'road':ui.map;
+  $('go').onclick=()=>{boot(seed(),'easy',pick());ui.started=true;hideCard()};
+  $('go2').onclick=()=>{boot(seed(),'normal',pick());ui.started=true;hideCard()};
+  for(const b of document.querySelectorAll('.modeb')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
+    const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.mapb')){
     drawMapThumb(b.querySelector('canvas'),b.dataset.map);
+    if(ui.mode==='td'){b.onclick=null;continue}
     b.onclick=()=>{ui.map=b.dataset.map;try{localStorage.setItem('ddwc.map',ui.map)}catch(_){}
       for(const o of document.querySelectorAll('.mapb')) o.setAttribute('aria-pressed',o===b?'true':'false')};
   }
@@ -1715,7 +1819,7 @@ function startScreen(){
   if(HD) walletUi();
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
-try{const m=localStorage.getItem('ddwc.map');if(MAPS[m])ui.map=m}catch(_){}
+try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;if(localStorage.getItem('ddwc.mode')==='td')ui.mode='td'}catch(_){}
 const tileCss=(n,size)=>`width:${size}px;height:${size}px;background-image:url(heroes.png);background-size:${HD.cols*size}px auto;background-position:-${(n%HD.cols)*size}px -${((n/HD.cols)|0)*size}px`;
 function walletUi(){
   const inp=$('wallet'), order='WKMPGB', esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1806,9 +1910,12 @@ function bindHud(){
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
+  $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
-    if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} ${MAPS[G.map].name} · Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0));ui.started=true;hideCard()};
+    if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${G.td?(e.winner===0?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} ${MAPS[G.map].name} · Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()};
     else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('complete')}
+    else if(type==='break') toast('Wave '+e.n+' beaten. Build before the next one');
+    else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));sfx('alarm')}
     else if(type==='research'&&e.owner===0) toast('Upgrade complete');
     else if(type==='death'&&e.owner===0&&e.kind==='bld') toast(BLD[e.type].name+' destroyed');
     else if(type==='trained'&&e.owner===0&&UNIT[e.type].hero) toast('Your hero has arrived');
@@ -1819,7 +1926,7 @@ function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+1
 
 /* ---------- boot and main loop ---------- */
 function boot(seed,level,map){
-  ui.level=level||ui.level||'easy';ui.map=map||ui.map||'wildwood';newGame(seed,ui.level,ui.map);G.players[0].leader=ui.leader||null;
+  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;newGame(seed,ui.level,map);G.players[0].leader=ui.leader||null;
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from chain for the connected wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
@@ -1850,7 +1957,7 @@ if(HAS_DOM){
 }
 // headless and debugging handle
 globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.round(sec/STEP);for(let i=0;i<n&&!G.over;i++)tick(STEP)},
-  train,research,build,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
+  train,research,build,gatherOre,gatherTimberNear,sendWave,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
   sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted},findPathAdj};
 </script>
 </body>
