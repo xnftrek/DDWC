@@ -114,6 +114,19 @@ button.tile.play{border-color:#5d7a4f}
 button.tile.on{border-color:var(--ore);box-shadow:0 0 0 2px var(--ore)}
 #wSel{display:flex;gap:10px;align-items:center;margin:0 0 12px;font-size:13px;min-height:0}
 #wSel:empty{display:none}
+/* DeFi Dungeons interface art (dd/): panel, banner, buttons, stat icons, coin, painted scenes */
+#ov{background-size:cover;background-position:center}
+#ov .card{border:8px solid transparent;border-radius:0;border-image:url(dd/panel.png) 8 fill/8px stretch;background:none;image-rendering:pixelated;padding:16px 20px}
+#ov h1{width:300px;max-width:100%;box-sizing:border-box;margin:0 auto 8px;padding:13px 44px 27px;text-align:center;font-size:26px;line-height:1;color:#4a2c10;background:url(dd/banner.png) center/100% 100% no-repeat;image-rendering:pixelated;text-shadow:0 1px 0 #ffe9a0}
+#ov h2{text-align:center}
+#ov .go{border:solid transparent;border-width:6px 30px;border-radius:0;border-image:url(dd/gold.png) 12 60 fill/6px 30px stretch;background:none;color:#4a2c10;image-rendering:pixelated;min-height:56px;text-shadow:0 1px 0 #ffe9a0}
+#ov #go2{border-width:8px;border-image:url(dd/tan.png) 10 fill/8px stretch;background:none !important;text-shadow:none}
+#ov .buy{border:5px solid transparent;border-radius:0;border-image:url(dd/btn.png) 5 fill/5px stretch;background:none;color:#3a2410;image-rendering:pixelated}
+#ov .buy:disabled{border-color:transparent;filter:grayscale(.6);opacity:.6}
+.buy .coin,.sh .coin{display:inline-block;width:16px;height:13px;background:url(dd/coin.png) center/contain no-repeat;vertical-align:-2px;margin-left:4px;image-rendering:auto}
+#ov .shop{border:6px solid transparent;padding:6px 8px;border-radius:0;border-image:url(dd/panel.png) 8 fill/6px stretch;image-rendering:pixelated}
+.shop .tr>span{display:flex;align-items:center;gap:10px}
+.shop .ic{flex:0 0 30px;width:30px;height:30px;background:center/contain no-repeat;image-rendering:pixelated}
 button.tile.lock{opacity:.4}
 .warn{color:#e0a35a}
 .buy{min-height:36px;border-radius:9px;border:1px solid var(--ore);background:#3a2c12;padding:0 12px;white-space:nowrap;font-weight:700}
@@ -1150,7 +1163,7 @@ function buttons(sel,one,P,used,cap){
   }
   return out;
 }
-function showCard(html){$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
+function showCard(html,scene){$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
 function hideCard(){$('ov').style.display='none';ui.paused=false;$('bPause').textContent='Pause'}
 const HELP=`<ul>
 <li><b>Goal:</b> destroy the red Keep before the AI destroys yours. The first attack comes at about 10 minutes on Easy and 7 on Normal.</li>
@@ -1166,7 +1179,7 @@ function startScreen(){
   <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
   <button class="go" id="go">Start · Easy AI</button>
   <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Start · Normal AI</button>
-  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan.</p>`);
+  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
   const seed=()=>(Math.random()*1e6)|0;
   $('go').onclick=()=>{boot(seed(),'easy');ui.started=true;hideCard()};
   $('go2').onclick=()=>{boot(seed(),'normal');ui.started=true;hideCard()};
@@ -1192,7 +1205,7 @@ function walletUi(){
     if(L.slot===HOUSE) lock=' · free leader';
     else if(!connected()) lock='<br><span class="warn">Locked.</span> '+(LIVE?'Connect a wallet and unlock this hero in the Gold shop.':'Unlocking needs the game site and a connected wallet.');
     else if(shop) lock=shop.unlocked.has(L.addr)?' · unlocked':!shop.asset.has(L.addr)?'<br><span class="warn">Locked. This hero has no test copy on devnet yet.</span>'
-      :`<br><span class="warn">Locked.</span> <button class="buy" id="wUnlock" ${busy||(shop.gold||0)<shop.prices.unlock?'disabled':''}>Unlock for ${fmt(shop.prices.unlock)} Gold</button>`;
+      :`<br><span class="warn">Locked.</span> <button class="buy" id="wUnlock" ${busy||(shop.gold||0)<shop.prices.unlock?'disabled':''}>Unlock for ${fmt(shop.prices.unlock)}<span class="coin"></span></button>`;
     $('wSel').innerHTML=`<span class="tile" style="${tileCss(L.slot,52)}"></span><span><b>${ui.leader?'Leader':'Hero'}: #${HD.num[L.slot]} · ${CLS_NAME[cls]}</b><br>${CLS_UNIT[cls]==='hero_merchant'?'Economy leader: goblins carry more':'Fights with a damage aura'}${L.play?' · in play in DeFi Dungeons, +10%':' · not in play, no bonus'}${lock}</span>`;
   }
   function showGrid(){
@@ -1203,7 +1216,7 @@ function walletUi(){
     const c=connected(), pr=shop.prices;
     $('wShop').innerHTML=`<div class="shop"><div class="sh"><b>Gold shop</b> · ${LIVE.cluster} test${c?' · '+(shop.gold==null?'no test Gold in this wallet':fmt(shop.gold)+' test Gold'):' · connect to buy'}</div>`+
       LIVE.TRACKS.map((t,i)=>{const l=shop.levels[i],price=pr.base+pr.step*l;
-        return `<div class="tr"><span><b>${t.name}</b> <i>${'●'.repeat(l)}${'○'.repeat(Math.max(0,pr.max-l))}</i><br><small>${t.note}</small></span><button class="buy" data-t="${i}" ${!c||l>=pr.max||busy||(shop.gold||0)<price?'disabled':''}>${l>=pr.max?'Maxed':fmt(price)+' Gold'}</button></div>`}).join('')+
+        return `<div class="tr"><span><span class="ic" style="background-image:url(dd/s${i}.png)"></span><span><b>${t.name}</b> <i>${'●'.repeat(l)}${'○'.repeat(Math.max(0,pr.max-l))}</i><br><small>${t.note}</small></span></span><button class="buy" data-t="${i}" ${!c||l>=pr.max||busy||(shop.gold||0)<price?'disabled':''}>${l>=pr.max?'Maxed':fmt(price)+'<span class="coin"></span>'}</button></div>`}).join('')+
       `<p class="note">${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'Levels shown belong to this wallet. They only apply in a match once the wallet is connected.'}</p></div>`;
   }
   async function refreshShop(){
@@ -1258,12 +1271,12 @@ function bindHud(){
   $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||G.over)return;const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
   $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;$('bPause').textContent=ui.paused?'Resume':'Pause'};
-  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${HELP}<button class="go" id="go">Back to the fight</button>`);$('go').onclick=hideCard};
+  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${HELP}<button class="go" id="go">Back to the fight</button>`,'tavern');$('go').onclick=hideCard};
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   hooks.onEvent=(type,e)=>{
-    if(type==='over') showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button>`),$('go').onclick=()=>{boot(((Math.random()*1e6)|0));ui.started=true;hideCard()};
+    if(type==='over') showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0));ui.started=true;hideCard()};
     else if(type==='built'&&e.owner===0) toast(BLD[e.type].name+' complete');
     else if(type==='research'&&e.owner===0) toast('Upgrade complete');
     else if(type==='death'&&e.owner===0&&e.kind==='bld') toast(BLD[e.type].name+' destroyed');
