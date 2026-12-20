@@ -17,3 +17,16 @@ Status: prototype. Single player against an AI, touch-first for iPad, mouse and 
 
 - Hero art belongs to DeFi Dungeons and its holders. This is an unofficial fan project.
 - The shop is unaudited devnet software. No real Gold is involved yet.
+
+## Live connection (devnet test)
+
+On the GitHub Pages site the start screen can:
+
+- **Look up a wallet's heroes live** (mainnet, read-only, through Helius). Art and class come from the archive in this repository, matched by hero address.
+- **Connect a wallet** (Solflare, Phantom or Backpack, where the browser has one) and use the **Gold shop on devnet**: unlock a hero as leader and buy the four upgrade tracks with test Gold. Purchases burn test Gold. Nothing touches mainnet.
+
+Files: `net.js` (wallet, lookup, shop client), `config.js` (a Helius key that only works from this site's domain), `addrs.txt` (hero addresses in archive order), `vendor/` (pinned copy of @solana/web3.js 1.99.0).
+
+On devnet a hero is represented by a test copy whose name is the real hero's address. `shop/client/devnet-grant.mjs` gives a wallet devnet SOL, test Gold and test copies.
+
+Without a connected wallet the game is in practice mode: any hero may lead and no shop upgrades apply.
