@@ -202,7 +202,8 @@ const CLS_NAME={W:'Warrior',K:'Marksman',M:'Mage',P:'Priest',G:'Merchant',B:'Ban
 const CLS_UNIT={W:'hero_warrior',K:'hero_marksman',M:'hero_mage',P:'hero_mage',G:'hero_merchant',B:'hero_merchant'};
 // Maps. Both are the same size and symmetric through the centre, so neither side has an advantage.
 const MAPS={wildwood:{name:'Wildwood',note:'Open ground and scattered woods. Bases in opposite corners.'},
-            divide:{name:'Divide',note:'A forest wall splits the map. Three passes, and a rich mine in the middle.'}};
+            divide:{name:'Divide',note:'A forest wall splits the map. Three passes, and a rich mine in the middle.'},
+            crags:{name:'Crags',note:'Rock ridges that can never be cut. Winding canyons, little timber, plenty of ore.',cliffs:true}};   // cliffs: rock is painted as raised ridges
 const AI_LEVEL={easy:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:1e9,hero:false,towers:1,gap:22,rest:150,maxUp:0},
                 normal:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:450,hero:true,towers:2,gap:9,rest:75,maxUp:2}};
 
@@ -226,7 +227,7 @@ function newGame(seed,level,map){
        players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0},alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
        fog:newFog(),fogAI:newFog(),treeVer:0,map};   // what each side has seen: see updateVision
-    (map==='divide'?genDivide:genMap)(G.seed);
+    ({divide:genDivide,crags:genCrags}[map]||genMap)(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected
   }
@@ -306,6 +307,51 @@ function genDivide(seed){
         if(t===GRASS) for(const [bx,by,br] of rocks) if(Math.hypot(x-bx,y-by)<br){t=ROCK;break}
       }
       else for(const [bx,by,br] of rocks) if(Math.hypot(x-bx,y-by)<br){t=ROCK;break}
+    }
+    G.terrain[i]=t; G.terrain[N-1-i]=t;
+    if(t===TREE){G.treeAmt[i]=40;G.treeAmt[N-1-i]=40}
+  }
+  for(const [x,y,amt] of mines){addMine(x,y,amt); const m=mirror(x,y,2,2); addMine(m.tx,m.ty,amt)}
+  addMine(centre.tx,centre.ty,7000);
+  placeBuilding('keep',0,pk.tx,pk.ty,true);
+  placeBuilding('keep',1,ek.tx,ek.ty,true);
+}
+
+// Crags: three rock ridges run corner to corner across the map, between bases in the top-left and bottom-right corners.
+// Rock can never be cut, so the gaps are fixed: one near the top of the first ridge, one at each end and one in the middle
+// of the centre ridge (where the rich mine sits), and one near the bottom of the last ridge. The way between the bases zigzags.
+// Timber is scarce, ore plentiful. Only the top half is generated; the bottom half is the top turned through the centre.
+function genCrags(seed){
+  const R=rng(seed);
+  const pk={tx:4,ty:4}, ek=mirror(4,4,3,3);
+  const mines=[[11,3,6000],[3,11,4000],[16,24,4000],[35,10,4000]];   // two at home, two in the first canyon (each also mirrored)
+  const centre={tx:31,ty:21};
+  const mineRects=[centre]; for(const [x,y] of mines){mineRects.push({tx:x,ty:y}); mineRects.push(mirror(x,y,2,2))}
+  const clear=(x,y)=>{
+    for(const k of [pk,ek]) if(Math.hypot(x-(k.tx+1),y-(k.ty+1))<7.2) return true;
+    for(const m of mineRects) if(Math.abs(x-(m.tx+.5))<3.2&&Math.abs(y-(m.ty+.5))<3.2) return true;
+    return false;
+  };
+  // s runs from the top-left corner (0) to the bottom-right (2); t runs along a ridge. Turning the map through its centre
+  // sends s to 2-s and t to -t, so the last ridge is the first one turned round and the centre ridge is its own mirror.
+  const k1=R()*6.28, k2=R()*6.28;
+  const ridge=(x,y)=>{
+    const u=(x+.5)/MW, v=(y+.5)/MH, s=u+v, t=u-v;
+    const w1=0.05+0.012*Math.sin(t*23+k1), w3=0.05+0.012*Math.sin(-t*23+k1), w2=0.052+0.012*Math.cos(t*19+k2)*Math.cos(t*7);   // half-width, about 1.4 to 2.3 tiles
+    if(Math.abs(s-0.62)<w1&&!(t>0.1&&t<0.3)) return true;                                   // first ridge, gap near its top
+    if(Math.abs(s-1.38)<w3&&!(t<-0.1&&t>-0.3)) return true;                                 // last ridge, gap near its bottom
+    if(Math.abs(s-1)<w2&&!(Math.abs(t)<0.1)&&!(Math.abs(t)>0.42&&Math.abs(t)<0.56)) return true;  // centre ridge, three gaps
+    return false;
+  };
+  const blobs=[[13,10,2.6],[MW-14,11,2.4]];                                                // a small grove by each base
+  while(blobs.length<7){const x=R()*MW,y=R()*MH/2; if(!ridge(x|0,y|0)) blobs.push([x,y,1.1+R()*1.3])}
+  for(let i=0;i<N/2;i++){
+    const x=i%MW,y=(i/MW)|0; let t=GRASS;
+    if(!clear(x,y)){
+      if(ridge(x,y)) t=ROCK;
+      else{
+        for(const [bx,by,br] of blobs) if(Math.hypot(x-bx,y-by)<br*(0.75+R()*0.4)){t=TREE;break}
+      }
     }
     G.terrain[i]=t; G.terrain[N-1-i]=t;
     if(t===TREE){G.treeAmt[i]=40;G.treeAmt[N-1-i]=40}
@@ -986,6 +1032,7 @@ function buildTerrain(){
   AW=WW/2;AH=WH/2;terrainCv=document.createElement('canvas');terrainCv.width=AW;terrainCv.height=AH;
   const g=terrainCv.getContext('2d'),img=g.createImageData(AW,AH),px=img.data;
   const GR=[[66,126,36],[80,140,32],[92,151,26],[106,162,40]], DI=[[137,107,82],[173,144,110],[196,170,128]];
+  const cliffs=!!(MAPS[G.map]&&MAPS[G.map].cliffs);
   const spots=G.ents.filter(e=>e.type==='keep').map(e=>[e.x/2,e.y/2,88]).concat(G.ents.filter(e=>e.kind==='mine').map(e=>[e.x/2,e.y/2,34]));
   for(let y=0;y<AH;y++) for(let x=0;x<AW;x++){
     const n=vnoise(x/46,y/46)*0.55+vnoise(x/11+50,y/11)*0.3+hash(x,y+9999)*0.15;
@@ -993,11 +1040,27 @@ function buildTerrain(){
     let c;
     if(dirt+(vnoise(x/6,y/6+70)-.5)*0.5<1) c=DI[Math.min(2,(n*3.2)|0)];
     else{c=GR[Math.min(3,(n*4.2)|0)];const h=hash(x*3+1,y*7+2); if(h>0.9982)c=h>0.9991?[255,226,120]:[236,150,190]; else if(h>0.986)c=[44,108,78]; else if(h>0.975)c=[165,183,115]}
+    if(cliffs){                                     // ridges as raised rock: stone top, lit rim, dark outline, cliff face and shadow on the south side
+      const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15,rk=(dx,dy)=>{const nx=tx+dx,ny=ty+dy;return !inMap(nx,ny)||G.terrain[idx(nx,ny)]===ROCK};
+      if(G.terrain[idx(tx,ty)]===ROCK){
+        const m=vnoise(x/5,y/5)*0.6+hash(x,y)*0.4;
+        c=[[112,99,88],[134,124,109],[152,143,125],[173,165,148]][Math.min(3,(m*4.2)|0)];
+        if(vnoise(x/3+30,y/8+11)>0.8) c=[96,84,76];                                   // cracks
+        if(!rk(0,-1)&&ly<=2) c=[201,194,176];                                         // lit rim on the top edge
+        if(!rk(0,1)&&ly>=10) c=ly>=15?[21,16,15]:[86,74,66];                          // cliff face on the south side
+        if(lx===0&&!rk(-1,0)||lx===15&&!rk(1,0)||ly===0&&!rk(0,-1)) c=[21,16,15];     // outline
+      }else if(ty>0&&rk(0,-1)&&ly<4) c=[c[0]*0.62|0,c[1]*0.62|0,c[2]*0.62|0];          // shadow cast on the grass below a ridge
+    }
     const i=(y*AW+x)*4;px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=255;
   }
   g.putImageData(img,0,0);
   const P=(col,x,y,w=1,h=1)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
   for(let ty=0;ty<MH;ty++) for(let tx=0;tx<MW;tx++) if(G.terrain[idx(tx,ty)]===ROCK){
+    if(cliffs){                                     // on a ridge, only a few loose boulders of different sizes
+      const h=hash(tx*5+3,ty*9+1); if(h>0.32) continue;
+      const r=3+h*8, ox=((hash(tx,ty+77)-.5)*8)|0, oy=((hash(ty,tx+55)-.5)*6)|0;
+      blob(P,tx*16+8+ox,ty*16+7+oy,r,r*0.8,ROCKP,tx*7+ty); continue;
+    }
     g.fillStyle='rgba(0,0,0,.22)';g.fillRect(tx*16+2,ty*16+12,13,3);
     blob(P,tx*16+8,ty*16+8,6.5,5.5,ROCKP,tx*7+ty);
   }
