@@ -2,7 +2,7 @@
 
 A fan-made, old-school strategy game for the DeFi Dungeons community. Gather, build, train an army and lead it with a hero from your wallet. Gold spent in the game's shop is burned.
 
-**Play:** https://xnftrek.github.io/ddwc/
+**Play:** https://xnftrek.github.io/DDWC/
 
 Status: prototype. Single player against an AI, touch-first for iPad, mouse and keyboard also work.
 
