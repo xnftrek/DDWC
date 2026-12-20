@@ -39,7 +39,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #top{position:fixed;left:0;right:0;top:0;display:flex;align-items:center;gap:14px;padding:calc(6px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) 6px calc(12px + env(safe-area-inset-left));background:linear-gradient(#1d1813f2,#1d1813c8);border-bottom:1px solid var(--line);z-index:5}
 #top .res{font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
 #top .sp{flex:1}
-#top button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:36px}
+#top button{background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:7px 12px;min-height:44px;min-width:64px}
 #brand{font-size:15px;color:var(--ore)}
 @media (max-width:640px){#brand{display:none}}
 </style>
@@ -50,13 +50,14 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
   <span class="res">Supply <span id="rSup">0/0</span></span>
   <span class="sp"></span>
   <span class="res" id="rTime">0:00</span>
+  <button id="bMute" aria-pressed="false">Sound on</button>
   <button id="bPause">Pause</button>
   <button id="bHelp">Help</button>
 </div>
 
 <style>
-#mini{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(56px + env(safe-area-inset-top));width:176px;height:121px;border:2px solid var(--line);border-radius:6px;background:#0c0f0a;z-index:4;touch-action:none}
-#side{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(56px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;z-index:4}
+#mini{position:fixed;right:calc(10px + env(safe-area-inset-right));top:calc(64px + env(safe-area-inset-top));width:176px;height:121px;border:2px solid var(--line);border-radius:6px;background:#0c0f0a;z-index:4;touch-action:none}
+#side{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;z-index:4}
 #side button{width:64px;min-height:56px;background:#1d1813e6;border:1px solid var(--line);border-radius:10px;font-size:12px;line-height:1.15;padding:6px 2px}
 #side button b{display:block;font-size:17px}
 @media (max-width:640px){#mini{width:118px;height:81px}}
@@ -90,7 +91,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #place{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:10px;z-index:6}
 #place button{min-width:120px;min-height:50px;border-radius:12px;border:1px solid var(--line);background:#1d1813f0;font-weight:700}
 #place #pOk{border-color:var(--ok);color:var(--ok)}
-#toast{position:fixed;left:50%;top:calc(64px + env(safe-area-inset-top));transform:translateX(-50%);background:#000c;border:1px solid var(--line);border-radius:8px;padding:7px 14px;z-index:7;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#toast{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top));transform:translateX(-50%);background:#000c;border:1px solid var(--line);border-radius:8px;padding:7px 14px;z-index:7;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
 </style>
 <div id="place"><button id="pOk">Build here</button><button id="pNo">Cancel</button></div>
@@ -152,7 +153,7 @@ button.tile.lock{opacity:.4}
 /* ============================================================
    DDWC skirmish prototype
    Sections: 1 data  2 state+map  3 pathfinding  4 simulation
-             5 AI    6 commands   7 rendering    8 input  9 HUD
+             5 AI    6 commands   7 rendering and sound    8 input  9 HUD
    The simulation (1-6) never touches the DOM, so it can be
    stepped headless through window.DDWC.
    ============================================================ */
@@ -1008,6 +1009,7 @@ function drawToken(u,im,R,selected){
   if(work){c01=(t*1.5)%1;ang=swingAng(c01);lean=c01<0.18?2:0;
     const prev=SWING.get(u.id);SWING.set(u.id,c01);
     if(prev!=null&&c01<prev&&!ui.paused){const dx=act.tx-x,dy=act.ty-u.y,l=Math.hypot(dx,dy)||1,hx=x+dx/l*15,hy=u.y-4+dy/l*10;
+      sfx(act.a,hx,hy);                               // mine, chop or build, on the strike
       if(act.a==='mine') chips(hx,hy,5,['#e8b040','#ffe08a','#896b52','#ad906e'],110);
       else if(act.a==='chop'){chips(hx,hy,5,['#b9775a','#7b4c3f','#7fa734','#d7c39a'],110);SHAKE.set(act.tile,G.time)}
       else chips(hx,hy+6,4,['#d7c39a','#ad906e','#efe2c4'],80)}
@@ -1162,7 +1164,7 @@ function render(){
     if(fog&&(f.k==='shot'?f.owner!==0&&!seeAt(f.x0,f.y0)&&!seeAt(f.x1,f.y1):!seeAt(f.x,f.y))) continue;   // fights out of sight stay hidden
     if(f.k==='shot'){
       const p=1-clamp(f.t/(f.d||0.14),0,1), dx=f.x1-f.x0, dy=f.y1-f.y0, an=Math.atan2(dy,dx);
-      if(!f.seen){f.seen=1; if(!f.far) chips(f.x1,f.y1,3,['#ffffff','#ffe08a','#dfe6ea'],90)}
+      if(!f.seen){f.seen=1; if(!f.far) chips(f.x1,f.y1,3,['#ffffff','#ffe08a','#dfe6ea'],90); sfx(!f.far?'sword':f.st==='mage'?'bolt':'arrow',f.far?f.x0:f.x1,f.far?f.y0:f.y1)}
       if(!f.far){                                   // melee: a white crescent across the target
         ctx.save();ctx.translate(f.x1,f.y1);ctx.rotate(an);ctx.strokeStyle=`rgba(255,255,255,${1-p})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(-6,0,11,-1.1+p,1.1+p*0.4);ctx.stroke();ctx.restore();
       }else if(f.st==='mage'){                       // a bolt that bursts
@@ -1219,6 +1221,78 @@ function renderMini(){
     const fc=fogTexture();mctx.imageSmoothingEnabled=true;mctx.drawImage(fc,0,0,fc.width,fc.height,0,0,W,H);
   }
   mctx.strokeStyle='#fff';mctx.lineWidth=2;mctx.strokeRect(cam.x/T*sx,cam.y/T*sy,vw/cam.z/T*sx,vh/cam.z/T*sy);
+}
+
+/* ---------- Sound (part of 7): synthesised with Web Audio, no audio files ----------
+   Nothing is created until the first tap, because iPad Safari only lets audio start inside one.
+   Sounds are triggered by what the renderer draws, so you hear what you could see: work and fights on screen,
+   nothing from inside the fog, and nothing while paused. The simulation is untouched. */
+const SFX={ctx:null,out:null,noise:null,muted:false,last:{},busy:[],count:{}};
+try{SFX.muted=localStorage.getItem('ddwc.mute')==='1'}catch(_){}
+// each kind: shortest gap between two plays (s), loudness, rough length (s) for the voice limit, and whether it is an alert that always plays
+const SFX_KIND={mine:{gap:.07,vol:.5,len:.12},chop:{gap:.07,vol:.62,len:.16},build:{gap:.07,vol:.5,len:.1},
+  sword:{gap:.05,vol:.7,len:.3},arrow:{gap:.05,vol:.75,len:.18},bolt:{gap:.08,vol:.65,len:.35},
+  complete:{gap:.3,vol:.9,len:.7,ui:true},alarm:{gap:2,vol:1,len:1.1,ui:true},victory:{gap:1,vol:1,len:2.2,ui:true},defeat:{gap:1,vol:1,len:2.4,ui:true}};
+function noiseBuf(ac){const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
+function env(g,t,a,d,peak){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+d)}
+function tone(ac,out,t,type,f0,f1,a,d,peak,lp){
+  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t+a+d);
+  env(g,t,a,d,peak);let n=o;if(lp){const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;o.connect(f);n=f}
+  n.connect(g);g.connect(out);o.start(t);o.stop(t+a+d+0.03);
+}
+function hiss(ac,out,t,nb,type,f0,f1,q,a,d,peak){
+  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nb;f.type=type;f.Q.value=q;
+  f.frequency.setValueAtTime(f0,t);if(f1!==f0)f.frequency.exponentialRampToValueAtTime(f1,t+a+d);
+  env(g,t,a,d,peak);s.connect(f);f.connect(g);g.connect(out);s.start(t,Math.random()*0.5);s.stop(t+a+d+0.03);
+}
+const notes=(ac,out,t,type,fs,step,d,peak,lp)=>fs.forEach((f,i)=>tone(ac,out,t+i*step,type,f,f,0.008,d,peak,lp));
+// recipes: (context, destination, start time, noise buffer, a random 0..1 for a little variety)
+const RECIPE={
+  mine(ac,o,t,nb,r){const v=0.94+r*0.12;tone(ac,o,t,'triangle',1850*v,1850*v,0.002,0.09,0.5);tone(ac,o,t,'sine',2730*v,2730*v,0.002,0.06,0.3);hiss(ac,o,t,nb,'bandpass',3200,3200,2,0.001,0.03,0.5)},
+  chop(ac,o,t,nb,r){const v=0.92+r*0.16;hiss(ac,o,t,nb,'bandpass',560*v,300*v,1.3,0.002,0.13,0.9);tone(ac,o,t,'sine',200*v,110*v,0.002,0.1,0.55)},
+  build(ac,o,t,nb,r){const v=0.92+r*0.16;tone(ac,o,t,'triangle',360*v,170*v,0.001,0.07,0.6);hiss(ac,o,t,nb,'highpass',1900,1900,0.7,0.001,0.02,0.35)},
+  sword(ac,o,t,nb,r){const v=0.95+r*0.1;hiss(ac,o,t,nb,'bandpass',1300,4200,0.8,0.01,0.08,0.3);
+    tone(ac,o,t+0.03,'sine',1240*v,1240*v,0.001,0.22,0.24);tone(ac,o,t+0.03,'sine',1830*v,1830*v,0.001,0.16,0.16);tone(ac,o,t+0.03,'sine',2470*v,2470*v,0.001,0.1,0.1)},
+  arrow(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'bandpass',2600*v,700*v,1.2,0.005,0.16,0.9);tone(ac,o,t,'triangle',250*v,180*v,0.002,0.12,0.3)},
+  bolt(ac,o,t,nb,r){const v=0.95+r*0.1;tone(ac,o,t,'sine',520*v,1500*v,0.02,0.28,0.35);tone(ac,o,t,'sine',1040*v,3000*v,0.02,0.2,0.08);hiss(ac,o,t,nb,'bandpass',5200,5200,3,0.01,0.25,0.14)},
+  complete(ac,o,t){notes(ac,o,t,'triangle',[523,659,784,1047],0.09,0.38,0.32)},
+  alarm(ac,o,t){tone(ac,o,t,'sawtooth',196,196,0.06,0.34,0.32,900);tone(ac,o,t+0.34,'sawtooth',262,262,0.06,0.62,0.34,900);tone(ac,o,t+0.34,'sawtooth',131,131,0.06,0.62,0.18,600)},
+  victory(ac,o,t){notes(ac,o,t,'triangle',[392,523,659,784],0.12,0.3,0.3);for(const f of [523,659,784,1047])tone(ac,o,t+0.5,'triangle',f,f,0.02,1.5,0.18);tone(ac,o,t+0.5,'sawtooth',262,262,0.02,1.5,0.1,1200)},
+  defeat(ac,o,t){notes(ac,o,t,'triangle',[392,349,311],0.34,0.4,0.28);tone(ac,o,t+1.02,'triangle',262,247,0.02,1.3,0.3);tone(ac,o,t+1.02,'sawtooth',131,123,0.02,1.3,0.14,500)}
+};
+function audioUnlock(){
+  const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+  try{
+    if(!SFX.ctx){
+      const c=new AC(),comp=c.createDynamicsCompressor(),m=c.createGain();
+      comp.threshold.value=-14;comp.ratio.value=6;m.gain.value=SFX.muted?0:0.8;m.connect(comp);comp.connect(c.destination);
+      SFX.ctx=c;SFX.out=m;SFX.noise=noiseBuf(c);
+      const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,22050);s.connect(c.destination);s.start(0);   // older iPads only unlock once a sound starts inside the tap
+    }
+    if(SFX.ctx.state!=='running') SFX.ctx.resume().catch(()=>{});
+  }catch(_){}
+}
+// x,y: where in the world the sound comes from, to pan it left or right and soften it when it is off screen
+function sfx(kind,x,y){
+  const c=SFX.ctx, k=SFX_KIND[kind]; if(!c||c.state!=='running'||SFX.muted||!k) return;
+  const now=c.currentTime; if(now<(SFX.last[kind]||-9)+k.gap) return;
+  SFX.busy=SFX.busy.filter(e=>e>now); if(!k.ui&&SFX.busy.length>=14) return;
+  SFX.last[kind]=now;SFX.busy.push(now+k.len);SFX.count[kind]=(SFX.count[kind]||0)+1;
+  let gain=k.vol,pan=0;
+  if(x!=null){const sx=(x-cam.x)*cam.z,sy=(y-cam.y)*cam.z,off=Math.max(0,Math.hypot(sx-vw/2,sy-vh/2)-Math.hypot(vw,vh)/2);
+    pan=clamp(sx/vw*2-1,-1,1)*0.6;gain*=clamp(1-off/700,0.12,1)}
+  const g=c.createGain();g.gain.value=gain;
+  if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(SFX.out)} else g.connect(SFX.out);
+  RECIPE[kind](c,g,now+0.005,SFX.noise,Math.random());
+}
+function setMuted(m){
+  SFX.muted=m;try{localStorage.setItem('ddwc.mute',m?'1':'0')}catch(_){}
+  if(SFX.ctx) SFX.out.gain.setTargetAtTime(m?0:0.8,SFX.ctx.currentTime,0.02);
+  if(HAS_DOM) for(const id of ['bMute','sMute']){const b=$(id);if(b){b.textContent=m?'Sound off':'Sound on';b.setAttribute('aria-pressed',m?'true':'false')}}
+}
+if(HAS_DOM){
+  for(const ev of ['pointerdown','pointerup','touchend','click','keydown']) window.addEventListener(ev,audioUnlock,{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>{const c=SFX.ctx;if(!c)return;if(document.hidden)c.suspend().catch(()=>{});else c.resume().catch(()=>{})});
 }
 
 /* ---------- 8. Input (touch first, mouse and keyboard also work) ---------- */
@@ -1439,10 +1513,12 @@ function startScreen(){
   <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
   <button class="go" id="go">Start · Easy AI</button>
   <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Start · Normal AI</button>
+  <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
   const seed=()=>(Math.random()*1e6)|0;
   $('go').onclick=()=>{boot(seed(),'easy');ui.started=true;hideCard()};
   $('go2').onclick=()=>{boot(seed(),'normal');ui.started=true;hideCard()};
+  $('sMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
   if(HD) walletUi();
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
@@ -1530,21 +1606,22 @@ function walletUi(){
 function bindHud(){
   $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||G.over)return;const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
+  $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
   $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;$('bPause').textContent=ui.paused?'Resume':'Pause'};
   $('bHelp').onclick=()=>{if(!ui.started||G.over)return;showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${HELP}<button class="go" id="go">Back to the fight</button>`,'tavern');$('go').onclick=hideCard};
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   hooks.onEvent=(type,e)=>{
-    if(type==='over') showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0));ui.started=true;hideCard()};
-    else if(type==='built'&&e.owner===0) toast(BLD[e.type].name+' complete');
+    if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0));ui.started=true;hideCard()};
+    else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('complete')}
     else if(type==='research'&&e.owner===0) toast('Upgrade complete');
     else if(type==='death'&&e.owner===0&&e.kind==='bld') toast(BLD[e.type].name+' destroyed');
     else if(type==='trained'&&e.owner===0&&UNIT[e.type].hero) toast('Your hero has arrived');
   };
 }
 let alarmSeen=0;
-function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+12){alarmSeen=a.time;toast('Your base is under attack')}}
+function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+12){alarmSeen=a.time;toast('Your base is under attack');sfx('alarm')}}
 
 /* ---------- boot and main loop ---------- */
 function boot(seed,level){
@@ -1579,7 +1656,8 @@ if(HAS_DOM){
 }
 // headless and debugging handle
 globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.round(sec/STEP);for(let i=0;i<n&&!G.over;i++)tick(STEP)},
-  train,research,build,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam};
+  train,research,build,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
+  sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted}};
 </script>
 </body>
 </html>
