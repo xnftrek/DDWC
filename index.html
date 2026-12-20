@@ -205,6 +205,7 @@ const inMap=(x,y)=>x>=0&&y>=0&&x<MW&&y<MH;
 function blocked(x,y){return !inMap(x,y)||G.terrain[idx(x,y)]!==GRASS||G.occ[idx(x,y)]!==0}
 const mirror=(tx,ty,w,h)=>({tx:MW-tx-w,ty:MH-ty-h});
 
+const newFog=()=>({vis:new Uint8Array(N),seen:new Uint8Array(N),when:new Float32Array(N).fill(-1),mem:new Map(),t:0,ver:0});
 function newGame(seed,level){
   const L=AI_LEVEL[level]||AI_LEVEL.easy;
   for(let attempt=0;attempt<20;attempt++){
@@ -212,11 +213,12 @@ function newGame(seed,level){
        ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
        players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0},alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
-       fog:{vis:new Uint8Array(N),seen:new Uint8Array(N),mem:new Map(),t:0,ver:0}};   // the player's view: see updateVision
+       fog:newFog(),fogAI:newFog(),treeVer:0};   // what each side has seen: see updateVision
     genMap(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected
   }
+  {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
   for(const owner of [0,1]){
     const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner);
     for(let i=0;i<5;i++){
@@ -425,7 +427,7 @@ function doGather(u,o,dt){
       const i=idx(o.tx,o.ty); const take=Math.min(carryOf(u.owner),G.treeAmt[i]);
       if(take<=0||G.terrain[i]!==TREE){o.phase='go';return}
       G.treeAmt[i]-=take;u.carry=take;u.carryType='timber';
-      if(G.treeAmt[i]<=0) G.terrain[i]=GRASS;
+      if(G.treeAmt[i]<=0){G.terrain[i]=GRASS;G.treeVer++}
     }
     o.phase='ret';u.path=null;
   }else{
@@ -578,29 +580,46 @@ function separate(){
 }
 function nudge(u,dx,dy){const nx=u.x+dx,ny=u.y+dy; if(!blocked((nx/T)|0,(ny/T)|0)){u.x=nx;u.y=ny}}
 
-/* Fog of war for the player (owner 0). vis: tiles seen right now; seen: tiles ever explored; mem: enemy buildings as last seen.
-   It reads the state and never changes it and uses no randomness, so a match plays out exactly the same with or without it.
-   The AI has no fog of its own: it keeps the knowledge it had before (see the note in section 5). */
-const DISCS=[];
+/* Fog of war. Each side has its own: G.fog is the player's, G.fogAI the AI's.
+   vis: tiles seen right now; seen: tiles ever explored; when: when each tile was last seen; mem: enemy buildings as last seen.
+   Trees block sight, except from the Keep and towers, which are tall enough to see over them.
+   It uses no randomness, so a given seed still plays out the same every time. */
+const DISCS=[], RAYS=[];
 function disc(r){if(DISCS[r])return DISCS[r];const o=[];for(let y=-r;y<=r;y++)for(let x=-r;x<=r;x++)if(x*x+y*y<=r*r+r)o.push(x,y);return DISCS[r]=o}
+// for every tile in a disc, the tiles on the straight line to it (ends left out): a tree on any of them hides the tile
+const rnd=v=>Math.sign(v)*Math.round(Math.abs(v));
+function rays(r){if(RAYS[r])return RAYS[r];const d=disc(r),out=[];
+  for(let i=0;i<d.length;i+=2){const x=d[i],y=d[i+1],n=Math.max(Math.abs(x),Math.abs(y)),mid=[];for(let k=1;k<n;k++)mid.push(rnd(x*k/n),rnd(y*k/n));out.push({x,y,mid})}
+  return RAYS[r]=out}
 function sightOf(e){
   if(e.kind==='unit') return UNIT[e.type].hero?SIGHT.hero:SIGHT[e.type];
   return (e.done?SIGHT[e.type]:SIGHT.site)+(e.w>>1);
 }
-function bldVisible(b){const v=G.fog.vis;for(let y=b.ty;y<b.ty+b.h;y++)for(let x=b.tx;x<b.tx+b.w;x++)if(v[idx(x,y)])return true;return false}
-function updateVision(){
-  const F=G.fog, vis=F.vis, seen=F.seen; vis.fill(0);
-  for(const e of G.ents){
-    if(e.owner!==0||e.dead) continue;
-    const d=disc(sightOf(e)), cx=(e.x/T)|0, cy=(e.y/T)|0;
-    for(let i=0;i<d.length;i+=2){const x=cx+d[i],y=cy+d[i+1]; if(x>=0&&y>=0&&x<MW&&y<MH){const k=y*MW+x;vis[k]=1;seen[k]=1}}
+// the tiles one unit or building sees, kept until it moves to another tile, finishes building, or a tree is felled
+function sightList(e){
+  const r=sightOf(e), cx=(e.x/T)|0, cy=(e.y/T)|0, tall=e.kind==='bld'&&e.done&&(e.type==='keep'||e.type==='tower');
+  const key=cx+','+cy+','+r+','+(tall?-1:G.treeVer);
+  if(e.sight&&e.sight.key===key) return e.sight.list;
+  const out=[];
+  for(const ry of rays(r)){
+    const x=cx+ry.x,y=cy+ry.y; if(!inMap(x,y)) continue;
+    let ok=true;
+    if(!tall) for(let j=0;j<ry.mid.length;j+=2){const mx=cx+ry.mid[j],my=cy+ry.mid[j+1]; if(inMap(mx,my)&&G.terrain[idx(mx,my)]===TREE){ok=false;break}}
+    if(ok) out.push(idx(x,y));
   }
+  e.sight={key,list:out}; return out;
+}
+function bldVisible(b,F){const v=(F||G.fog).vis;for(let y=b.ty;y<b.ty+b.h;y++)for(let x=b.tx;x<b.tx+b.w;x++)if(v[idx(x,y)])return true;return false}
+function visionFor(o){
+  const F=o?G.fogAI:G.fog, vis=F.vis, seen=F.seen, when=F.when, foe=enemyOf(o); vis.fill(0);
+  for(const e of G.ents){ if(e.owner!==o||e.dead) continue; for(const k of sightList(e)){vis[k]=1;seen[k]=1;when[k]=G.time} }
   // enemy buildings are remembered as last seen, and forgotten once their ground is seen without them
-  for(const e of G.ents) if(e.kind==='bld'&&e.owner===1&&!e.dead&&bldVisible(e))
-    F.mem.set(e.id,{id:e.id,kind:'bld',type:e.type,owner:1,tx:e.tx,ty:e.ty,w:e.w,h:e.h,x:e.x,y:e.y,done:e.done,prog:e.prog,hp:e.hp,maxHp:e.maxHp,queue:[],research:null,ghost:true});
-  for(const [id,m] of F.mem){const e=G.byId.get(id); if((!e||e.dead)&&bldVisible(m)) F.mem.delete(id)}
+  for(const e of G.ents) if(e.kind==='bld'&&e.owner===foe&&!e.dead&&bldVisible(e,F))
+    F.mem.set(e.id,{id:e.id,kind:'bld',type:e.type,owner:foe,tx:e.tx,ty:e.ty,w:e.w,h:e.h,x:e.x,y:e.y,done:e.done,prog:e.prog,hp:e.hp,maxHp:e.maxHp,queue:[],research:null,ghost:true});
+  for(const [id,m] of F.mem){const e=G.byId.get(id); if((!e||e.dead)&&bldVisible(m,F)) F.mem.delete(id)}
   F.ver++;
 }
+function updateVision(){visionFor(0);visionFor(1)}
 
 function tick(dt){
   if(G.over) return;
@@ -618,10 +637,9 @@ function tick(dt){
   G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}
 }
 
-/* ---------- 5. AI opponent ----------
-   It plays by the same economy, build and combat rules as the player, but it has no fog of war:
-   when it attacks it sends its army at the nearest of your buildings wherever they are, seen or not (see "attack and defend" below).
-   Fog of war did not add to that; changing it is a separate decision. */
+/* ---------- 5. AI opponent (same rules as the player, and the same fog of war) ----------
+   It attacks only what its own units and buildings have seen (G.fogAI). With nothing seen it marches on the corner opposite
+   its Keep, where a player would look first on a mirrored map, then searches the ground it has seen least recently. */
 function aiAssign(u){
   const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===1&&e.type==='worker'&&e.order.t==='gather');
   const tim=ws.filter(w=>w.order.res==='timber').length;
@@ -651,6 +669,15 @@ function aiBuild(type){
   w.prev=w.order.t==='gather'?{res:w.order.res,tx:w.order.tx,ty:w.order.ty}:null;
   w.order={t:'build',bid:b.id};w.path=null; return true;
 }
+// Where to look for the player: first the corner opposite the AI's Keep, then the open ground seen longest ago, nearer first.
+function aiSearch(units){
+  const F=G.fogAI, g=G.ai.guess;
+  if(g&&!F.seen[idx((g.x/T)|0,(g.y/T)|0)]) return g;
+  let cx=0,cy=0; for(const u of units){cx+=u.x;cy+=u.y} cx/=units.length*T; cy/=units.length*T;
+  let best=-1,bs=-1e9;
+  for(let i=0;i<N;i++){ if(G.terrain[i]!==GRASS||G.occ[i]) continue; const s=(G.time-F.when[i])-3*Math.hypot(i%MW-cx,((i/MW)|0)-cy); if(s>bs){bs=s;best=i} }
+  return best<0?null:tileC(best);
+}
 function aiTick(){
   const mine=G.ents.filter(e=>e.owner===1), P=G.players[1], A=G.ai, L=A.L;
   const blds=t=>mine.filter(e=>e.kind==='bld'&&e.type===t), done=t=>blds(t).filter(b=>b.done);
@@ -677,14 +704,15 @@ function aiTick(){
   if(tav&&L.hero&&!hasHero(1)) train(1,tav,['hero_warrior','hero_marksman','hero_mage'][(G.rand()*3)|0]);
   const forge=done('forge')[0];
   if(forge&&!forge.research&&P.ore>L.researchOre&&G.time>L.first){const k=P.up.weapons<=P.up.armor?'weapons':'armor'; if(P.up[k]<L.maxUp) research(1,forge,k)}
-  // attack and defend
-  const foes=G.ents.filter(e=>e.owner===0);
+  // attack and defend, knowing only what it has seen
+  const F=G.fogAI, known=[...F.mem.values()], seenFoes=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&F.vis[idx((e.x/T)|0,(e.y/T)|0)]);
   if(!A.attacking&&army.length>=A.wave&&G.time>Math.max(L.first,A.nextAttack||0)){A.attacking=true;A.wave=Math.min(L.army,A.wave+L.grow)}
   if(A.attacking&&army.length<3){A.attacking=false;A.nextAttack=G.time+L.rest}   // a beaten wave is followed by a pause
   if(A.attacking){
-    for(const u of army) if(u.order.t==='idle'){
-      const t=nearest(foes.filter(e=>e.kind==='bld'),u.x,u.y)||nearest(foes,u.x,u.y);
-      if(t){u.order={t:'amove',x:t.x,y:t.y}; if(!goTo(u,t.x,t.y)) u.order={t:'idle'}}
+    const idle=army.filter(u=>u.order.t==='idle'), goal=idle.length&&!known.length&&!seenFoes.length?aiSearch(idle):null;
+    for(const u of idle){
+      const t=nearest(known,u.x,u.y)||nearest(seenFoes,u.x,u.y)||goal;
+      if(t){u.order={t:'amove',x:t.x,y:t.y}; if(!goTo(u,t.x,t.y)){u.order={t:'idle'}; if(t===goal) F.when[idx((t.x/T)|0,(t.y/T)|0)]=G.time}}   // unreachable: look elsewhere next time
     }
   }else if(P.alarm&&G.time-P.alarm.time<6){
     for(const u of army) if(u.order.t==='idle'&&Math.hypot(u.x-P.alarm.x,u.y-P.alarm.y)>120){
@@ -1398,7 +1426,7 @@ const HELP=`<ul>
 <li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen.</li>
 <li><b>Order:</b> with units selected, tap ground to move, an enemy to attack, a mine or trees to gather.</li>
 <li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the minimap.</li>
-<li><b>Fog:</b> you see only what your goblins, troops and buildings can see. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
+<li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
 <li><b>Grow:</b> Farms raise supply. The Training Ground makes troops, the Tavern summons your leader, the Forge upgrades your army.</li>
