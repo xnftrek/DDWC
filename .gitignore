@@ -4,3 +4,6 @@ keys/
 helius-key.txt
 .env
 node_modules/
+
+# never publish API keys
+config.js
