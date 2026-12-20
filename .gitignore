@@ -1,0 +1,6 @@
+# secrets and local-only files: never commit
+keys/
+*.keypair.json
+helius-key.txt
+.env
+node_modules/

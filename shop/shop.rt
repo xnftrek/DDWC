@@ -1,0 +1,293 @@
+#![dialect(Rust)]
+//! DDWC shop: the Gold sink.
+//!
+//! Players pay in Gold and the program burns it with SPL Token's Burn, in the
+//! same transaction that records what they bought. The program never holds
+//! Gold or SOL: there is no vault to drain.
+//!
+//! Instruction data: one byte naming the instruction, then its arguments,
+//! little-endian (Borsh).
+//!   0  setup(unlock_price, upgrade_base, upgrade_step, max_level)   admin, once
+//!   1  set_prices(unlock_price, upgrade_base, upgrade_step, max_level)   admin
+//!   2  join()                 creates the player's record
+//!   3  unlock_hero()          burns unlock_price; records (player, hero)
+//!   4  buy_upgrade(track)     burns upgrade_base + upgrade_step * level; level += 1
+//!
+//! Records, all program addresses:
+//!   Config  seeds ("config")               prices, the Gold mint, the hero collection, totals
+//!   Player  seeds ("player", user)         four upgrade levels and Gold burned
+//!   Unlock  seeds ("hero", user, hero)     exists = this wallet has unlocked this hero
+//!
+//! Nothing is written to the hero itself. A hero that is sold arrives locked
+//! for its buyer, whose own (buyer, hero) record doesn't exist yet.
+
+use sol::*;
+
+#[path = "lib/cpi.rt"]
+mod cpi;
+#[path = "lib/token.rt"]
+mod token;
+
+#[error]
+enum ShopError {
+    /// The hero account isn't a Metaplex Core asset.
+    NotAnAsset = 6000,
+    /// The signer doesn't own that hero.
+    NotYourHero,
+    /// The hero isn't in the collection this shop serves.
+    WrongCollection,
+    /// There is no such upgrade track.
+    NoSuchTrack,
+    /// That track is already at the highest level.
+    MaxLevel,
+    /// A price or level limit that makes no sense.
+    BadPrices,
+}
+
+/// The upgrade tracks, named after DeFi Dungeons' four stats.
+const TRACKS: u8 = 4;
+
+#[repr(C)]
+struct Config {
+    admin: Pubkey,
+    mint: Pubkey,
+    collection: Pubkey,
+    unlock_price: u64,
+    upgrade_base: u64,
+    upgrade_step: u64,
+    max_level: u64,
+    total_burned: u64,
+    unlocks: u64,
+    upgrades: u64,
+}
+
+#[repr(C)]
+struct Player {
+    owner: Pubkey,
+    levels: [u64; 4],
+    burned: u64,
+}
+
+#[repr(C)]
+struct Unlock {
+    owner: Pubkey,
+    hero: Pubkey,
+}
+
+#[event]
+struct GoldBurned {
+    user: Pubkey,
+    amount: u64,
+    /// 0 = hero unlock, 1 = upgrade
+    kind: u8,
+    total_burned: u64,
+}
+
+/// What the next level of a track costs. A step of 0 makes prices flat;
+/// a positive step makes each level dearer than the last.
+#[total]
+fn upgrade_price(base: u64, step: u64, level: u64) -> u64
+    ensures { result ≡ base + step * level }
+{
+    base + step * level
+}
+
+fn prices_ok(unlock_price: u64, upgrade_base: u64, max_level: u64) -> bool {
+    unlock_price > 0 && upgrade_base > 0 && max_level > 0 && max_level <= 100
+}
+
+// ---- 0 setup -------------------------------------------------------------
+
+#[accounts]
+struct Setup {
+    #[signer]
+    #[writable]
+    admin: Account,
+    #[init(payer = admin)]
+    #[writable]
+    #[seeds("config")]
+    config: Account<Config>,
+    #[mint(no_extensions)]
+    mint: Account,
+    /// The hero collection's address. Only its key is stored.
+    collection: Account,
+    #[address("11111111111111111111111111111111")]
+    system: Account,
+}
+
+#[instruction(0)]
+fn setup(a: &mut Setup, unlock_price: u64, upgrade_base: u64, upgrade_step: u64, max_level: u64) -> u64 {
+    if !prices_ok(unlock_price, upgrade_base, max_level) {
+        return ShopError::BadPrices;
+    }
+    memcpy(a.config.admin.as_ptr(), a.admin.key.as_ptr(), 32);
+    memcpy(a.config.mint.as_ptr(), a.mint.key.as_ptr(), 32);
+    memcpy(a.config.collection.as_ptr(), a.collection.key.as_ptr(), 32);
+    a.config.unlock_price = unlock_price;
+    a.config.upgrade_base = upgrade_base;
+    a.config.upgrade_step = upgrade_step;
+    a.config.max_level = max_level;
+    0
+}
+
+// ---- 1 set_prices --------------------------------------------------------
+
+#[accounts]
+struct SetPrices {
+    #[signer]
+    admin: Account,
+    #[writable]
+    #[seeds("config")]
+    #[has_one(admin)]
+    config: Account<Config>,
+}
+
+#[instruction(1)]
+fn set_prices(a: &mut SetPrices, unlock_price: u64, upgrade_base: u64, upgrade_step: u64, max_level: u64) -> u64 {
+    if !prices_ok(unlock_price, upgrade_base, max_level) {
+        return ShopError::BadPrices;
+    }
+    a.config.unlock_price = unlock_price;
+    a.config.upgrade_base = upgrade_base;
+    a.config.upgrade_step = upgrade_step;
+    a.config.max_level = max_level;
+    0
+}
+
+// ---- 2 join --------------------------------------------------------------
+
+#[accounts]
+struct Join {
+    #[signer]
+    #[writable]
+    user: Account,
+    #[init(payer = user)]
+    #[writable]
+    #[seeds("player", user)]
+    player: Account<Player>,
+    #[address("11111111111111111111111111111111")]
+    system: Account,
+}
+
+#[instruction(2)]
+fn join(a: &mut Join) -> u64 {
+    memcpy(a.player.owner.as_ptr(), a.user.key.as_ptr(), 32);
+    0
+}
+
+// ---- 3 unlock_hero -------------------------------------------------------
+
+#[accounts]
+struct UnlockHero {
+    #[signer]
+    #[writable]
+    user: Account,
+    #[writable]
+    #[seeds("config")]
+    #[has_one(mint)]
+    config: Account<Config>,
+    #[mint(no_extensions)]
+    #[writable]
+    mint: Account,
+    /// The player's own Gold account, which the burn comes out of.
+    #[token(mint = mint, authority = user, no_extensions)]
+    #[writable]
+    gold: Account,
+    /// The hero: a Metaplex Core asset.
+    #[owner("CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d")]
+    hero: Account,
+    #[init(payer = user)]
+    #[writable]
+    #[seeds("hero", user, hero)]
+    unlock: Account<Unlock>,
+    token: Account,
+    #[address("11111111111111111111111111111111")]
+    system: Account,
+}
+
+/// A Core asset's data: byte 0 is 1 (AssetV1), bytes 1..33 its owner,
+/// byte 33 is 2 when it belongs to a collection, whose address follows.
+fn hero_check(hero: u64, user: u64, collection: u64) -> u64 {
+    let data = hero + cpi::ACC_DATA;
+    if load_u64(hero + cpi::ACC_DATA_LEN) < 66 || load_u8(data) != 1 {
+        return ShopError::NotAnAsset;
+    }
+    if !cpi::key_eq(data + 1, user) {
+        return ShopError::NotYourHero;
+    }
+    if load_u8(data + 33) != 2 || !cpi::key_eq(data + 34, collection) {
+        return ShopError::WrongCollection;
+    }
+    0
+}
+
+#[instruction(3)]
+fn unlock_hero(a: &mut UnlockHero) -> u64 {
+    let bad = hero_check(a.hero as u64, a.user.key.as_ptr(), a.config.collection.as_ptr());
+    if bad != 0 {
+        return bad;
+    }
+    let price = a.config.unlock_price;
+    let r = token::require_classic(a.token as u64);
+    if r != 0 {
+        return r;
+    }
+    let r = token::burn(a.gold as u64, a.mint as u64, a.user as u64, a.token as u64, price, 0);
+    if r != 0 {
+        return r;
+    }
+    memcpy(a.unlock.owner.as_ptr(), a.user.key.as_ptr(), 32);
+    memcpy(a.unlock.hero.as_ptr(), a.hero.key.as_ptr(), 32);
+    a.config.total_burned += price;
+    a.config.unlocks += 1;
+    emit!(GoldBurned { user: a.user.key, amount: price, kind: 0, total_burned: a.config.total_burned });
+    0
+}
+
+// ---- 4 buy_upgrade -------------------------------------------------------
+
+#[accounts]
+struct BuyUpgrade {
+    #[signer]
+    user: Account,
+    #[writable]
+    #[seeds("config")]
+    #[has_one(mint)]
+    config: Account<Config>,
+    #[mint(no_extensions)]
+    #[writable]
+    mint: Account,
+    #[token(mint = mint, authority = user, no_extensions)]
+    #[writable]
+    gold: Account,
+    #[writable]
+    #[seeds("player", user)]
+    player: Account<Player>,
+    token: Account,
+}
+
+#[instruction(4)]
+fn buy_upgrade(a: &mut BuyUpgrade, track: u8) -> u64 {
+    if track >= TRACKS {
+        return ShopError::NoSuchTrack;
+    }
+    let level = a.player.levels[track as usize];
+    if level >= a.config.max_level {
+        return ShopError::MaxLevel;
+    }
+    let price = upgrade_price(a.config.upgrade_base, a.config.upgrade_step, level);
+    let r = token::require_classic(a.token as u64);
+    if r != 0 {
+        return r;
+    }
+    let r = token::burn(a.gold as u64, a.mint as u64, a.user as u64, a.token as u64, price, 0);
+    if r != 0 {
+        return r;
+    }
+    a.player.levels[track as usize] = level + 1;
+    a.player.burned += price;
+    a.config.total_burned += price;
+    a.config.upgrades += 1;
+    emit!(GoldBurned { user: a.user.key, amount: price, kind: 1, total_burned: a.config.total_burned });
+    0
+}

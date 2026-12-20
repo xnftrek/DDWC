@@ -1,0 +1,18 @@
+{
+ "collection": "GTVY482tjyYfN9s4YWrXi8J9dsC3SZycofFVcrrQ9kYh",
+ "hero": "7Vicqi8hi5WaVR6wXzVF182o9u6cVo5dkRwqHi6q1Dhy",
+ "strangerHero": "AKzpbheJ4aFSYaAJGq5aKjRYcr8nErfCmgeGmoCpoKG5",
+ "mint": "FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk",
+ "gold": "6ajyGv5mXXLJvgPMkQBzsYSYjnmFo5dFcbDPQggNgE2U",
+ "minted": true,
+ "program": "BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa",
+ "config": "5mnuX9nCsLrQCaLSvpe5xxYkfPWHVrvm8Rxrk8uxVpTk",
+ "player": "BXy9ZXQr2H8RoNxeqGXD57rChUjkSPTyNxuv5dzv8NND",
+ "txs": {
+  "setup": "4HxUjW6BRz73SX1XUqbTCxVWtVvKhGHqmG8Q1oJD5jSFX3uxMNVAzs7xUC2t8W6n9xcqURCLYcSoqTHgMWQLx1jS",
+  "join": "2DfcooJbVPCa5NqKT3qthrWfzJpqYngN7N58wU7RiRg9waehMNHTZBVgCpm3FCHJuLrSiTW8CWjiEzx2hodfEfFV",
+  "unlock_hero": "4uPDpuStBAMgMVBWcEZKnp7UtbyDKmAYYZBzNWvrb8G2J7TC4XEaUKtno48YHQw5CUGW1qtanbM9CMkaHcm5FLRx",
+  "buy_upgrade_combat_L1": "3D7fXaC4ReYEgC6hLX2DaCWciCYJ3TW3eSiaN2M8kLaSsPk8Cm2B3AFdn7vNNypVvCNMuWq34uzDKgHKDSBN7P1s",
+  "buy_upgrade_luck_L1": "2281hvtJRzN1VPBG4mgqaJPKTWmMkH5XjPQM3Sh3qjBk8N3AEzVPhxbXQR1ypapGn2Zb9CprXx4r6cqG8i816nkJ"
+ }
+}

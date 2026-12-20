@@ -1,0 +1,578 @@
+{
+  "address": "BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa",
+  "metadata": {
+    "name": "shop",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Compiled by rattlec"
+  },
+  "instructions": [
+    {
+      "name": "setup",
+      "discriminator": [0],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "name": "collection",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "name": "system",
+          "writable": false,
+          "signer": false,
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "unlock_price",
+          "type": "u64"
+        },
+        {
+          "name": "upgrade_base",
+          "type": "u64"
+        },
+        {
+          "name": "upgrade_step",
+          "type": "u64"
+        },
+        {
+          "name": "max_level",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_prices",
+      "discriminator": [1],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": false,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "unlock_price",
+          "type": "u64"
+        },
+        {
+          "name": "upgrade_base",
+          "type": "u64"
+        },
+        {
+          "name": "upgrade_step",
+          "type": "u64"
+        },
+        {
+          "name": "max_level",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "join",
+      "discriminator": [2],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 108, 97, 121, 101, 114]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system",
+          "writable": false,
+          "signer": false,
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "unlock_hero",
+      "discriminator": [3],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "signer": false,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "gold",
+          "writable": true,
+          "signer": false
+        },
+        {
+          "name": "hero",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "name": "unlock",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [104, 101, 114, 111]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              },
+              {
+                "kind": "account",
+                "path": "hero"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token",
+          "writable": false,
+          "signer": false
+        },
+        {
+          "name": "system",
+          "writable": false,
+          "signer": false,
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "buy_upgrade",
+      "discriminator": [4],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": false,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "signer": false,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "gold",
+          "writable": true,
+          "signer": false
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 108, 97, 121, 101, 114]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token",
+          "writable": false,
+          "signer": false
+        }
+      ],
+      "args": [
+        {
+          "name": "track",
+          "type": "u8"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "Config",
+      "discriminator": [155, 12, 170, 224, 30, 250, 204, 130]
+    },
+    {
+      "name": "Player",
+      "discriminator": [205, 222, 112, 7, 165, 155, 206, 218]
+    },
+    {
+      "name": "Unlock",
+      "discriminator": [187, 122, 21, 254, 7, 157, 241, 10]
+    }
+  ],
+  "events": [
+    {
+      "name": "GoldBurned",
+      "discriminator": [248, 80, 79, 119, 172, 58, 113, 95]
+    }
+  ],
+  "errors": [
+    {
+      "code": 100,
+      "name": "UnknownInstruction",
+      "msg": "The first byte of the instruction data names no instruction"
+    },
+    {
+      "code": 101,
+      "name": "InstructionDataLength",
+      "msg": "The instruction data's length isn't what the arguments need"
+    },
+    {
+      "code": 2000,
+      "name": "NotEnoughAccounts",
+      "msg": "Fewer accounts than the instruction declares"
+    },
+    {
+      "code": 2001,
+      "name": "DuplicateAccount",
+      "msg": "A declared account is passed twice"
+    },
+    {
+      "code": 2002,
+      "name": "MissingSignature",
+      "msg": "An account that must sign didn't"
+    },
+    {
+      "code": 2003,
+      "name": "NotWritable",
+      "msg": "An account that must be writable was passed read-only"
+    },
+    {
+      "code": 2004,
+      "name": "WrongOwner",
+      "msg": "An account has the wrong owner"
+    },
+    {
+      "code": 2005,
+      "name": "DataTooSmall",
+      "msg": "An account's data is smaller than its type"
+    },
+    {
+      "code": 2006,
+      "name": "WrongAddress",
+      "msg": "An account isn't the address it must be"
+    },
+    {
+      "code": 2007,
+      "name": "WrongDiscriminator",
+      "msg": "An account's data doesn't start with its type's discriminator"
+    },
+    {
+      "code": 2008,
+      "name": "WrongSeeds",
+      "msg": "An account isn't the address of its seeds"
+    },
+    {
+      "code": 2009,
+      "name": "WrongMint",
+      "msg": "A token account is of another mint"
+    },
+    {
+      "code": 2010,
+      "name": "WrongAuthority",
+      "msg": "A token account is owned by someone else"
+    },
+    {
+      "code": 2011,
+      "name": "WrongAccountType",
+      "msg": "A mint or token account isn't one"
+    },
+    {
+      "code": 2012,
+      "name": "NotInitialized",
+      "msg": "A mint or token account isn't initialized"
+    },
+    {
+      "code": 2013,
+      "name": "Frozen",
+      "msg": "A token account is frozen"
+    },
+    {
+      "code": 2014,
+      "name": "DiscriminatorAlreadySet",
+      "msg": "An account to initialize already has a discriminator"
+    },
+    {
+      "code": 2015,
+      "name": "AccountInUse",
+      "msg": "An account to create already has data or an owner other than the system program"
+    },
+    {
+      "code": 2016,
+      "name": "CloseIntoItself",
+      "msg": "An account to close is also the one to receive its lamports"
+    },
+    {
+      "code": 2017,
+      "name": "HasOneMismatch",
+      "msg": "An account's data doesn't hold the key of the account it names"
+    },
+    {
+      "code": 2018,
+      "name": "ConstraintFailed",
+      "msg": "An account's #[constraint] doesn't hold"
+    },
+    {
+      "code": 2019,
+      "name": "ReallocTooLarge",
+      "msg": "An account would grow by more than 10,240 bytes in one instruction, or shrink below its type"
+    },
+    {
+      "code": 6000,
+      "name": "NotAnAsset",
+      "msg": "The hero account isn't a Metaplex Core asset."
+    },
+    {
+      "code": 6001,
+      "name": "NotYourHero",
+      "msg": "The signer doesn't own that hero."
+    },
+    {
+      "code": 6002,
+      "name": "WrongCollection",
+      "msg": "The hero isn't in the collection this shop serves."
+    },
+    {
+      "code": 6003,
+      "name": "NoSuchTrack",
+      "msg": "There is no such upgrade track."
+    },
+    {
+      "code": 6004,
+      "name": "MaxLevel",
+      "msg": "That track is already at the highest level."
+    },
+    {
+      "code": 6005,
+      "name": "BadPrices",
+      "msg": "A price or level limit that makes no sense."
+    }
+  ],
+  "types": [
+    {
+      "name": "Config",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "admin",
+            "type": "pubkey"
+          },
+          {
+            "name": "mint",
+            "type": "pubkey"
+          },
+          {
+            "name": "collection",
+            "type": "pubkey"
+          },
+          {
+            "name": "unlock_price",
+            "type": "u64"
+          },
+          {
+            "name": "upgrade_base",
+            "type": "u64"
+          },
+          {
+            "name": "upgrade_step",
+            "type": "u64"
+          },
+          {
+            "name": "max_level",
+            "type": "u64"
+          },
+          {
+            "name": "total_burned",
+            "type": "u64"
+          },
+          {
+            "name": "unlocks",
+            "type": "u64"
+          },
+          {
+            "name": "upgrades",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Player",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "levels",
+            "type": {
+              "array": [
+                "u64",
+                4
+              ]
+            }
+          },
+          {
+            "name": "burned",
+            "type": "u64"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Unlock",
+      "serialization": "bytemuck",
+      "repr": {
+        "kind": "c"
+      },
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "hero",
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "GoldBurned",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "user",
+            "type": "pubkey"
+          },
+          {
+            "name": "amount",
+            "type": "u64"
+          },
+          {
+            "name": "kind",
+            "type": "u8"
+          },
+          {
+            "name": "total_burned",
+            "type": "u64"
+          }
+        ]
+      }
+    }
+  ]
+}
