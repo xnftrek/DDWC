@@ -230,7 +230,7 @@ const UNIT={
   hero_merchant:{name:'Economy Leader', cls:'merchant', hero:true, econ:true, hp:320, dmg:10, range:20, cd:1.0, speed:70, r:13, supply:3, cost:[160,60], time:24}
 };
 const BLD={
-  keep:    {name:'Keep',            tag:'K',  w:3,h:3, hp:1500, cost:[0,0],    time:60, supply:10, trains:['worker']},
+  keep:    {name:'Keep',            tag:'K',  w:3,h:3, hp:1500, cost:[0,0],    time:60, supply:10, trains:['worker'], research:['hall']},
   farm:    {name:'Farm',            tag:'F',  w:2,h:2, hp:400,  cost:[60,20],  time:14, supply:8},
   training:{name:'Training Ground', tag:'TG', w:3,h:3, hp:800,  cost:[120,50], time:26, trains:['warrior','marksman','mage']},
   tavern:  {name:'Tavern',          tag:'Tv', w:3,h:3, hp:700,  cost:[100,80], time:28, trains:['hero_warrior','hero_marksman','hero_mage']},
@@ -239,8 +239,10 @@ const BLD={
 };
 const RESEARCH={
   weapons:{name:'Sharper weapons', note:'+15% damage', max:3, time:30, cost:l=>[100+60*l,60+40*l]},
-  armor:  {name:'Thicker armour',  note:'-10% damage taken', max:3, time:30, cost:l=>[80+50*l,90+50*l]}
+  armor:  {name:'Thicker armour',  note:'-10% damage taken', max:3, time:30, cost:l=>[80+50*l,90+50*l]},
+  hall:   {name:'Upgrade Keep',    note:'army limit +20', max:2, time:50, cost:l=>[300+200*l,200+150*l]}      // limit 40, then 60, then 80
 };
+const HALL_STEP=20;
 const BUILD_MENU=['farm','training','tavern','forge','tower'];
 // Fog of war: how far the player's units and buildings see, in tiles. Troops see at least as far as they auto-attack (AGGRO, about 6.6 tiles).
 const SIGHT={worker:5,warrior:7,marksman:7,mage:7,hero:8,keep:9,farm:4,training:5,tavern:5,forge:5,tower:8,site:3};
@@ -283,7 +285,7 @@ function newGame(seed,level,map){
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
        ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
-       players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0},alarm:null,leader:null,shop:[0,0,0,0]})),
+       players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
        fog:newFog(),fogAI:newFog(),treeVer:0,map};   // what each side has seen: see updateVision
     ({divide:genDivide,crags:genCrags,deepwood:genDeepwood,road:genRoad}[map]||genMap)(G.seed);
@@ -294,7 +296,8 @@ function newGame(seed,level,map){
   if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;G.td={level:level==='normal'?'normal':'easy',wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[level==='normal'?'normal':'easy'].first}}
   for(const owner of [0,1]){
     const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner); if(!k) continue;            // tower defence: the red side has no Keep
-    for(let i=0;i<5;i++){
+    const n0=G.td?5:1;                              // a skirmish starts with a single goblin
+    for(let i=0;i<n0;i++){
       const p=freeSpotNear(k,i);
       const u=spawnUnit('worker',owner,p.x,p.y);
       if(i<3) gatherOre(u); else gatherTimberNear(u);
@@ -555,7 +558,8 @@ function freeSpotNear(b,skip=0){
 const enemyOf=o=>1-o;
 const afford=(o,c)=>G.players[o].ore>=c[0]&&G.players[o].timber>=c[1];
 const pay=(o,c)=>{G.players[o].ore-=c[0];G.players[o].timber-=c[1]};
-function supplyCap(o){let s=0;for(const e of G.ents)if(e.kind==='bld'&&e.owner===o&&e.done)s+=BLD[e.type].supply||0;return Math.min(SUPPLY_MAX,s)}
+const supplyMax=o=>SUPPLY_MAX+HALL_STEP*(G.players[o].up.hall||0);      // the army limit rises with each Keep upgrade
+function supplyCap(o){let s=0;for(const e of G.ents)if(e.kind==='bld'&&e.owner===o&&e.done)s+=BLD[e.type].supply||0;return Math.min(supplyMax(o),s)}
 function supplyUsed(o){let s=0;for(const e of G.ents){if(e.owner!==o)continue;if(e.kind==='unit')s+=UNIT[e.type].supply;else if(e.kind==='bld')for(const q of e.queue)s+=UNIT[q].supply}return s}
 function hasHero(o){for(const e of G.ents){if(e.owner!==o)continue;if(e.kind==='unit'&&UNIT[e.type].hero)return true;if(e.kind==='bld'&&e.queue.some(q=>UNIT[q].hero))return true}return false}
 function nearest(list,x,y){let best=null,bd=1e9;for(const e of list){const d=Math.hypot(e.x-x,e.y-y);if(d<bd){bd=d;best=e}}return best}
@@ -625,7 +629,7 @@ function doGather(u,o,dt){
       if(G.terrain[idx(o.tx,o.ty)]!==TREE){const i=nearestTree(o.tx,o.ty); if(i<0){u.order={t:'idle'};return} o.tx=i%MW;o.ty=(i/MW)|0;u.path=null}
       rect={tx:o.tx,ty:o.ty,w:1,h:1};
     }
-    if(isAdj(u,rect)){o.phase='work';o.timer=o.res==='ore'?3.0:3.2;u.path=null;return}
+    if(isAdj(u,rect)){o.phase='work';o.timer=(o.res==='ore'?3.0:3.2)*(G.td?1:1.25);/* skirmish gathering is 20% slower; tower defence keeps its own pace */u.path=null;return}
     if(!u.path||u.pi>=u.path.length){const p=findPathAdj(u.x,u.y,rect); if(!p){u.order={t:'idle'};return} u.path=p;u.pi=0}
     stepMove(u,dt);
   }else if(o.phase==='work'){
@@ -1009,12 +1013,12 @@ function train(o,b,type){
   if(b.queue.length>=5) return 'Queue is full';
   if(d.hero&&hasHero(o)) return 'You already have a hero';
   if(!afford(o,d.cost)) return 'Not enough resources';
-  if(supplyUsed(o)+d.supply>supplyCap(o)) return supplyCap(o)>=SUPPLY_MAX?'Army limit reached':'Build more farms';
+  if(supplyUsed(o)+d.supply>supplyCap(o)) return supplyCap(o)>=supplyMax(o)?(G.players[o].up.hall<RESEARCH.hall.max?'Army limit reached. Upgrade the Keep':'Army limit reached'):'Build more farms';
   pay(o,d.cost); b.queue.push(type); return null;
 }
 function research(o,b,key){
   const r=RESEARCH[key], lvl=G.players[o].up[key];
-  if(b.research) return 'Forge is busy';
+  if(b.research) return BLD[b.type].name+' is busy';
   if(lvl>=r.max) return 'Fully upgraded';
   if(G.ents.some(e=>e.kind==='bld'&&e.owner===o&&e.research&&e.research.key===key)) return 'Already in progress';
   const c=r.cost(lvl); if(!afford(o,c)) return 'Not enough resources';
@@ -1810,7 +1814,7 @@ function hud(){
   const sel=[]; ui.sel=ui.sel.filter(id=>{const k=known(G.byId.get(id)); if(k) sel.push(k); return !!k});   // enemies that slip into the fog drop out of the selection
   const one=sel.length===1?sel[0]:null;
   // info box
-  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+P.up.weapons+P.up.armor+(one.ghost?'|g':''):'');
+  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+P.up.weapons+P.up.armor+P.up.hall+(one.ghost?'|g':''):'');
   if(iSig!==infoSig){infoSig=iSig;$('info').innerHTML=infoHtml(sel,one,P)}
   paintPics($('info'));paintPics($('cmds'));paintPics($('side'));
   // command buttons
@@ -1840,6 +1844,7 @@ function infoHtml(sel,one,P){
     const d=BLD[one.type];
     if(one.ghost) return `${face}<div class="tx"><h3 class="cz">${d.name} (enemy)</h3><p>Out of sight. Shown as last seen.</p></div>`;
     let extra=!one.done?`Building ${Math.round(one.prog*100)}%`:one.queue.length?`Queue: ${one.queue.map(q=>UNIT[q].name).join(', ')}`:d.supply?`+${d.supply} supply`:'';
+    if(one.type==='keep'&&one.owner===0&&one.done) extra=(extra?extra+' · ':'')+`Army limit ${supplyMax(0)}`+(one.research?` · upgrading ${Math.round(one.research.prog*100)}%`:'');
     if(one.type==='forge') extra=(extra?extra+' · ':'')+`Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`;
     const gun=d.dmg||(G.td&&one.type==='keep'?TD_KEEP.dmg:0);
     return `${face}<div class="tx"><h3 class="cz">${d.name}${one.owner===1?' (enemy)':''}</h3>${hpBar(one)}<p>${stat('s1',Math.ceil(one.hp)+'/'+one.maxHp)}${gun?stat('s0',gun):''}${extra?'<br>'+extra:''}</p></div>`;
@@ -1857,11 +1862,11 @@ function buttons(sel,one,P,used,cap){
   if(one&&one.kind==='bld'&&one.owner===0&&one.done){
     const d=BLD[one.type];
     for(const t of trainList(one)){const u=UNIT[t];
-      const why=u.hero&&hasHero(0)?'Already in the field':one.queue.length>=5?'Queue full':used+u.supply>cap?'Supply full · build a Farm':!afford(0,u.cost)?need(u.cost,P):'';
+      const why=u.hero&&hasHero(0)?'Already in the field':one.queue.length>=5?'Queue full':used+u.supply>cap?(cap>=supplyMax(0)?(P.up.hall<RESEARCH.hall.max?'Army limit · upgrade the Keep':'Army limit reached'):'Supply full · build a Farm'):!afford(0,u.cost)?need(u.cost,P):'';
       out.push({k:'t'+t,icon:unitIcon(t,0),label:u.hero&&P.leader?'Summon #'+P.leader.num:u.name,sub:cost(u.cost),why,off:!!why,act:()=>say(train(0,one,t))})}
     for(const key of d.research||[]){const r=RESEARCH[key],l=P.up[key],busy=!!one.research;
-      const why=l>=r.max?'':busy?(one.research.key===key?'Researching…':'Forge busy'):!afford(0,r.cost(l))?need(r.cost(l),P):'';
-      out.push({k:'r'+key+l+(busy?one.research.key:''),icon:'dd/'+(key==='weapons'?'s0':'s1')+'.png',label:r.name+(l?' '+(l+1):''),sub:l>=r.max?'Maxed':cost(r.cost(l))+' · '+r.note,why,off:l>=r.max||!!why,act:()=>say(research(0,one,key))})}
+      const why=l>=r.max?'':busy?(one.research.key===key?(key==='hall'?'Upgrading…':'Researching…'):d.name+' busy'):!afford(0,r.cost(l))?need(r.cost(l),P):'';
+      out.push({k:'r'+key+l+(busy?one.research.key:''),icon:key==='hall'?bldIcon('keep'):'dd/'+(key==='weapons'?'s0':'s1')+'.png',label:r.name+(l&&l<r.max?' '+(l+1):''),sub:l>=r.max?'Maxed':cost(r.cost(l))+' · '+r.note,why,off:l>=r.max||!!why,act:()=>say(research(0,one,key))})}
     if(one.queue.length) out.push({k:'c'+one.queue.length,label:'Cancel last',sub:'Refunds cost',act:()=>cancelLast(0,one)});
   }
   return out;
@@ -1877,7 +1882,7 @@ const HELP=`<ul>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
-<li><b>Grow:</b> Farms raise supply. The Training Ground makes troops, the Tavern summons your leader, the Forge upgrades your army.</li>
+<li><b>Grow:</b> you start with one goblin; train more at the Keep. Farms raise supply up to the army limit of 40. Upgrading the Keep raises the limit to 60, then 80. The Training Ground makes troops, the Tavern summons your leader, the Forge upgrades your army.</li>
 </ul>`;
 // A small picture of a map for the start card: it builds the map with a fixed seed, draws it, and puts the running game back.
 function drawMapThumb(c,id){
