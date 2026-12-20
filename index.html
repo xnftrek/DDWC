@@ -45,9 +45,9 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 </style>
 <div id="top">
   <span id="brand" class="cz">DDWC</span>
-  <span class="res"><i class="o"></i><span id="rOre">0</span></span>
-  <span class="res"><i class="t"></i><span id="rTim">0</span></span>
-  <span class="res">Supply <span id="rSup">0/0</span></span>
+  <span class="res" title="Ore"><span class="ri" data-px="ore"></span><span id="rOre">0</span></span>
+  <span class="res" title="Timber"><span class="ri" data-px="timber"></span><span id="rTim">0</span></span>
+  <span class="res" id="pSup" title="Supply: used / available"><span class="ri" data-px="supply"></span><span id="rSup">0/0</span></span>
   <span class="sp"></span>
   <span class="res" id="rTime">0:00</span>
   <button id="bMute" aria-pressed="false">Sound on</button>
@@ -64,9 +64,9 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 </style>
 <canvas id="mini" width="352" height="242"></canvas>
 <div id="side">
-  <button id="bIdle"><b id="nIdle">0</b>Idle goblin</button>
-  <button id="bArmy"><b id="nArmy">0</b>Army</button>
-  <button id="bHome"><b>&#8962;</b>Keep</button>
+  <button id="bIdle"><canvas class="pic" data-ic="u:worker:0" width="26" height="26"></canvas><b id="nIdle">0</b>Idle goblin</button>
+  <button id="bArmy"><span class="pic" style="background-image:url(dd/s0.png)"></span><b id="nArmy">0</b>Army</button>
+  <button id="bHome"><canvas class="pic" data-ic="b:keep" width="48" height="48"></canvas>Keep</button>
   <button id="bWave" style="display:none"><b id="nWave">0/10</b><span id="tWave">Wave</span></button>
 </div>
 
@@ -129,6 +129,54 @@ button.tile.on{border-color:var(--ore);box-shadow:0 0 0 2px var(--ore)}
 #info,#cmds button,#side button,#place button{border:5px solid transparent;border-radius:0;border-image:url(dd/panel.png) 8 fill/5px stretch;background:none;image-rendering:pixelated}
 #mini{border-color:#e8a33d;border-radius:0}
 /* DeFi Dungeons interface art (dd/): panel, banner, buttons, stat icons, coin, painted scenes */
+/* In-match HUD: framed plates and buttons from dd/, pixel icons drawn by the game, sizes for iPad in both orientations */
+i.o,i.t{width:12px;height:12px;margin:0 2px 0 5px;vertical-align:-2px;transform:none;border-radius:0;background:center/contain no-repeat;image-rendering:pixelated}
+i.o{background-image:var(--px-ore)}i.t{background-image:var(--px-timber)}
+.pic{display:inline-block;background:center/contain no-repeat;image-rendering:pixelated}
+#top{gap:10px;background:linear-gradient(#2c2219,#1d1813f2);border-bottom:2px solid #8a5a2e;box-shadow:0 2px 0 #0007}
+#top .res{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 10px 0 6px;font-size:16px;border:4px solid transparent;border-image:url(dd/panel.png) 8 fill/4px stretch;image-rendering:pixelated}
+#top .res .ri{width:20px;height:20px;background:center/contain no-repeat;image-rendering:pixelated}
+#top .res.full{color:#ff9a84}
+#rTime{padding:0 10px}
+#top button{border:5px solid transparent;border-radius:0;border-image:url(dd/btn.png) 5 fill/5px stretch;background:none;color:#3a2410;font-weight:700;image-rendering:pixelated;padding:4px 12px}
+#top button:active,#cmds button:active:not(:disabled),#side button:active{filter:brightness(.85)}
+#mini{border:6px solid transparent;border-image:url(dd/panel.png) 8/6px stretch;image-rendering:auto}
+#side button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-height:64px}
+#side button .pic{width:24px;height:24px}
+#side button b{font-size:16px;line-height:1}
+#panel{align-items:flex-end;background:linear-gradient(#271e16ee,#1a1410fa);border-top:2px solid #8a5a2e}
+#info{display:flex;gap:9px;align-items:flex-start;flex:0 0 250px;padding:6px 8px}
+#info .por{flex:0 0 50px;height:50px;display:flex;align-items:center;justify-content:center;border:5px solid transparent;border-image:url(dd/tan.png) 10 fill/5px stretch;image-rendering:pixelated}
+#info .por .pic{width:40px;height:40px}
+#info .tx{flex:1;min-width:0}
+#info h3{font-size:16px}
+#info p{font-size:13px;line-height:1.35}
+#info .bar{height:9px;border:2px solid #21170f;border-radius:0;background:#3b2b22;margin:4px 0 5px}
+#info .bar s{background:#6ccf55}#info .bar s.mid{background:#e8b040}#info .bar s.low{background:#e5574d}
+.st{display:inline-flex;align-items:center;gap:4px;margin-right:12px;color:var(--ink);font-weight:700;font-size:14px}
+.si{width:17px;height:17px;background:center/contain no-repeat;image-rendering:pixelated}
+#info .grp{display:flex;flex-wrap:wrap;gap:5px;margin-top:3px}
+.chip{display:inline-flex;align-items:center;gap:4px;padding:2px 7px 2px 2px;background:#0005;color:var(--ink);font-size:13px}
+.chip .pic{width:24px;height:24px}
+#cmds{flex-wrap:wrap;overflow:visible;align-content:flex-end;justify-content:flex-start}
+#cmds button{min-width:118px;max-width:180px;min-height:60px;padding:4px 9px;font-size:13px}
+#cmds button.ic{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-content:center;text-align:left}
+#cmds button.ic .pic{grid-row:1/4;width:36px;height:36px;align-self:center}
+#cmds button.ic b,#cmds button.ic small,#cmds button.ic em{grid-column:2}
+#cmds button b{font-size:15px}
+#cmds button small{white-space:normal;line-height:1.2}
+#cmds button small:empty{display:none}
+#cmds button em{display:block;font-style:normal;font-size:11.5px;line-height:1.15;color:#ffb08a;margin-top:2px}
+#cmds button em:empty{display:none}
+#cmds button:disabled{opacity:1}
+#cmds button:disabled b,#cmds button:disabled small,#cmds button:disabled .pic{opacity:.45}
+#cmds button:disabled .pic{filter:grayscale(.7)}
+#cmds .x{min-width:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+#place #pOk{border:6px solid transparent;border-image:url(dd/tan.png) 10 fill/6px stretch;color:#3a2410;min-width:150px;box-shadow:0 0 0 3px #e8a33d,0 0 12px #ffd25788}
+#place #pNo{border:6px solid transparent;border-image:url(dd/tan.png) 10 fill/6px stretch;color:#3a2410}
+#toast{border:6px solid transparent;border-radius:0;border-image:url(dd/tan.png) 10 fill/6px stretch;background:none;color:#3a2410;font-weight:700;padding:5px 16px;image-rendering:pixelated}
+@media (max-width:900px){#top{gap:7px}#top .res{padding:0 7px 0 4px;font-size:15px}#top button{padding:4px 8px}#info{flex-basis:210px}}
+@media (max-width:760px){#brand{display:none}#top .res .ri{width:16px;height:16px}#cmds button{min-width:104px}#info{flex-basis:190px}}
 #ov{background-size:cover;background-position:center}
 #ov .card{border:8px solid transparent;border-radius:0;border-image:url(dd/panel.png) 8 fill/8px stretch;background:none;image-rendering:pixelated;padding:16px 20px}
 #ov h1{width:300px;max-width:100%;box-sizing:border-box;margin:0 auto 8px;padding:13px 44px 27px;text-align:center;font-size:26px;line-height:1;color:#4a2c10;background:url(dd/banner.png) center/100% 100% no-repeat;image-rendering:pixelated;text-shadow:0 1px 0 #ffe9a0}
@@ -1711,13 +1759,47 @@ function bindInput(){
 /* ---------- 9. HUD ---------- */
 const $=id=>document.getElementById(id);
 const cost=c=>`<i class="o"></i>${c[0]}`+(c[1]?`<i class="t"></i>${c[1]}`:'');
+// HUD pictures. Ore, timber and supply are pixel icons drawn from a palette and kept as data URLs (for CSS). Buildings and
+// unit faces are small canvases drawn into the page: faces come from image files, and a canvas holding pixels from local
+// files can't be turned into a URL when the game is opened from disk, but it can be drawn onto another canvas.
+const PIX_PAL={k:'#21170f',Y:'#ffe08a',y:'#e8b040',o:'#c8862e',O:'#8a5424',b:'#9e634b',B:'#6b4236',r:'#e2cfa0',R:'#b9946a',w:'#d7c39a',W:'#ad906e',d:'#5a3a28',e:'#c0603a',E:'#8e3b28'};
+const PIX={
+  ore:["....kkkk....","...kYYyyk...","..kYyyyook..",".kyyyooook..",".kyyoooOOk..","kyyoooOOOOk.","kyoooOOOOOk.",".kooOOOOOk..","..kkkkkkk..."],
+  timber:["............","..kkkkkkkk..",".kBbbbbbbkkk","kBbbbbbbkrRk","kbBbbBbbkRrk","kBbbbbbbkrRk",".kBbbbbbbkkk","..kkkkkkkk.."],
+  supply:[".....kk.....","....keek....","...keeeek...","..keEeeEek..",".keeeeeeeek.","kkkkkkkkkkkk",".kwwwwwwwWk.",".kwkkwwwwWk.",".kwkdkwkkWk.",".kwkdkwkdWk.",".kkkkkkkkkk."]
+};
+const ICONS=new Map();
+function iconSrc(key){
+  if(ICONS.has(key)) return ICONS.get(key);
+  const [k,a,o]=key.split(':'), c=document.createElement('canvas'), g=c.getContext('2d');
+  if(k==='px'){c.width=c.height=12;const m=PIX[a],oy=(12-m.length)>>1;m.forEach((row,y)=>[...row].forEach((ch,x)=>{if(PIX_PAL[ch]){g.fillStyle=PIX_PAL[ch];g.fillRect(x,y+oy,1,1)}}))}
+  else if(k==='b'){const sp=bldSprite(a,0),z=Math.min(48/sp.width,48/sp.height);c.width=c.height=48;g.imageSmoothingEnabled=false;g.drawImage(sp,(48-sp.width*z)/2,(48-sp.height*z)/2,sp.width*z,sp.height*z)}
+  else if(k==='h'){if(!ART.heroes) return null;const sl=+a;c.width=c.height=26;g.drawImage(ART.heroes,(sl%HD.cols)*26,((sl/HD.cols)|0)*26,26,26,0,0,26,26)}
+  else if(k==='u'){const sp=unitSprite({type:a,owner:+o,look:[0.35,0.55,0.75]}); if(!sp) return null; c.width=c.height=26; if(sp.img) g.drawImage(sp.img,sp.sx,sp.sy,26,26,0,0,26,26); else g.drawImage(sp,0,0)}
+  else return null;
+  ICONS.set(key,c); return c;
+}
+function pixURL(n){try{return iconSrc('px:'+n).toDataURL()}catch(_){return ''}}
+const bldIcon=t=>'b:'+t;
+function unitIcon(type,owner){const L=G.players[0].leader; return UNIT[type].hero&&owner===0&&L?'h:'+L.slot:'u:'+type+':'+owner}
+const iconOf=e=>e.kind==='unit'?(e.heroSlot!=null?'h:'+e.heroSlot:'u:'+e.type+':'+e.owner):e.kind==='mine'?'px:ore':'b:'+e.type;
+// an icon in the page: dd/ art as a background, anything else as a canvas filled by paintPics
+const pic=(key,cls='pic')=>!key?'':key.startsWith('dd/')?`<span class="${cls}" style="background-image:url(${key})"></span>`:`<canvas class="${cls}" data-ic="${key}" width="26" height="26"></canvas>`;
+function paintPics(root){
+  for(const cv of root.querySelectorAll('canvas[data-ic]:not([data-ok])')){
+    const src=iconSrc(cv.dataset.ic); if(!src) continue;                          // faces wait until their art has loaded
+    cv.width=src.width;cv.height=src.height;const g=cv.getContext('2d');g.imageSmoothingEnabled=false;g.drawImage(src,0,0);cv.dataset.ok=1;
+  }
+}
+// what is missing to pay for something, in words
+function need(c,P){const o=Math.ceil(c[0]-P.ore),t=Math.ceil((c[1]||0)-P.timber);return 'Need '+[o>0?o+' ore':'',t>0?t+' timber':''].filter(Boolean).join(', ')}
 let toastT=0,cmdSig='',infoSig='',acts=[];
 function toast(msg){if(!HAS_DOM)return;const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
 function say(err){if(err)toast(err)}
 function hud(){
   const P=G.players[0];
   $('rOre').textContent=Math.floor(P.ore);$('rTim').textContent=Math.floor(P.timber);
-  const used=supplyUsed(0),cap=supplyCap(0);$('rSup').textContent=used+'/'+cap;
+  const used=supplyUsed(0),cap=supplyCap(0);$('rSup').textContent=used+'/'+cap;$('pSup').classList.toggle('full',used>=cap);
   const s=Math.floor(G.time);$('rTime').textContent=((s/60)|0)+':'+String(s%60).padStart(2,'0');
   let idle=0,army=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0){if(e.type==='worker'){if(e.order.t==='idle')idle++}else army++}
   $('nIdle').textContent=idle;$('nArmy').textContent=army;
@@ -1730,43 +1812,56 @@ function hud(){
   // info box
   const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+P.up.weapons+P.up.armor+(one.ghost?'|g':''):'');
   if(iSig!==infoSig){infoSig=iSig;$('info').innerHTML=infoHtml(sel,one,P)}
+  paintPics($('info'));paintPics($('cmds'));paintPics($('side'));
   // command buttons
   const list=buttons(sel,one,P,used,cap);
-  const sig=list.map(b=>b.k+(b.off?'0':'1')).join(',');
-  if(sig!==cmdSig){
-    cmdSig=sig;acts=list.map(b=>b.act);
-    $('cmds').innerHTML=list.map((b,i)=>`<button data-i="${i}" class="${b.cls||''}" ${b.off?'disabled':''}><b>${b.label}</b>${b.sub?`<small>${b.sub}</small>`:''}</button>`).join('');
+  const sig=list.map(b=>b.k+'|'+(b.icon?1:0)).join(',');
+  acts=list.map(b=>b.act);
+  if(sig!==cmdSig){                                  // a different set of buttons: build them
+    cmdSig=sig;
+    $('cmds').innerHTML=list.map((b,i)=>`<button data-i="${i}" class="${b.cls||''}${b.icon?' ic':''}">${pic(b.icon)}<b>${b.label}</b><small>${b.sub||''}</small><em></em></button>`).join('');
   }
+  const els=$('cmds').children;                      // the same set: only state and reasons change, so a tap in progress is never lost
+  for(let i=0;i<list.length;i++){const b=list[i],el=els[i]; if(!el) continue;
+    if(el.disabled!==!!b.off) el.disabled=!!b.off;
+    const em=el.lastElementChild, why=b.why||''; if(em&&em.textContent!==why) em.textContent=why;
+    const sm=el.querySelector('small'); if(sm&&sm.innerHTML!==(b.sub||'')) sm.innerHTML=b.sub||''}
 }
+function hpBar(e){const f=clamp(e.hp/e.maxHp,0,1);return `<div class="bar"><s class="${f>0.5?'':f>0.25?'mid':'low'}" style="width:${f*100}%"></s></div>`}
+const stat=(ic,v)=>`<span class="st"><span class="si" style="background-image:url(dd/${ic}.png)"></span>${v}</span>`;   // dd/s1 heart: health; dd/s0 sword: damage
 function infoHtml(sel,one,P){
-  if(!sel.length) return `<h3 class="cz">No selection</h3><p>Tap a unit or building. Drag one finger to box-select. Two fingers move the map.</p>`;
+  if(!sel.length) return `<div class="tx"><h3 class="cz">No selection</h3><p>Tap a unit or building. Drag one finger to box-select. Two fingers move the map.</p></div>`;
   if(one){
-    const bar=`<div class="bar"><s style="width:${clamp(one.hp/one.maxHp*100,0,100)}%"></s></div>`;
-    if(one.kind==='mine') return `<h3 class="cz">Ore mine</h3><p>${one.amount>0?one.amount+' ore left':'Exhausted'}</p>`;
+    const face=`<span class="por">${pic(iconOf(one))}</span>`;   // portrait in a tan frame
+    if(one.kind==='mine') return `${face}<div class="tx"><h3 class="cz">Ore mine</h3><p>${one.amount>0?one.amount+' ore left':'Exhausted'}</p></div>`;
     if(one.kind==='unit'){const d=UNIT[one.type];
-      return `<h3 class="cz">${one.heroNum?'#'+one.heroNum+' · '+CLS_NAME[one.heroCls]:d.name}${one.owner===1?' (enemy)':''}</h3>${bar}<p>${Math.ceil(one.hp)}/${one.maxHp} HP · ${d.dmg} dmg${d.range>40?' · ranged':''}${d.econ?' · goblins carry +3':d.hero?' · aura +15%':''}${one.bonus?' · in play +10%':''}${one.carry?' · carrying '+one.carry+' '+one.carryType:''}</p>`}
+      const notes=[d.range>40?'ranged':'',d.econ?'goblins carry +3':d.hero?'aura +15%':'',one.bonus?'in play +10%':'',one.carry?'carrying '+one.carry+' '+one.carryType:''].filter(Boolean).join(' · ');
+      return `${face}<div class="tx"><h3 class="cz">${one.heroNum?'#'+one.heroNum+' · '+CLS_NAME[one.heroCls]:d.name}${one.owner===1?' (enemy)':''}</h3>${hpBar(one)}<p>${stat('s1',Math.ceil(one.hp)+'/'+one.maxHp)}${stat('s0',d.dmg)}${notes?'<br>'+notes:''}</p></div>`}
     const d=BLD[one.type];
-    let extra=!one.done?`Building ${Math.round(one.prog*100)}%`:one.queue.length?`Queue: ${one.queue.map(q=>UNIT[q].name).join(', ')}`:d.supply?`+${d.supply} supply`:d.dmg?`${d.dmg} dmg, ranged`:'';
-    if(one.type==='forge') extra+=` Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`;
-    if(one.ghost) return `<h3 class="cz">${d.name} (enemy)</h3><p>Out of sight. Shown as last seen.</p>`;
-    return `<h3 class="cz">${d.name}${one.owner===1?' (enemy)':''}</h3>${bar}<p>${Math.ceil(one.hp)}/${one.maxHp} HP${extra?' · '+extra:''}</p>`;
+    if(one.ghost) return `${face}<div class="tx"><h3 class="cz">${d.name} (enemy)</h3><p>Out of sight. Shown as last seen.</p></div>`;
+    let extra=!one.done?`Building ${Math.round(one.prog*100)}%`:one.queue.length?`Queue: ${one.queue.map(q=>UNIT[q].name).join(', ')}`:d.supply?`+${d.supply} supply`:'';
+    if(one.type==='forge') extra=(extra?extra+' · ':'')+`Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`;
+    const gun=d.dmg||(G.td&&one.type==='keep'?TD_KEEP.dmg:0);
+    return `${face}<div class="tx"><h3 class="cz">${d.name}${one.owner===1?' (enemy)':''}</h3>${hpBar(one)}<p>${stat('s1',Math.ceil(one.hp)+'/'+one.maxHp)}${gun?stat('s0',gun):''}${extra?'<br>'+extra:''}</p></div>`;
   }
-  const n={};for(const e of sel){const nm=e.kind==='unit'?UNIT[e.type].name:BLD[e.type].name;n[nm]=(n[nm]||0)+1}
-  return `<h3 class="cz">${sel.length} selected</h3><p>${Object.entries(n).map(([k,v])=>v+' '+k).join(', ')}</p>`;
+  const n={},first={};for(const e of sel){const nm=e.kind==='unit'?UNIT[e.type].name:BLD[e.type].name;n[nm]=(n[nm]||0)+1;first[nm]=first[nm]||e}
+  return `<div class="tx"><h3 class="cz">${sel.length} selected</h3><p class="grp">${Object.entries(n).map(([k,v])=>`<span class="chip">${pic(iconOf(first[k]))}${v} ${k}</span>`).join('')}</p></div>`;
 }
 function trainList(b){const L=G.players[0].leader; return b.type==='tavern'&&L?[CLS_UNIT[L.cls]]:(BLD[b.type].trains||[])}
 function buttons(sel,one,P,used,cap){
   const out=[], mine=sel.filter(e=>e.owner===0);
   if(mine.length) out.push({k:'x',label:'&#10005;',sub:'Deselect',cls:'x',act:()=>select([])});
   if(mine.some(e=>e.type==='worker')){
-    for(const t of BUILD_MENU){const d=BLD[t];out.push({k:'b'+t,label:d.name,sub:cost(d.cost),off:!afford(0,d.cost),act:()=>startPlace(t)})}
+    for(const t of BUILD_MENU){const d=BLD[t],ok=afford(0,d.cost);out.push({k:'b'+t,icon:bldIcon(t),label:d.name,sub:cost(d.cost),why:ok?'':need(d.cost,P),off:!ok,act:()=>startPlace(t)})}
   }
   if(one&&one.kind==='bld'&&one.owner===0&&one.done){
     const d=BLD[one.type];
     for(const t of trainList(one)){const u=UNIT[t];
-      out.push({k:'t'+t,label:u.hero&&P.leader?'Summon #'+P.leader.num:u.name,sub:cost(u.cost),off:!afford(0,u.cost)||used+u.supply>cap||one.queue.length>=5||(u.hero&&hasHero(0)),act:()=>say(train(0,one,t))})}
+      const why=u.hero&&hasHero(0)?'Already in the field':one.queue.length>=5?'Queue full':used+u.supply>cap?'Supply full · build a Farm':!afford(0,u.cost)?need(u.cost,P):'';
+      out.push({k:'t'+t,icon:unitIcon(t,0),label:u.hero&&P.leader?'Summon #'+P.leader.num:u.name,sub:cost(u.cost),why,off:!!why,act:()=>say(train(0,one,t))})}
     for(const key of d.research||[]){const r=RESEARCH[key],l=P.up[key],busy=!!one.research;
-      out.push({k:'r'+key+l+(busy?one.research.key:''),label:r.name+(l?' '+(l+1):''),sub:l>=r.max?'Maxed':busy&&one.research.key===key?'Researching…':cost(r.cost(l))+' · '+r.note,off:l>=r.max||busy||!afford(0,r.cost(l)),act:()=>say(research(0,one,key))})}
+      const why=l>=r.max?'':busy?(one.research.key===key?'Researching…':'Forge busy'):!afford(0,r.cost(l))?need(r.cost(l),P):'';
+      out.push({k:'r'+key+l+(busy?one.research.key:''),icon:'dd/'+(key==='weapons'?'s0':'s1')+'.png',label:r.name+(l?' '+(l+1):''),sub:l>=r.max?'Maxed':cost(r.cost(l))+' · '+r.note,why,off:l>=r.max||!!why,act:()=>say(research(0,one,key))})}
     if(one.queue.length) out.push({k:'c'+one.queue.length,label:'Cancel last',sub:'Refunds cost',act:()=>cancelLast(0,one)});
   }
   return out;
@@ -1901,7 +1996,12 @@ function walletUi(){
   $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const t=+b.dataset.t;act(()=>LIVE.buy(t),LIVE.TRACKS[t].name+' upgraded.')});
   withHouse();showGrid();showSel(); if(inp.value) load();
 }
+function hudArt(){                                  // pixel icons for ore, timber and supply, used in the bar, the costs and the cards
+  const r=document.documentElement.style; r.setProperty('--px-ore',`url(${pixURL('ore')})`); r.setProperty('--px-timber',`url(${pixURL('timber')})`);
+  for(const el of document.querySelectorAll('[data-px]')) el.style.backgroundImage=`url(${pixURL(el.dataset.px)})`;
+}
 function bindHud(){
+  hudArt();
   $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||G.over)return;const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
   $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
