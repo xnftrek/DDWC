@@ -716,7 +716,7 @@ const HAS_DOM=typeof document!=='undefined';
 let cv,ctx,mini,mctx,vw=1,vh=1,dpr=1,terrainCv=null;
 const cam={x:0,y:0,z:1};
 const ui={sel:[],placing:null,box:null,paused:true,started:false,lastTap:null,idleI:0,touch:false,keys:new Set()};
-const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32'}];
+const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
 const hash=(x,y)=>{let h=Math.imul((x|0)+(G?G.seed:0)|0,0x27d4eb2d)^Math.imul((y|0)+7,0x165667b1);h=Math.imul(h^h>>>15,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return((h^h>>>16)>>>0)/4294967296};
 
 /* Pixel art is drawn by code at half resolution and scaled up 2x unsmoothed, so it sits with the 26px hero portraits. */
@@ -753,45 +753,91 @@ function brick(P,x,y,w,h){P(STONE[1],x,y,w,h);for(let j=0;j<h;j+=3){P(STONE[2],x
 function planks(P,x,y,w,h){P(WOOD[1],x,y,w,h);for(let i=0;i<w;i+=3)P(WOOD[2],x+i,y,1,h);P(WOOD[0],x,y,w,1);P(WOOD[3],x,y+h-1,w,1)}
 function roof(P,x,y,w,h,a,b){for(let j=0;j<h;j++){const inset=Math.round((h-1-j)*0.5);P(j%3===2?b:a,x+inset,y+j,w-inset*2,1);P(INK,x+inset,y+j);P(INK,x+w-inset-1,y+j)}P(INK,x,y+h,w,1)}
 function flag(P,x,y,col){P(INK,x,y,1,10);P(col,x+1,y,6,4);P(col,x+1,y+4,4,1)}
-const BLD_TOP={keep:14,farm:8,training:10,tavern:10,forge:12,tower:20};
+/* Building parts, in the manner of DeFi Dungeons' Nightvale: block stone lit from the left, tiled gable roofs, timber framing, lit windows. */
+function stoneWall(P,x,y,w,h,seed){
+  P(STONE[1],x,y,w,h);
+  for(let j=0;j<h;j+=4){const off=(j/4%2)*4;P(STONE[2],x,y+j+3,w,1);
+    for(let i=off;i<w;i+=8){P(STONE[2],x+i,y+j,1,3);const r=hash(i+seed*13,j+seed*5);
+      if(r>0.66)P(STONE[0],x+i+1,y+j,Math.min(6,w-i-1),1); else if(r<0.2)P(STONE[2],x+i+1,y+j,Math.min(7,w-i-1),3)}}
+  P(STONE[0],x,y,1,h);P(STONE[0],x,y,w,1);
+  const sw=Math.max(2,w>>2);P('rgba(45,22,22,.3)',x+w-sw,y,sw,h);P(STONE[3],x,y+h-1,w,1);
+}
+function tileRoof(P,x,y,w,h,pal,k){
+  k=k||0.6;
+  for(let j=0;j<h;j++){const inset=Math.round((h-1-j)*k),rw=w-inset*2; if(rw<=0) continue;
+    P(pal[1],x+inset,y+j,rw,1);
+    if(j%3===2) P(pal[2],x+inset,y+j,rw,1); else for(let i=(Math.floor(j/3)%2)*2;i<rw;i+=4) P(pal[2],x+inset+i,y+j,1,1);
+    if(j%3!==2) P(pal[0],x+inset,y+j,Math.max(1,rw>>2),1);
+    P('rgba(45,22,22,.28)',x+inset+rw-Math.max(1,rw>>2),y+j,Math.max(1,rw>>2),1)}
+  P('rgba(0,0,0,.35)',x+1,y+h,w-2,2);
+}
+function timberWall(P,x,y,w,h){
+  P('#efe2c4',x,y,w,h);P('#d7c39a',x+w-(w>>2),y,w>>2,h);
+  for(let i=0;i<w;i+=9){P(WOOD[2],x+i,y,1,h)} P(WOOD[2],x+w-1,y,1,h);P(WOOD[2],x,y,w,1);P(WOOD[2],x,y+h-1,w,1);P(WOOD[2],x,y+(h>>1),w,1);
+}
+function win(P,x,y,w,h,lit){P(INK,x-1,y-1,w+2,h+2);P(lit?'#ffd866':'#3b4a6b',x,y,w,h);if(lit)P('#fff2b0',x,y,w,1);P(INK,x+(w>>1),y,1,h);P(WOOD[0],x-1,y+h+1,w+2,1)}
+function door(P,x,y,w,h){P(INK,x-1,y-2,w+2,h+2);P(INK,x,y-3,w,1);P(WOOD[1],x,y-1,w,h+1);for(let i=2;i<w;i+=3)P(WOOD[2],x+i,y-1,1,h+1);P(WOOD[0],x,y-1,1,h+1);P('#e8b040',x+w-2,y+(h>>1),1,2)}
+function banner(P,x,y,h,c){P(INK,x-1,y-1,6,h+2);P(c.body,x,y,4,h);P(c.roof,x+3,y,1,h);P(c.hi,x,y,1,h);P('#ffe08a',x+1,y+2,2,2);P(INK,x+1,y+h-1,2,2)}
+function barrel(P,x,y){P(INK,x-1,y-1,6,8);P(WOOD[1],x,y,4,6);P(WOOD[0],x,y,1,6);P(STONE[2],x,y+1,4,1);P(STONE[2],x,y+4,4,1)}
+const BLD_TOP={keep:26,farm:12,training:12,tavern:20,forge:18,tower:28};
 function bldSprite(type,owner){
   const k=type+owner; if(SPRITES[k]) return SPRITES[k];
-  const d=BLD[type],c=TEAM[owner],T0=BLD_TOP[type],W=d.w*16,H=d.h*16+T0;
+  const d=BLD[type],c=TEAM[owner],T0=BLD_TOP[type],W=d.w*16,H=d.h*16+T0,TP=[c.hi,c.body,c.roof];
   return SPRITES[k]=artCanvas(W,H,P=>{
     const Y=T0;
     if(type==='keep'){
-      brick(P,5,Y+12,38,32);roof(P,11,Y-2,26,14,c.body,c.roof);
-      for(const x of [0,36]){brick(P,x,Y+4,12,42);for(let i=0;i<3;i++)P(STONE[1],x+i*5,Y+1,3,3),P(STONE[3],x+i*5,Y+4,3,1);P(INK,x+5,Y+14,2,5);P(INK,x+5,Y+28,2,5)}
-      P(INK,19,Y+27,10,17);P(WOOD[2],20,Y+29,8,15);P(WOOD[3],24,Y+29,1,15);P(STONE[0],18,Y+26,12,1);P('#e8b040',22,Y+36,1,2);P('#e8b040',25,Y+36,1,2);
-      flag(P,23,0,c.body);
+      stoneWall(P,9,Y+10,30,36,1);tileRoof(P,7,Y-8,34,19,TP);
+      for(const x of [0,36]){stoneWall(P,x,Y+2,12,44,2+x);tileRoof(P,x-1,Y-14,14,16,TP,0.45);win(P,x+5,Y+10,2,5,true);win(P,x+5,Y+26,2,5,false)}
+      P(INK,17,Y+24,14,22);P(STONE[0],18,Y+23,12,1);door(P,19,Y+29,10,17);for(let i=0;i<10;i+=3)P(STONE[3],19+i,Y+26,1,3);
+      banner(P,12,Y+16,11,c);banner(P,32,Y+16,11,c);win(P,22,Y+13,4,5,true);
+      P(STONE[0],15,Y+46,18,2);P(STONE[2],15,Y+47,18,1);P(INK,23,Y-24,2,17);
     }else if(type==='farm'){
-      P('#6d5a30',17,Y+6,15,25);for(let j=0;j<6;j++){P('#93b24c',18,Y+7+j*4,13,2);P('#b9d16a',18,Y+7+j*4,13,1)}
-      planks(P,2,Y+14,14,15);roof(P,0,Y+3,18,12,'#dcb65c','#b88f3f');P(WOOD[3],7,Y+21,4,8);P(c.body,3,Y+16,3,3);P(INK,3,Y+19,3,1);
-      for(let i=17;i<32;i+=3)P(WOOD[2],i,Y+29,1,3);P(WOOD[1],17,Y+30,15,1);
+      P('#7b4c3f',16,Y+3,16,27);for(let j=0;j<7;j++){P('#47881d',17,Y+4+j*4,14,2);for(let i=0;i<14;i+=2)P(i%4?'#e8c84a':'#ffe08a',17+i,Y+3+j*4,1,2)}
+      for(let i=16;i<32;i+=3){P(WOOD[2],i,Y+28,1,4)} P(WOOD[0],16,Y+29,16,1);
+      timberWall(P,1,Y+14,14,16);tileRoof(P,0,Y,16,15,['#f6e08e','#d9b25a','#b88f3f']);door(P,6,Y+22,4,8);win(P,2,Y+18,2,3,true);banner(P,11,Y+16,6,c);
+      P(INK,19,Y+21,8,9);P('#e8c84a',20,Y+22,6,7);P('#ffe08a',20,Y+22,6,1);P('#b88f3f',20,Y+26,6,1);
     }else if(type==='training'){
-      P('#9d7f55',3,Y+6,42,36);for(let i=0;i<60;i++)P('#8a6d47',4+Math.floor(hash(i,7)*40),Y+8+Math.floor(hash(7,i)*32));
-      P(WOOD[2],0,Y+4,3,40);P(WOOD[2],45,Y+4,3,40);P(WOOD[3],2,Y+4,1,40);P(WOOD[3],45,Y+4,1,40);
-      for(let i=0;i<48;i+=4){P(WOOD[1],i,Y+1,3,8);P(WOOD[0],i+1,Y,1,1);P(WOOD[3],i,Y+9,3,1);if(i<18||i>28){P(WOOD[1],i,Y+36,3,9);P(WOOD[0],i+1,Y+35,1,1);P(WOOD[3],i,Y+45,3,1)}}
-      P(WOOD[0],13,Y+19,1,13);P('#dcc88e',11,Y+15,5,5);P(INK,12,Y+17,1,1);P(INK,14,Y+17,1,1);P(WOOD[0],9,Y+22,9,1);P(WOOD[3],11,Y+32,5,1);
-      P(WOOD[2],29,Y+20,12,1);P(WOOD[2],29,Y+27,12,1);for(const x of [31,34,37])P('#d5d9dc',x,Y+13,1,12),P(WOOD[0],x,Y+25,1,4);
-      flag(P,23,0,c.body);
+      P('#d7c39a',3,Y+6,42,38);for(let i=0;i<90;i++)P(i%3?'#c4aa80':'#e6d6b0',4+Math.floor(hash(i,7)*40),Y+8+Math.floor(hash(7,i)*34));
+      for(let i=0;i<48;i+=4){P(WOOD[1],i,Y+1,3,9);P(WOOD[0],i,Y+1,1,9);P(WOOD[0],i+1,Y,1,1);P(WOOD[3],i,Y+10,3,1);
+        if(i<18||i>28){P(WOOD[1],i,Y+36,3,10);P(WOOD[0],i,Y+36,1,10);P(WOOD[0],i+1,Y+35,1,1);P(WOOD[3],i,Y+46,3,1)}}
+      P(WOOD[2],0,Y+4,3,40);P(WOOD[0],0,Y+4,1,40);P(WOOD[2],45,Y+4,3,40);P(INK,1,Y-10,1,12);P(INK,46,Y-10,1,12);
+      for(let j=0;j<11;j++){const hw=j+1;P(j%4===3?c.roof:c.body,35-hw,Y+12+j,hw*2,1);P(c.hi,35-hw,Y+12+j,1,1)}P(INK,34,Y+18,2,5);P(INK,35,Y+9,1,3);
+      P(WOOD[0],12,Y+19,1,13);P(INK,9,Y+13,7,7);P('#efe2c4',10,Y+14,5,5);P(INK,11,Y+16,1,1);P(INK,13,Y+16,1,1);P(WOOD[0],8,Y+22,9,1);P(c.body,10,Y+23,5,5);P(WOOD[3],10,Y+32,5,1);
+      P(WOOD[2],22,Y+30,1,6);P(INK,19,Y+23,7,7);P('#efe2c4',20,Y+24,5,5);P('#e5574d',21,Y+25,3,3);P('#ffe08a',22,Y+26,1,1);
+      P(WOOD[2],28,Y+27,14,1);P(WOOD[2],28,Y+33,14,1);for(const x of [30,33,36,39])P('#dfe6ea',x,Y+22,1,10),P(WOOD[0],x,Y+32,1,3);
     }else if(type==='tavern'){
-      P('#e9dfc4',5,Y+18,38,25);P(WOOD[2],5,Y+18,38,2);P(WOOD[2],5,Y+41,38,2);for(const x of [5,14,23,32,41])P(WOOD[2],x,Y+18,2,25);
-      for(const x of [8,34]){P(INK,x,Y+24,7,8);P('#f3c552',x+1,Y+25,5,6);P(INK,x+3,Y+25,1,6)}
-      P(INK,20,Y+28,8,15);P(WOOD[1],21,Y+29,6,14);P('#e8b040',25,Y+36,1,2);
-      brick(P,33,Y-6,6,12);roof(P,1,Y,46,19,'#a84c38','#8a392a');
-      P(WOOD[3],0,Y+22,5,1);P(WOOD[0],0,Y+24,5,6);P('#f3c552',1,Y+25,3,3);P(INK,1,Y+28,3,1);
-      P(c.body,5,Y+43,38,2);P(INK,5,Y+45,38,1);
+      stoneWall(P,4,Y+38,40,8,3);timberWall(P,4,Y+16,40,22);
+      stoneWall(P,34,Y-16,7,16,5);P(INK,33,Y-18,9,2);
+      tileRoof(P,1,Y-6,46,23,['#f08a6c','#c2543f','#8f3528']);
+      P(INK,19,Y+1,10,9);tileRoof(P,18,Y-3,12,6,['#f08a6c','#c2543f','#8f3528']);win(P,21,Y+3,6,5,true);
+      win(P,9,Y+22,7,8,true);win(P,33,Y+22,7,8,true);P(INK,12,Y+26,1,1);
+      door(P,20,Y+29,8,17);P(c.body,18,Y+24,12,2);P(c.roof,18,Y+26,12,1);P(c.hi,18,Y+24,12,1);
+      P(INK,0,Y+19,6,1);P(INK,-0,Y+21,6,8);P(WOOD[0],1,Y+22,4,6);P('#ffd866',2,Y+23,2,3);P('#efe2c4',2,Y+23,2,1);
+      barrel(P,7,Y+40);barrel(P,12,Y+41);barrel(P,38,Y+40);
     }else if(type==='forge'){
-      brick(P,2,Y+10,28,22);brick(P,21,Y-8,7,14);roof(P,0,Y+1,32,10,'#55555f','#40404a');
-      P('#ff9a3c',23,Y-10,3,2);P('#ffd27a',24,Y-11,1,1);P('#5a5a62',22,Y-12,2,1);
-      P(INK,5,Y+17,12,15);P('#ff7a2a',7,Y+25,8,5);P('#ffd27a',9,Y+27,4,2);P('#ffeebb',10,Y+28,2,1);
-      P('#24242a',20,Y+24,8,2);P('#24242a',22,Y+26,4,2);P('#24242a',21,Y+28,6,3);P(c.body,2,Y+31,28,2);P(INK,2,Y+33,28,1);
+      stoneWall(P,2,Y+10,28,22,7);stoneWall(P,21,Y-16,8,18,8);P(INK,20,Y-18,10,2);
+      tileRoof(P,0,Y-2,32,13,['#8d93a3','#5d6270','#3b3f4a']);
+      P(INK,4,Y+15,15,17);P('#3a231c',5,Y+16,13,16);P('#ff7a2a',7,Y+24,9,7);P('#ffd27a',9,Y+26,5,4);P('#fff2b0',10,Y+28,3,2);P(STONE[2],5,Y+30,13,2);
+      P(INK,20,Y+24,10,8);P('#5d6270',21,Y+25,8,2);P('#8d93a3',21,Y+25,8,1);P('#3b3f4a',23,Y+27,4,2);P('#5d6270',22,Y+29,6,2);
+      banner(P,23,Y+12,8,c);
     }else{
-      brick(P,7,Y+2,18,29);brick(P,4,Y-6,24,9);for(let i=0;i<5;i++)P(STONE[1],4+i*5,Y-9,4,3),P(STONE[3],4+i*5,Y-6,4,1);
-      P(INK,15,Y+7,2,8);P(INK,12,Y+20,8,11);P(WOOD[2],13,Y+21,6,10);P(c.body,7,Y+29,18,2);flag(P,15,0,c.body);
+      stoneWall(P,8,Y+2,16,28,9);stoneWall(P,5,Y-8,22,10,10);P('rgba(0,0,0,.3)',8,Y+2,16,2);
+      for(let i=0;i<4;i++){P(STONE[1],5+i*6,Y-12,4,4);P(STONE[0],5+i*6,Y-12,4,1);P(STONE[0],5+i*6,Y-12,1,4)}
+      P(WOOD[2],8,Y-16,1,5);P(WOOD[2],23,Y-16,1,5);tileRoof(P,6,Y-26,20,11,TP,0.8);
+      P(INK,15,Y+7,2,7);door(P,13,Y+21,6,9);banner(P,14,Y-5,6,c);
     }
   });
+}
+// moving parts on a finished building: flags, chimney smoke, firelight
+function waveFlag(x,y,c){for(let i=0;i<7;i++){const dy=Math.round(Math.sin(G.time*5+i*0.8)*1.6),h=i>4?6:8;R4(INK,x+i*2,y+dy-1,2,h+2);R4(i%3?c.body:c.hi,x+i*2,y+dy,2,h)}}
+function smoke(x,y){for(let i=0;i<3;i++){const ph=(G.time*0.45+i/3)%1;ctx.fillStyle=`rgba(239,226,196,${(1-ph)*0.5})`;ctx.beginPath();ctx.arc(x+Math.sin(ph*5+i*2)*4,y-ph*30,3+ph*6,0,7);ctx.fill()}}
+function bldLife(b,ox,oy){
+  const c=TEAM[b.owner],Y=BLD_TOP[b.type],at=(px,py)=>[ox+px*2,oy+py*2];
+  if(b.type==='keep'){const [x,y]=at(25,Y-24);waveFlag(x,y,c)}
+  else if(b.type==='tower'){const [x,y]=at(16,Y-27);R4(INK,x-1,y-10,2,12);waveFlag(x+1,y-10,c)}
+  else if(b.type==='training'){for(const px of [1,46]){const [x,y]=at(px,Y-10);waveFlag(x+1,y,c)}}
+  else if(b.type==='tavern'){const [x,y]=at(37,Y-18);smoke(x,y)}
+  else if(b.type==='forge'){const [x,y]=at(25,Y-18);smoke(x,y);const [fx,fy]=at(11,Y+27);ctx.fillStyle=`rgba(255,160,60,${0.18+0.12*Math.sin(G.time*9)+0.06*Math.sin(G.time*23)})`;ctx.beginPath();ctx.arc(fx,fy,17,0,7);ctx.fill()}
 }
 let AW=0,AH=0;
 function buildTerrain(){
@@ -954,7 +1000,7 @@ function drawBuilding(b,selected){
   const c=TEAM[b.owner], x=b.tx*T, y=b.ty*T, w=b.w*T, h=b.h*T, sp=bldSprite(b.type,b.owner), top=BLD_TOP[b.type]*2;
   ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(b.x+4,y+h-3,w*0.54,h*0.2,0,0,7);ctx.fill();
   ctx.imageSmoothingEnabled=false;const sw=sp.width*2,sh2=sp.height*2,sx0=x-2,sy0=y-top-2;
-  if(b.done) ctx.drawImage(sp,sx0,sy0,sw,sh2);
+  if(b.done){ctx.drawImage(sp,sx0,sy0,sw,sh2);bldLife(b,sx0+2,sy0+2)}
   else{
     const cut=Math.round(sp.height*(1-clamp(b.prog,0.08,1)));
     ctx.globalAlpha=0.22;ctx.drawImage(sp,sx0,sy0,sw,sh2);ctx.globalAlpha=1;
@@ -992,13 +1038,17 @@ function render(){
   for(const id of ui.sel){const b=G.byId.get(id); if(b&&b.kind==='bld'&&b.rally){ctx.strokeStyle='#9cff8a99';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.rally.x,b.rally.y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#9cff8a';ctx.beginPath();ctx.arc(b.rally.x,b.rally.y,5,0,7);ctx.fill()}}
   const vis=e=>e.x>x0-80&&e.x<x1+80&&e.y>y0-80&&e.y<y1+80;
   for(const e of G.ents) if(e.kind==='mine'&&vis(e)) drawMine(e,sel.has(e.id));
-  for(const e of G.ents) if(e.kind==='bld'&&vis(e)) drawBuilding(e,sel.has(e.id));
+  // buildings are tall now: draw them row by row with the trees and units so nearer things cover farther ones
+  const bs=G.ents.filter(e=>e.kind==='bld'&&e.x>x0-120&&e.x<x1+120&&e.y>y0-120&&e.y<y1+160).sort((a,b)=>(a.ty+a.h)-(b.ty+b.h));let bi=0;
+  while(bi<bs.length&&bs[bi].ty+bs[bi].h-1<ty0){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
   const us=G.ents.filter(e=>e.kind==='unit'&&vis(e)).sort((a,b)=>a.y-b.y);
   let ui_=0;
   for(let y=ty0;y<=ty1;y++){
     for(let x=tx0;x<=tx1;x++) if(G.terrain[idx(x,y)]===TREE) drawTree(x,y);
     const lim=(y+1)*T; while(ui_<us.length&&us[ui_].y<lim){drawUnit(us[ui_],sel.has(us[ui_].id));ui_++}
+    while(bi<bs.length&&bs[bi].ty+bs[bi].h-1<=y){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
   }
+  while(bi<bs.length){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
   while(ui_<us.length){drawUnit(us[ui_],sel.has(us[ui_].id));ui_++}
   // hero auras for the player's selected hero
   for(const id of ui.sel){const u=G.byId.get(id); if(u&&u.kind==='unit'&&UNIT[u.type].hero&&!UNIT[u.type].econ){ctx.strokeStyle='#f1c45355';ctx.lineWidth=1.5;ctx.setLineDash([4,7]);ctx.beginPath();ctx.arc(u.x,u.y,AURA_R,0,7);ctx.stroke();ctx.setLineDash([])}}
@@ -1027,7 +1077,8 @@ function render(){
     const p=ui.placing,d=BLD[p.type]; p.ok=canPlace(p.type,p.tx,p.ty);
     ctx.fillStyle=p.ok?'rgba(123,214,107,.38)':'rgba(229,87,77,.42)';ctx.strokeStyle=p.ok?'#7bd66b':'#e5574d';ctx.lineWidth=2;
     ctx.fillRect(p.tx*T,p.ty*T,d.w*T,d.h*T);ctx.strokeRect(p.tx*T,p.ty*T,d.w*T,d.h*T);
-    ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.name,(p.tx+d.w/2)*T,(p.ty+d.h/2)*T);
+    ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.name,(p.tx+d.w/2)*T,(p.ty+d.h/2)*T-(p.ok?8:0));
+    if(p.ok){ctx.font='600 11px sans-serif';ctx.fillText('Tap again to build',(p.tx+d.w/2)*T,(p.ty+d.h/2)*T+9)}
   }
   ctx.restore();
   if(ui.box){const b=ui.box;ctx.strokeStyle='#9cff8a';ctx.fillStyle='rgba(156,255,138,.12)';ctx.lineWidth=1.5;ctx.fillRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0)}
@@ -1107,8 +1158,8 @@ function startPlace(type){
   ui.placing={type,tx:Math.round(w.x/T-d.w/2),ty:Math.round(w.y/T-d.h/2),ok:false};
   document.getElementById('place').style.display='flex';
 }
-function moveGhost(sx,sy){
-  const p=ui.placing,d=BLD[p.type],w=s2w(sx,sy-(ui.touch?56:0));
+function moveGhost(sx,sy,lift){
+  const p=ui.placing,d=BLD[p.type],w=s2w(sx,sy-(lift&&ui.touch?56:0));     // lifted above the finger only while dragging
   p.tx=clamp(Math.round(w.x/T-d.w/2),0,MW-d.w);p.ty=clamp(Math.round(w.y/T-d.h/2),0,MH-d.h);
 }
 function cancelPlace(){ui.placing=null;document.getElementById('place').style.display='none'}
@@ -1132,7 +1183,7 @@ function bindInput(){
     if(ptrs.size===1){
       multi=false;
       drag={id:e.pointerId,sx:P.x,sy:P.y,x:P.x,y:P.y,moved:false,btn:e.button,pan:e.button===1};
-      if(ui.placing&&e.button===0) moveGhost(P.x,P.y);
+      if(ui.placing&&e.button===0){const g=ui.placing,gd=BLD[g.type],w=s2w(P.x,P.y);drag.onGhost=w.x>=g.tx*T-10&&w.x<=(g.tx+gd.w)*T+10&&w.y>=g.ty*T-10&&w.y<=(g.ty+gd.h)*T+10}
     }else if(ptrs.size===2){
       multi=true;drag=null;ui.box=null;
       const [a,b]=[...ptrs.values()], mx=(a.x+b.x)/2,my=(a.y+b.y)/2;
@@ -1152,7 +1203,7 @@ function bindInput(){
     drag.x=P.x;drag.y=P.y;
     if(Math.hypot(drag.x-drag.sx,drag.y-drag.sy)>10) drag.moved=true;
     if(drag.pan){cam.x-=(P.x-px)/cam.z;cam.y-=(P.y-py)/cam.z;clampCam()}
-    else if(ui.placing&&drag.btn===0) moveGhost(P.x,P.y);
+    else if(ui.placing&&drag.btn===0){if(drag.moved) moveGhost(P.x,P.y,true)}
     else if(drag.moved&&drag.btn===0) ui.box={x0:drag.sx,y0:drag.sy,x1:drag.x,y1:drag.y};
   });
   const up=e=>{
@@ -1161,7 +1212,10 @@ function bindInput(){
     if(!drag||e.pointerId!==drag.id) return;
     const d=drag;drag=null;const box=ui.box;ui.box=null;
     if(multi||d.pan||e.type==='pointercancel') return;
-    if(ui.placing){if(d.btn===2) cancelPlace(); return}
+    if(ui.placing){
+      if(d.btn===2) cancelPlace();
+      else if(!d.moved){ if(d.onGhost) confirmPlace(); else moveGhost(d.x,d.y) }   // a tap on the footprint builds; a tap elsewhere moves it there
+      return}
     if(box) boxSelect(box); else tap(d.x,d.y,d.btn===2);
   };
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
@@ -1246,7 +1300,7 @@ const HELP=`<ul>
 <li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen.</li>
 <li><b>Order:</b> with units selected, tap ground to move, an enemy to attack, a mine or trees to gather.</li>
 <li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the minimap.</li>
-<li><b>Build:</b> select a goblin, pick a building, drag it into place, then press Build here.</li>
+<li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
 <li><b>Grow:</b> Farms raise supply. The Training Ground makes troops, the Tavern summons your leader, the Forge upgrades your army.</li>
 </ul>`;
