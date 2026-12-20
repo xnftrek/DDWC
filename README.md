@@ -29,4 +29,4 @@ No API key is published with the site. Files: `net.js` (wallet, lookup, shop cli
 
 On devnet a hero is represented by a test copy whose name is the real hero's address. `shop/client/devnet-grant.mjs` gives a wallet devnet SOL, test Gold and test copies.
 
-Goblin #11050 is the free leader for everyone. Any other hero must be unlocked in the shop by a connected wallet, and shop upgrades apply only while connected.
+Warrior #1816 is the free leader for everyone. Any other hero must be unlocked in the shop by a connected wallet, and shop upgrades apply only while connected.

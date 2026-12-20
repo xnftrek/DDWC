@@ -1181,7 +1181,7 @@ function walletUi(){
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
   const connected=()=>!!(LIVE&&LIVE.address&&LIVE.address===ui.wallet);
   // One house leader is free for everyone. Any other hero must be unlocked in the shop by a connected wallet.
-  const HOUSE=11057;                                   // slot of goblin #11050
+  const HOUSE=1816;                                    // slot of Warrior #1816
   const usable=h=>h.slot===HOUSE||!!(connected()&&shop&&shop.unlocked.has(h.addr));
   const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
   const msg=t=>{$('wMsg').textContent=t};
@@ -1234,7 +1234,7 @@ function walletUi(){
     else{
       list.sort((a,b)=>order.indexOf(HD.cls[a.slot])-order.indexOf(HD.cls[b.slot])||HD.num[a.slot]-HD.num[b.slot]);
       const cnt={};for(const h of list)if(h.addr!==null||h.slot!==HOUSE||n===list.length)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
-      msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. The goblin is free; the others unlock in the Gold shop.'+src);
+      msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Warrior #1816 is free; the others unlock in the Gold shop.'+src);
     }
     showGrid();await refreshShop();
   }
