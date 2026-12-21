@@ -1186,7 +1186,7 @@ function orderAttack(units,t){for(const u of units){u.prev=null;u.order={t:'atta
    without orders. The same fixed-step, seeded, DOM-free simulation as the rest: it reuses the units, pathfinding, strike and
    spawnUnit, with its own table of health, damage, speed and range (the pg_ units), so the skirmish numbers are untouched.
    The board runs bottom (blue) to top (red) in both orientations; only the hand moves, so the picture never turns sideways. */
-const PG_NAME='The Proving Ground';
+const PG_NAME='The Gauntlet';
 const PG={w:19,h:30,river:[14,15],bridges:[[3,5],[13,15]],len:180,extra:60,
   rally:{start:5,max:10,every:2.8,fastAt:120},
   keep:{hp:1000,dmg:22,range:230,cd:0.9}, tower:{hp:450,dmg:14,range:215,cd:0.8}, post:{hp:600,dmg:20,range:190,cd:0.8,life:30},
