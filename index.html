@@ -50,6 +50,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
   <span class="res" id="pSup" title="Supply: used / available"><span class="ri" data-px="supply"></span><span id="rSup">0/0</span></span>
   <span class="sp"></span>
   <span id="pgScore"></span>
+  <span class="res" id="wbScore"></span>
   <span class="res" id="rTime">0:00</span>
   <button id="bMute" aria-pressed="false">Sound on</button>
   <button id="bPause">Pause</button>
@@ -66,7 +67,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 <canvas id="mini" width="352" height="242"></canvas>
 <div id="side">
   <button id="bIdle"><canvas class="pic" data-ic="u:worker:0" width="26" height="26"></canvas><b id="nIdle">0</b>Idle goblin</button>
-  <button id="bArmy"><span class="pic" style="background-image:url(dd/s0.png)"></span><b id="nArmy">0</b>Army</button>
+  <button id="bArmy"><span class="pic" style="background-image:url(dd/s0.png)"></span><b id="nArmy">0</b><span id="tArmy">Army</span></button>
   <button id="bHome"><canvas class="pic" data-ic="b:keep" width="48" height="48"></canvas>Keep</button>
   <button id="bWave" style="display:none"><b id="nWave">0/10</b><span id="tWave">Wave</span></button>
 </div>
@@ -89,6 +90,22 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 @media (max-width:640px){#info{flex-basis:128px}#cmds button{min-width:84px}}
 </style>
 <div id="panel"><div id="info"></div><div id="cmds"></div></div>
+<style>
+body:not(.wb) #wbRow,body:not(.wb) #wbScore{display:none}
+body.wb #bArmy .pic{display:none}
+body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,body.wb #bIdle,body.wb #bHome,body.wb #bWave{display:none!important}
+#wbRow{position:fixed;left:calc(10px + env(safe-area-inset-left));top:calc(128px + env(safe-area-inset-top));display:flex;flex-direction:column;gap:8px;z-index:4}
+.wbh{display:flex;gap:6px}
+.wbp{position:relative;width:64px;height:64px;padding:0;background:#1d1813e6;border:2px solid var(--line);border-radius:10px;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.wbp .tile,.wbp .pic{width:52px;height:52px;border:0}
+.wbp s{position:absolute;left:0;bottom:0;height:6px;background:var(--ok)}.wbp s.mid{background:#e8b040}.wbp s.low{background:#e5574d}
+.wbp.on{border-color:#9cff8a}.wbp.dead{opacity:.35}
+.wba{width:76px;min-height:64px;padding:4px 4px;background:#1d1813e6;border:2px solid var(--line);border-radius:10px;font-size:12px;line-height:1.2}
+.wba b{display:block;font-size:13px}.wba small{display:block;color:var(--dim);font-size:12px;margin-top:2px}
+.wba.ready{border-color:#e8a33d}.wba.ready small{color:#ffd257}.wba.aim{background:#4a2b3a;border-color:#ff9ae2}.wba:disabled{opacity:.4}
+#ov .wbpick{margin:8px 0 0;padding-left:18px;font-size:13px;line-height:1.45}
+</style>
+<div id="wbRow"></div>
 
 <style>
 #place{position:fixed;left:50%;bottom:calc(120px + env(safe-area-inset-bottom));transform:translateX(-50%);display:none;gap:10px;z-index:6}
@@ -860,6 +877,7 @@ function strike(src,t,base,splash){
   let mult=1+0.15*G.players[src.owner].up.weapons+SHOP_DMG*sh[0];
   if(src.kind==='unit'&&heroNear(src.owner,src.x,src.y)) mult+=AURA;
   if(src.bonus) mult+=src.bonus;
+  if(src.cry&&src.cry>G.time) mult+=WB_ABILITY.warrior.dmg;   // The Warband: a warrior's war cry
   const dmg=base*mult;
   {const st=src.kind==='bld'?'tower':(UNIT[src.type].cls||src.type), far=src.kind==='bld'||UNIT[src.type].range>60, d=far?0.22:0.16;
    G.fx.push({k:'shot',x0:src.x,y0:src.y-(src.kind==='bld'?40:12),x1:t.x,y1:t.y-(t.kind==='unit'?8:0),t:d,d,st,far,owner:src.owner,splash:splash||0})}
@@ -883,7 +901,7 @@ const newStats=()=>({trained:[0,0],lost:[0,0],bldLost:[0,0],towers:[0,0],hero:nu
 function tally(type,e){
   const s=G.stats, o=e.owner; if(!s||(o!==0&&o!==1)) return;
   if(type==='trained'){if(!UNIT[e.type].worker)s.trained[o]++; if(o===0&&!s.hero&&e.heroNum!=null)s.hero={slot:e.heroSlot,num:e.heroNum,cls:e.heroCls}}
-  else if(type==='death'){if(e.kind==='unit'){if(!UNIT[e.type].worker)s.lost[o]++}else if(e.kind==='bld')s.bldLost[o]++}
+  else if(type==='death'){if(e.kind==='unit'){if(!UNIT[e.type].worker)s.lost[o]++; if(G.wb&&o===0&&!UNIT[e.type].hero)G.wb.lost.push(e.type)}else if(e.kind==='bld')s.bldLost[o]++}
   else if(type==='built'){if(e.type==='tower')s.towers[o]++}
 }
 function kill(e){
@@ -1032,13 +1050,14 @@ function tick(dt){
   separate();
   if(G.ents.some(e=>e.dead)){
     G.ents=G.ents.filter(e=>{if(e.dead){G.byId.delete(e.id);if(G.td&&e.owner===1&&e.kind==='unit'){const b=BOUNTY[e.type]||[0,0];G.players[0].ore+=b[0];G.players[0].timber+=b[1]}}return !e.dead});
-    for(const o of G.td?[0]:[0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over=G.cards?{winner:enemyOf(o),how:'keep'}:{winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
+    for(const o of G.td?[0]:G.wb?[1]:[0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over=G.cards||G.wb?{winner:enemyOf(o),how:'keep'}:{winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
   }
   if(!G.cards){G.fog.t-=dt; if(G.fog.t<=0){G.fog.t=0.1;updateVision()}}      // the card battle has no fog
   for(const f of G.fx) f.t-=dt;
   if(G.fx.length) G.fx=G.fx.filter(f=>f.t>0);
   if(G.td) tdTick(dt);
   else if(G.cards) pgTick(dt);
+  else if(G.wb) wbTick(dt);
   else{G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}}
 }
 
@@ -1072,6 +1091,145 @@ function tdTick(dt){
 function sendWave(){
   const D=G.td; if(!D||D.next==null||D.wave>=TD_LEVEL[D.level].waves) return -1;   // only during a break
   const bonus=Math.max(0,Math.round((D.next-G.time)*1.5)); G.players[0].ore+=bonus; D.next=G.time; return bonus;
+}
+
+/* ---------- The Warband: a hero-squad mode (part of 4) ----------
+   No base and no gathering. The player's band (heroes from the hero list, plus escorts bought from a points budget) crosses
+   a map from the existing generators, with fog on, to destroy the enemy Keep at the far end. On the way: enemy camps that
+   defend and some that patrol a short beat, never chasing the band across the map; and two or three things to find (a
+   shrine that heals the band once, prisoners who join when their camp is cleared, a chest that revives fallen escorts).
+   The match is lost when every hero has fallen. Each fighting class has one ability with a cooldown (WB_ABILITY).
+   Missions are rows in WB_MISSIONS. State: G.wb. */
+const WB_NAME='The Warband';
+const WB_HERO_UNIT={W:'hero_warrior',K:'hero_marksman',M:'hero_mage',P:'hero_mage',G:'hero_warrior',B:'hero_warrior'};   // Priests as Mages; Merchants and Bankers as Warriors
+const WB_ESCORT={warrior:2,marksman:2,mage:3};             // escort points each
+const WB_EMPTY_SLOT=5;                                     // escort points for each hero place the band leaves empty, so a one-hero band is still a band
+const wbBudget=(M,heroes)=>M.budget+WB_EMPTY_SLOT*Math.max(0,M.heroes-heroes);
+const WB_ABILITY={
+  warrior: {name:'War cry', cd:20, r:170, dmg:0.35, time:6, heal:0.25, note:'Allies nearby heal a quarter and hit 35% harder for 6 s'},
+  marksman:{name:'Volley',  cd:14, shots:4, mul:1.3, range:260,       note:'Four arrows at one enemy'},
+  mage:    {name:'Blast',   cd:18, r:72, dmg:140, bld:0.5, range:300, note:'Tap a spot: fire on everything there'}
+};
+// camps: how many, how strong (troops per camp grow with the index), towers among them; sites: things to find on the way
+const WB_MISSIONS=[
+  {id:1,name:'The Old Road',       map:'wildwood',size:'small', seed:6101,heroes:2,budget:8, camps:2,troops:3,towers:0,goal:4,up:0,sites:['shrine','chest'],             about:'Two bandit camps between you and their keep.'},
+  {id:2,name:'Wolfsgate',          map:'wildwood',size:'medium',seed:6202,heroes:2,budget:10,camps:3,troops:3,towers:1,goal:5,up:0,sites:['prisoners','shrine'],         about:'Three camps on the road, one of them with a tower.'},
+  {id:3,name:'Across the Wall',    map:'divide',  size:'medium',seed:6303,heroes:3,budget:12,camps:3,troops:4,towers:1,goal:6,up:1,sites:['shrine','prisoners','chest'], about:'Through a pass in the wall to a fortified keep.'},
+  {id:4,name:'The Broken Crags',   map:'crags',   size:'medium',seed:6404,heroes:3,budget:12,camps:4,troops:4,towers:1,goal:5,up:1,sites:['chest','shrine'],             about:'Four camps among the rocks, one of them with a tower.'},
+  {id:5,name:'Ridge of Spears',    map:'crags',   size:'large', seed:6505,heroes:4,budget:14,camps:5,troops:4,towers:2,goal:6,up:1,sites:['prisoners','chest','shrine'], about:'A long ridge held by five camps.'},
+  {id:6,name:'The Iron Court',     map:'divide',  size:'large', seed:6606,heroes:4,budget:16,camps:6,troops:4,towers:2,goal:6,up:1,sites:['shrine','prisoners','chest'], about:'The warlord’s court, behind six camps and two towers.'}
+];
+const WB_LEASH=T*7, WB_SITE_R=T*1.6, WB_PRISONERS=['warrior','warrior','marksman'];
+// the nearest free tile to a point, searching outward; {x,y} in pixels or null
+function wbSpot(x,y,maxR,w,h){
+  const cx=(x/T)|0, cy=(y/T)|0; w=w||1;h=h||1;
+  for(let r=0;r<=maxR;r++) for(let dy=-r;dy<=r;dy++) for(let dx=-r;dx<=r;dx++){
+    if(Math.max(Math.abs(dx),Math.abs(dy))!==r) continue; const tx=cx+dx, ty=cy+dy; let ok=true;
+    for(let j=0;j<h&&ok;j++) for(let i=0;i<w;i++) if(blocked(tx+i,ty+j)){ok=false;break}
+    if(ok) return {tx,ty,x:(tx+w/2)*T,y:(ty+h/2)*T};
+  }
+  return null;
+}
+// band: {heroes:[{slot,num,cls,play}], escorts:{warrior,marksman,mage}}
+function wbNewGame(id,band,seed,shop){
+  const M=WB_MISSIONS.find(m=>m.id===id)||WB_MISSIONS[0];
+  newGame(seed!=null?seed:M.seed,'normal',M.map,M.size);
+  const pk=G.ents.find(e=>e.type==='keep'&&e.owner===0), ek=G.ents.find(e=>e.type==='keep'&&e.owner===1);
+  const start={x:pk.x,y:pk.y};
+  for(const e of G.ents) if(e!==ek){if(e.kind==='bld'||e.kind==='mine') setOcc(e,0); G.byId.delete(e.id)}
+  G.ents=[ek]; for(const p of G.players){p.ore=0;p.timber=0}
+  if(shop) G.players[0].shop=shop.slice();                 // shop levels reach the band through spawnUnit and strike
+  G.players[1].up.weapons=G.players[1].up.armor=M.up;
+  ek.hp=ek.maxHp=Math.round(ek.maxHp*0.6);                 // the goal: a smaller keep than a skirmish one
+  const W=G.wb={mission:M.id,band:[],camps:[],sites:[],lost:[],heroes:0,escorts:0,freed:0,t:0,revived:0};
+  // the band, where the player's base would be
+  const put=(type,i)=>{const s=wbSpot(start.x+((i%4)-1.5)*T*1.3,start.y+(((i/4)|0)-0.5)*T*1.3,6);return spawnUnit(type,0,s.x,s.y)};
+  let i=0;
+  for(const h of band.heroes){const u=put(WB_HERO_UNIT[h.cls]||'hero_warrior',i++);u.heroSlot=h.slot;u.heroNum=h.num;u.heroCls=h.cls;u.abT=0;
+    if(h.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.hp=u.maxHp;u.bonus=PLAY_BONUS} W.heroes++;W.band.push({id:u.id,type:u.type,slot:h.slot,num:h.num,cls:h.cls})}
+  for(const k of ['warrior','marksman','mage']) for(let n=0;n<(band.escorts[k]|0);n++){put(k,i++);W.escorts++}
+  // the road from the band to the keep, and the camps along it
+  const path=findPath(start.x,start.y,ek.x,ek.y+T*2)||[{x:start.x,y:start.y},{x:ek.x,y:ek.y}];
+  const at=f=>path[Math.min(path.length-1,Math.max(0,Math.round((path.length-1)*f)))];
+  const side=(p,q,d)=>{const dx=q.x-p.x, dy=q.y-p.y, l=Math.hypot(dx,dy)||1; return {x:p.x-dy/l*d,y:p.y+dx/l*d}};
+  const mix=['warrior','marksman','warrior','mage','marksman','warrior','mage'];
+  for(let c=0;c<M.camps;c++){
+    const f=(c+1)/(M.camps+1), p=at(f), q=at(f+0.04), cc=side(p,q,(c%2?-1:1)*T*2.5), s0=wbSpot(cc.x,cc.y,6)||wbSpot(p.x,p.y,6);
+    const camp={x:s0.x,y:s0.y,ids:[],tower:null,cleared:false};
+    const n=M.troops+(c>>1);
+    for(let k=0;k<n;k++){const s=wbSpot(s0.x+((k%3)-1)*T,s0.y+(((k/3)|0)-0.5)*T,5);const u=spawnUnit(mix[(k+c)%mix.length],1,s.x,s.y);u.guard={x:s.x,y:s.y};camp.ids.push(u.id)}
+    if(c%2===1&&n>=3){                                     // some camps patrol a short beat back along the road
+      const back=at(Math.max(0.02,f-0.08)), u=G.byId.get(camp.ids[0]); u.patrol={a:{x:u.x,y:u.y},b:{x:back.x,y:back.y},to:1}}
+    if(c>=M.camps-M.towers){const s=wbSpot(s0.x+T*2,s0.y,6,2,2); if(s){const b=placeBuilding('tower',1,s.tx,s.ty,true);b.hp=b.maxHp=Math.round(b.maxHp*0.6);camp.tower=b.id}}   // camp towers: wooden, lighter than a skirmish tower
+    W.camps.push(camp);
+  }
+  {const camp={x:ek.x,y:ek.y+T*3,ids:[],tower:null,cleared:false,goal:true};   // the keep's own guard
+   for(let k=0;k<M.goal;k++){const s=wbSpot(ek.x+((k%4)-1.5)*T*1.2,ek.y+T*3+((k/4)|0)*T,6);const u=spawnUnit(mix[k%mix.length],1,s.x,s.y);u.guard={x:s.x,y:s.y};camp.ids.push(u.id)}
+   W.camps.push(camp)}
+  // the things to find, off the road between the camps; prisoners sit behind a camp and are freed once it is cleared
+  M.sites.forEach((k,j)=>{
+    if(k==='prisoners'){const cp=W.camps[Math.min(W.camps.length-2,j)], s=wbSpot(cp.x+(cp.x<ek.x?-1:1)*T*2,cp.y-T*2,6);W.sites.push({k,x:s.x,y:s.y,used:false,camp:W.camps.indexOf(cp)});return}
+    const f=(j+1.5)/(M.camps+1.5), p=at(f), q=at(f+0.04), cc=side(p,q,(j%2?1:-1)*T*3.5), s=wbSpot(cc.x,cc.y,6)||wbSpot(p.x,p.y,6);
+    W.sites.push({k,x:s.x,y:s.y,used:false});
+  });
+  updateVision();
+  return G;
+}
+// one hero's ability: warriors cry out, marksmen loose a volley at an enemy (at x,y, or the nearest in range), mages blast a spot.
+// Returns null, or why it could not be used.
+function wbAbility(id,x,y){
+  const h=G.byId.get(id); if(!h||h.dead||h.owner!==0||!UNIT[h.type].hero) return 'No hero';
+  const cls=UNIT[h.type].cls, A=WB_ABILITY[cls]; if(!A) return 'No ability';
+  if((h.abT||0)>G.time) return 'Ready in '+Math.ceil(h.abT-G.time)+' s';
+  const foes=G.ents.filter(e=>e.owner===1&&!e.dead&&(e.kind==='unit'||e.kind==='bld'));
+  if(cls==='warrior'){
+    for(const e of G.ents) if(e.kind==='unit'&&e.owner===0&&!e.dead&&Math.hypot(e.x-h.x,e.y-h.y)<=A.r){e.cry=G.time+A.time; if(A.heal) e.hp=Math.min(e.maxHp,e.hp+e.maxHp*A.heal)}
+    G.fx.push({k:'spell',s:'cry',x:h.x,y:h.y,r:A.r,t:0.9,owner:0});
+  }else if(cls==='marksman'){
+    let t=null,bd=1e9;
+    for(const e of foes){const d=x!=null?Math.hypot(e.x-x,e.y-y):Math.hypot(e.x-h.x,e.y-h.y); const reach=Math.hypot(e.x-h.x,e.y-h.y)<=A.range+(e.kind==='bld'?T*1.5:0); if(reach&&d<bd&&(e.kind==='unit'||x!=null)){bd=d;t=e}}
+    if(!t) return 'No enemy in range';
+    for(let k=0;k<A.shots&&!t.dead;k++) strike(h,t,UNIT[h.type].dmg*A.mul);
+  }else if(cls==='mage'){
+    if(x==null){let best=null,bv=0; for(const f of foes) if(f.kind==='unit'&&Math.hypot(f.x-h.x,f.y-h.y)<=A.range){const v=foes.filter(e=>e.kind==='unit'&&Math.hypot(e.x-f.x,e.y-f.y)<=A.r).length;if(v>bv){bv=v;best=f}}
+      if(!best) return 'No enemy in range'; x=best.x;y=best.y}
+    if(Math.hypot(x-h.x,y-h.y)>A.range) return 'Too far: within '+Math.round(A.range/T)+' tiles of the mage';
+    const src={owner:0,hp:0,id:0};
+    for(const e of foes.slice()){if(e.dead) continue;
+      if(e.kind==='unit'&&Math.hypot(e.x-x,e.y-y)<=A.r+e.r*0.5) hurt(e,A.dmg,src);
+      else if(e.kind==='bld'&&Math.hypot(clamp(x,e.tx*T,(e.tx+e.w)*T)-x,clamp(y,e.ty*T,(e.ty+e.h)*T)-y)<=A.r) hurt(e,A.dmg*A.bld,src)}
+    G.fx.push({k:'spell',s:'blast',x,y,r:A.r,t:0.9,owner:0});
+  }
+  h.abT=G.time+A.cd; W_used(cls); return null;
+}
+function W_used(cls){const W=G.wb; if(!W) return; W.used=W.used||{}; W.used[cls]=(W.used[cls]||0)+1}
+function wbTick(dt){
+  const W=G.wb; W.t-=dt; if(W.t>0) return; W.t=0.5;
+  const mine=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&!e.dead);
+  if(!mine.some(e=>UNIT[e.type].hero)){G.over={winner:1,how:'heroes'};hooks.onEvent('over',G.over);return}   // every hero has fallen
+  for(const e of G.ents){
+    if(e.kind!=='unit'||e.owner!==1||e.dead||!e.guard) continue;
+    const far=Math.hypot(e.x-e.guard.x,e.y-e.guard.y);
+    if(far>WB_LEASH&&e.order.t!=='move'){e.order={t:'move',x:e.guard.x,y:e.guard.y};if(!goTo(e,e.guard.x,e.guard.y))e.order={t:'idle'}}   // back to camp: they never chase across the map
+    else if(e.patrol&&e.order.t==='idle'){const p=e.patrol.to?e.patrol.b:e.patrol.a; if(Math.hypot(e.x-p.x,e.y-p.y)<T){e.patrol.to^=1}else{e.order={t:'amove',x:p.x,y:p.y};if(!goTo(e,p.x,p.y))e.order={t:'idle'}}}
+  }
+  // the band's idle troops join a fight close by instead of standing by
+  for(const u of mine) if(u.order.t==='idle'){
+    const f=mine.find(a=>a!==u&&a.order.t==='attack'&&Math.hypot(a.x-u.x,a.y-u.y)<T*7&&G.byId.get(a.order.target));
+    if(f) u.order={t:'attack',target:f.order.target,auto:true};
+  }
+  W.camps.forEach((c,i)=>{if(!c.cleared&&c.ids.every(id=>!G.byId.get(id))&&(!c.tower||!G.byId.get(c.tower))){c.cleared=true;hooks.onEvent('wb',{k:'camp',i,goal:!!c.goal})}});
+  for(const s of W.sites){
+    if(s.used||!mine.some(u=>Math.hypot(u.x-s.x,u.y-s.y)<=WB_SITE_R)) continue;
+    if(s.k==='shrine'){for(const u of mine)u.hp=u.maxHp;s.used=true;G.fx.push({k:'spell',s:'mend',x:s.x,y:s.y,r:T*3,t:1.2,owner:0})}
+    else if(s.k==='prisoners'){if(!W.camps[s.camp].cleared) continue;
+      WB_PRISONERS.forEach((t,k)=>{const p=wbSpot(s.x+(k-1)*T,s.y+T,4);if(p){spawnUnit(t,0,p.x,p.y);W.freed++}});s.used=true}
+    else if(s.k==='chest'){if(!W.lost.length) continue;                                  // nothing to revive yet: it waits
+      const n={};for(const t of W.lost)n[t]=(n[t]||0)+1; const t=Object.keys(n).sort((a,b)=>n[b]-n[a]||(a<b?-1:1))[0];
+      for(let k=0;k<Math.min(3,n[t]);k++){const p=wbSpot(s.x+(k-1)*T,s.y+T,4);if(p){spawnUnit(t,0,p.x,p.y);W.revived++;W.lost.splice(W.lost.indexOf(t),1)}}
+      s.used=true}
+    hooks.onEvent('wb',{k:s.k});
+  }
 }
 
 /* ---------- 5. AI opponent (same rules as the player, and the same fog of war) ----------
@@ -2048,6 +2206,7 @@ function render(){
   const tx0=Math.max(0,(x0/T|0)-1),tx1=Math.min(MW-1,(x1/T|0)+1),ty0=Math.max(0,(y0/T|0)-1),ty1=Math.min(MH-1,(y1/T|0)+1);
   const vis=e=>e.x>x0-80&&e.x<x1+80&&e.y>y0-80&&e.y<y1+80;
   for(const e of G.ents) if(e.kind==='mine'&&vis(e)&&seenTile((e.x/T)|0,(e.y/T)|0)) drawMine(e,sel.has(e.id));
+  if(G.wb) wbSites();
   // enemy buildings out of sight are drawn as last seen, including ones destroyed since
   const shown=[];
   for(const e of G.ents) if(e.kind==='bld'){const k=known(e); if(k) shown.push(k)}
@@ -2085,10 +2244,11 @@ function render(){
     }
     else if(f.k==='spell'){
       const a=clamp(f.t/0.9,0,1), col=SPELL_RGB[f.s], R=f.r*(1.15-a*0.35);
-      if(!f.seen){f.seen=1;sfx('sp_'+f.s,f.x,f.y);
+      if(!f.seen){f.seen=1;sfx('sp_'+({cry:'mend',blast:'fire'}[f.s]||f.s),f.x,f.y);
         if(f.s==='fire') chips(f.x,f.y,26,['#ffe08a','#ff9a3c','#e5574d','#8a5424'],260);
         else if(f.s==='mend') for(let i=0;i<14;i++)PFX.push({x:f.x+(Math.random()-.5)*f.r*1.6,y:f.y+(Math.random()-.5)*f.r*1.2,vx:0,vy:-60-Math.random()*40,t:0.6+Math.random()*0.3,c:i%2?'#7bd66b':'#ffffff'});
-        else chips(f.x,f.y,18,['#ffffff','#9fdcff','#4d8fd6'],180)}
+        else if(f.s==='blast') chips(f.x,f.y,24,['#ffffff','#ff9ae2','#b04dd6','#ff9a3c'],240);
+        else if(f.s!=='cry') chips(f.x,f.y,18,['#ffffff','#9fdcff','#4d8fd6'],180)}
       ctx.fillStyle=`rgba(${col},${0.28*a})`;ctx.beginPath();ctx.arc(f.x,f.y,R,0,7);ctx.fill();
       ctx.strokeStyle=`rgba(${col},${0.9*a})`;ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x,f.y,R,0,7);ctx.stroke();
     }
@@ -2118,6 +2278,7 @@ function render(){
     if(p.ok||!seen){ctx.font='600 11px sans-serif';ctx.fillText(p.ok?'Tap again to build':'Not explored',(p.tx+d.w/2)*T,(p.ty+d.h/2)*T+9)}
   }
   if(G.cards) pgOverlay();
+  if(G.wb) wbOverlay();
   ctx.restore();
   if(ui.box){const b=ui.box;ctx.strokeStyle='#9cff8a';ctx.fillStyle='rgba(156,255,138,.12)';ctx.lineWidth=1.5;ctx.fillRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0)}
 }
@@ -2255,6 +2416,7 @@ function command(units,e,wx,wy){
 function tap(sx,sy,right){
   const w=s2w(sx,sy), e=entityAt(w.x,w.y), units=mySel().filter(x=>x.kind==='unit'), blds=mySel().filter(x=>x.kind==='bld');
   const now=performance.now();
+  if(ui.wbAim){if(right)ui.wbAim=null;else wbAimTap(w);return}           // the Warband: a mage's Blast lands where you tap
   if(right){ if(units.length) command(units,e,w.x,w.y); else if(blds.length) setRally(blds,w); return }
   if(e&&e.owner===0&&e.kind==='unit'){
     const dbl=ui.lastTap&&ui.lastTap.id===e.id&&now-ui.lastTap.t<350;
@@ -2355,7 +2517,7 @@ function bindInput(){
   document.addEventListener('gesturestart',e=>e.preventDefault());
   window.addEventListener('keydown',e=>{
     ui.keys.add(e.key.toLowerCase());
-    if(e.key==='Escape'){if(ui.placing)cancelPlace();else select([])}
+    if(e.key==='Escape'){if(ui.wbAim)ui.wbAim=null;else if(ui.placing)cancelPlace();else select([])}
     if(e.key==='Enter'&&ui.placing) confirmPlace();
   });
   window.addEventListener('keyup',e=>ui.keys.delete(e.key.toLowerCase()));
@@ -2379,7 +2541,7 @@ const PIX={
   supply:[".....kk.....","....keek....","...keeeek...","..keEeeEek..",".keeeeeeeek.","kkkkkkkkkkkk",".kwwwwwwwWk.",".kwkkwwwwWk.",".kwkdkwkkWk.",".kwkdkwkdWk.",".kkkkkkkkkk."]
 };
 // the spells' card faces, 13x13 pixel art
-const SPELL_RGB={fire:'255,138,60',mend:'123,214,107',frost:'159,220,255'};
+const SPELL_RGB={fire:'255,138,60',mend:'123,214,107',frost:'159,220,255',cry:'255,210,87',blast:'255,120,214'};   // cry and blast: the Warband's abilities
 const SPELL_PAL={k:'#21170f',r:'#e5574d',o:'#ff9a3c',y:'#ffe08a',g:'#7bd66b',G:'#2f8a3a',w:'#ffffff',b:'#9fdcff',B:'#4d8fd6'};
 const SPELL_PIX={
   fire:["......k......",".....kok.....","....kooyk....","...kooyyok...","..kroyyyyok..","..kroyyyyok..",".kroooyyoork.",".krroooooork.",".kkrrrooorrk.","..kkrrrrrkk..","...kkkkkkk...","............."],
@@ -2417,13 +2579,14 @@ function toast(msg){if(!HAS_DOM)return;const t=$('toast'),hp=$('hint');t.textCon
   t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
 function say(err){if(err)toast(err)}
 function hud(){
-  if(G.cards){pgHud();return}
+  if(G.cards){pgHud();if(wbRowSig)wbHud();return}
   const P=G.players[0];
   $('rOre').textContent=Math.floor(P.ore);$('rTim').textContent=Math.floor(P.timber);
   const used=supplyUsed(0),cap=supplyCap(0);$('rSup').textContent=used+'/'+cap;$('pSup').classList.toggle('full',used>=cap);
   const s=Math.floor(G.time);$('rTime').textContent=((s/60)|0)+':'+String(s%60).padStart(2,'0');
   let idle=0,army=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0){if(e.type==='worker'){if(e.order.t==='idle')idle++}else army++}
   $('nIdle').textContent=idle;$('nArmy').textContent=army;
+  document.body.classList.toggle('wb',!!G.wb); {const t=G.wb?'Select all':'Army'; if($('tArmy').textContent!==t) $('tArmy').textContent=t} wbHud();
   if(G.td){const D=G.td,L=TD_LEVEL[D.level],left=D.next==null?0:Math.max(0,Math.ceil(D.next-G.time));
     $('bWave').style.display='';$('nWave').textContent=D.wave+'/'+L.waves;
     $('tWave').textContent=D.next==null?(D.queue.length?'Coming':'Fighting'):'Next '+((left/60)|0)+':'+String(left%60).padStart(2,'0')+' · Send'}
@@ -2477,6 +2640,8 @@ function trainList(b){const L=G.players[0].leader; return b.type==='tavern'&&L?[
 function buttons(sel,one,P,used,cap){
   const out=[], mine=sel.filter(e=>e.owner===0);
   if(mine.length) out.push({k:'x',label:'&#10005;',sub:'Deselect',cls:'x',act:()=>select([])});
+  if(G.wb) for(const h of mine.filter(e=>e.kind==='unit'&&UNIT[e.type].hero).slice(0,4)){const A=WB_ABILITY[UNIT[h.type].cls], left=Math.max(0,Math.ceil((h.abT||0)-G.time));
+    out.push({k:'a'+h.id,icon:iconOf(h),label:A.name,sub:left?'Ready in '+left+' s':ui.wbAim&&ui.wbAim.id===h.id?'Tap the map':(h.heroNum?'#'+h.heroNum+' · ':'')+'Ready',act:()=>wbPress(h.id)})}
   if(mine.some(e=>e.type==='worker')){
     for(const t of G.td?BUILD_MENU.filter(t=>t!=='training'&&t!=='tavern'):BUILD_MENU){const d=BLD[t],free=G.td&&t==='tower'&&G.freeTowers>0,why=free?'':bldLock(0,t)||(afford(0,d.cost)?'':need(d.cost,P));   // tower defence: towers only
       out.push({k:'b'+t+(free?'f'+G.freeTowers:''),icon:bldIcon(t),label:d.name,sub:free?'Free · '+G.freeTowers+' left':cost(d.cost),why,off:!!why,act:()=>startPlace(t)})}
@@ -2577,6 +2742,7 @@ function helpPage(){
   showCard(`${pageHead('Help')}
   <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${HELP}
   <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${HELP_PG}
+  <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${HELP_WB}
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
 }
@@ -2584,9 +2750,10 @@ function freePlay(){
   ui.page='free';ui.pgDeckFor=null;
   const LA=ui.pgLaunch;
   showCard(`${pageHead(LA?PG_NAME:'Free play',LA?'cBackSel':null)}
-  ${LA?`<h2>Bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'You are blue, the AI is red'}</h2>
-  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>`}
-  ${ui.mode==='cards'&&!LA?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Climb the ladder: each level a different opponent, some with a twist.</p>${ladderHtml()}`:
+  ${LA?`<h2>Bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':ui.mode==='warband'?WB_NAME+' · your heroes against red’s camps':'You are blue, the AI is red'}</h2>
+  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'&&ui.mode!=='warband'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button><button class="modeb" data-mode="warband" aria-pressed="${ui.mode==='warband'}">${WB_NAME}</button></div>`}
+  ${ui.mode==='warband'&&!LA?`<p class="note">Lead a small band of heroes and escorts across a fogged map, clear the camps on the way and destroy the enemy keep. No base and no economy: the band is all you have. Win a mission to open the next.</p>${wbListHtml()}`:
+  ui.mode==='cards'&&!LA?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Climb the ladder: each level a different opponent, some with a twist.</p>${ladderHtml()}`:
   ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Destroy the red Keep, or have more buildings standing at 3:00.</p><div id="pgDeck"></div>
   ${(LA?[LA.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
@@ -2597,7 +2764,8 @@ function freePlay(){
   const pick=()=>ui.mode==='td'?'road':ui.map;
   if(ui.mode==='cards'){
     for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckWhy(pgDeckState()))return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
-  }else{
+  }else if(ui.mode==='warband'&&!LA) wbListBind();
+  else{
   for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()};}
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
     const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
@@ -2614,7 +2782,7 @@ function freePlay(){
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
 try{const z=localStorage.getItem('ddwc.size');if(SIZES[z])ui.size=z}catch(_){}
-try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;const md=localStorage.getItem('ddwc.mode');if(md==='td'||md==='cards')ui.mode=md}catch(_){}
+try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;const md=localStorage.getItem('ddwc.mode');if(md==='td'||md==='cards'||md==='warband')ui.mode=md}catch(_){}
 const tileCss=(n,size)=>`width:${size}px;height:${size}px;background-image:url(heroes.png);background-size:${HD.cols*size}px auto;background-position:-${(n%HD.cols)*size}px -${((n/HD.cols)|0)*size}px`;
 // The hero picker and Gold shop. It reads the wallet's heroes and purchases and sets ui.leader, ui.heroPool, ui.shop, ui.heroSlots and ui.supplies.
 // It runs with or without its elements on the page (wallet, wLoad, wConn, wMsg, wGrid, wSel, wShop): call it once when the page starts and again whenever those elements are drawn.
@@ -2723,17 +2891,21 @@ function bindHud(){
   $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
   $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;$('bPause').textContent=ui.paused?'Resume':'Pause'};
   $('bHelp').onclick=()=>{if(!ui.started||G.over)return;const hh=hintLevel()&&!ui.hintsOff;
-    showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?HELP_PG:HELP}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
+    showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?HELP_PG:G.wb?HELP_WB:HELP}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
     if(hh) $('hHide').onclick=()=>{hintsOff();const b=$('hHide');b.textContent='Hints hidden';b.disabled=true};
     $('go2').onclick=()=>{const b=$('go2'); if(b.dataset.sure) mainMenu(); else{b.dataset.sure=1;b.textContent='Tap again to leave this match'}}};
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
+  wbRowBind();
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
     if(type==='over') saveClear();                 // a finished match is not resumed
     if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
     if(type==='over'&&G.cards){sfx(e.winner===0?'victory':'defeat');pgEndCard(e)}
+    else if(type==='over'&&G.wb){ui.wbAim=null;sfx(e.winner===0?'victory':'defeat');wbEnd(e)}
+    else if(type==='wb') wbToast(e);
+    else if(type==='death'&&G.wb&&e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero) toast((e.heroNum?'#'+e.heroNum:'Your captain')+' has fallen');
     else if(type==='extra') toast('Level at 3:00. Extra time: the first building to fall decides');
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
@@ -3243,13 +3415,18 @@ function resultHtml(e,name,note,found){
   }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
     where=MAPS[G.map].name+' · '+L.waves+' waves · '+LEVEL_NAME[G.td.level];
     tiles=[tile(t,'Match time'),tile(held+' of '+L.waves,'Waves held'),tile(s.towers[0],'Towers built'),tile(s.lost[1],'Enemy troops felled')];
+  }else if(G.wb){const W=G.wb, alive=W.band.filter(h=>G.byId.get(h.id));
+    where=WB_NAME+' · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' map';
+    tiles=[tile(t,'Match time'),tile(alive.length+' of '+W.band.length,'Heroes surviving'),tile(W.camps.filter(c=>c.cleared&&!c.goal).length+' of '+(W.camps.length-1),'Camps cleared'),
+      tile(W.lost.length+W.revived,'Escorts lost'),tile(s.lost[1],'Enemy troops felled'),tile(W.sites.filter(x=>x.used).length+' of '+W.sites.length,'Things found')];
+    const L=alive[0]||W.band[0]; if(L&&L.slot!=null) lead={slot:L.slot,num:L.num,cls:L.cls};
   }else{const lv=Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===G.ai.L)||ui.level;
     where=MAPS[G.map].name+' · '+SIZES[G.size].name+' map · '+LEVEL_NAME[lv]+' enemy';
     tiles=[tile(t,'Match time'),tile(s.trained[0],'Troops trained'),tile(s.lost[0],'Troops lost'),tile(s.lost[1],'Enemy troops felled'),tile(s.bldLost[1],'Enemy buildings destroyed')];
     if(!lead&&G.lead!=='locked'&&G.players[0].leader) lead=G.players[0].leader;   // the match's chosen leader, summoned or not
   }
   const gold=won&&typeof ui.shopTotal==='number'&&Number.isFinite(ui.shopTotal)?`<p class="rgold">Gold burned in DDWC so far: <b>${Math.round(ui.shopTotal).toLocaleString('en-US')}</b></p>`:'';
-  const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
+  const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards||G.wb?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
   return `<div class="result ${won?'win':'loss'}"><p class="rbrand cz">DDWC</p>
     <h1 class="cz">${W<0?'Draw':won?'Victory':'Defeat'}</h1><p class="rname">${name}</p><p class="rwhere">${where}${note?'<br>'+note:''}</p>
     <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${ld}${found&&found.length?`<div class="rfound">${found.map(n=>`<p>Found: <b>${n}</b></p>`).join('')}</div>`:''}${gold}<p class="rurl">${GAME_URL}</p></div>`;
@@ -3261,6 +3438,186 @@ function showResult(e,name,note,buttons,found){
   $('rHide').onclick=()=>{const ov=$('ov');ov.classList.add('clean');
     setTimeout(()=>window.addEventListener('pointerdown',ev=>{ov.classList.remove('clean');ev.stopPropagation();ev.preventDefault()},{once:true,capture:true}),0)};
 }
+
+/* ---------- The Warband on screen (part of 9) ----------
+   Free play's fourth mode: a mission list, a band page (heroes and escorts), the portrait row with the abilities, the
+   things to find on the map, and the result card. The missions and the numbers are in WB_MISSIONS, WB_ESCORT and
+   WB_ABILITY (part 4). Progress is one key, ddwc.warband: the missions won. */
+const wbKey='ddwc.warband';
+const wbDef=id=>WB_MISSIONS.find(m=>m.id===id)||null;
+function wbLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(wbKey)||'null')}catch(_){p=null}
+  if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(id=>!!wbDef(id)):[]; return p}
+function wbSave(p){try{localStorage.setItem(wbKey,JSON.stringify({won:p.won}))}catch(_){}}
+const wbOpen=(p,M)=>M.id===1||p.won.includes(M.id-1);
+const WB_SITE_NAME={shrine:'a shrine',prisoners:'prisoners',chest:'a chest'};
+const WB_ESCORT_NOTE={warrior:'Sturdy, fights up close',marksman:'Shoots from range',mage:'Bolts that splash'};
+const wbLimit=M=>Math.max(1,Math.min(M.heroes,ui.heroSlots|0||1));
+const wbPool=()=>{const p=pgPool(); return p.length?p:[{slot:null,play:false}]};            // no hero data: a plain captain
+function wbListHtml(){
+  const p=wbLoad();
+  const lv=WB_MISSIONS.map(M=>{const st=p.won.includes(M.id)?'won':wbOpen(p,M)?'open':'locked';
+    return `<button class="lvl ${st}" data-wb="${M.id}" ${st==='locked'?'disabled':''}><b>${M.id} · ${M.name}</b><span>${MAPS[M.map].name} · ${M.camps} camps · up to ${M.heroes} heroes</span><i>${st==='won'?'Won':st==='open'?'Open':'Win mission '+(M.id-1)+' first'}</i></button>`}).join('');
+  return `<h3 class="cz" style="margin:12px 0 4px">Missions</h3><p class="secrets">Won: <b>${p.won.length} of ${WB_MISSIONS.length}</b></p><div class="lvls">${lv}</div>
+    <p style="text-align:center;margin:14px 0 0"><button class="reset" id="wbReset">Reset mission progress</button></p>`;
+}
+function wbListBind(){
+  for(const b of document.querySelectorAll('[data-wb]')) b.onclick=()=>wbBandPage(+b.dataset.wb);
+  $('wbReset').onclick=()=>{const b=$('wbReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all mission progress';return}
+    try{localStorage.removeItem(wbKey)}catch(_){} freePlay();toast('Mission progress reset')};
+}
+// the band being put together, per mission while the page is open: {id, heroes:[slots], escorts:{warrior,marksman,mage}}
+function wbBandState(id){
+  const M=wbDef(id), pool=wbPool(), lim=wbLimit(M);
+  let b=ui.wbPick&&ui.wbPick.id===id?ui.wbPick:null;
+  if(!b){const L=ui.leader&&pool.find(h=>h.slot===ui.leader.slot), hs=(L?[L,...pool.filter(h=>h!==L)]:pool).slice(0,lim).map(h=>h.slot);
+    b={id,heroes:hs,escorts:{warrior:0,marksman:0,mage:0}}; wbFill(M,b)}
+  b.heroes=b.heroes.filter(s=>pool.some(h=>h.slot===s)).slice(0,lim);
+  if(!b.heroes.length) b.heroes=[pool[0].slot];
+  wbTrim(M,b); ui.wbPick=b; return b;
+}
+const wbSpent=b=>Object.keys(WB_ESCORT).reduce((s,k)=>s+WB_ESCORT[k]*(b.escorts[k]|0),0);
+function wbFill(M,b){const o=['warrior','marksman','warrior','mage'], bud=wbBudget(M,b.heroes.length), fits=k=>wbSpent(b)+WB_ESCORT[k]<=bud;   // the first time: a mix for the whole budget
+  for(let i=0;i<100;i++){const k=o[i%o.length]; if(fits(k)) b.escorts[k]++; else if(!Object.keys(WB_ESCORT).some(fits)) break}}
+function wbTrim(M,b){for(const k of ['mage','marksman','warrior']) while(wbSpent(b)>wbBudget(M,b.heroes.length)&&b.escorts[k]>0) b.escorts[k]--}
+function wbBandHtml(id){
+  const M=wbDef(id), b=wbBandState(id), pool=wbPool(), lim=wbLimit(M), bud=wbBudget(M,b.heroes.length), sp=wbSpent(b);
+  const name=s=>s==null?'Captain':'#'+HD.num[s]+' · '+CLS_NAME[HD.cls[s]];
+  const unitOf=s=>WB_HERO_UNIT[s==null?'W':HD.cls[s]]||'hero_warrior', abil=s=>WB_ABILITY[UNIT[unitOf(s)].cls];
+  const tiles=pool.map(h=>h.slot==null?`<button class="tile on" data-wh="" title="Captain">${pic('u:hero_warrior:0')}</button>`:
+    `<button class="tile${h.play?' play':''}${b.heroes.includes(h.slot)?' on':''}" data-wh="${h.slot}" title="${name(h.slot)}" style="${tileCss(h.slot,52)}"></button>`).join('');
+  const picked=b.heroes.map(s=>`<li><b>${name(s)}</b>${HD&&s!=null&&HD.cls[s]!=='W'&&HD.cls[s]!=='K'&&HD.cls[s]!=='M'?' · as a '+UNIT[unitOf(s)].name.replace(/^Hero |\s*Hero$/g,''):''} · ${abil(s).name}: ${abil(s).note}</li>`).join('');
+  const row=k=>{const u=UNIT[k];return `<div class="pgrow">${pic('u:'+k+':0')}<span><b>${u.name}</b> <i>${WB_ESCORT[k]} points</i><br><small>${WB_ESCORT_NOTE[k]}</small></span>
+    <button class="pgm" data-we="${k}" data-v="-1" ${b.escorts[k]<=0?'disabled':''}>−</button><b class="pgn">${b.escorts[k]}</b><button class="pgm" data-we="${k}" data-v="1" ${sp+WB_ESCORT[k]>bud?'disabled':''}>+</button></div>`};
+  const more=lim<M.heroes?` This mission takes up to ${M.heroes}; you have ${lim} hero slot${lim>1?'s':''}.`:'';
+  return `<h3 class="cz" style="margin:12px 0 6px">Heroes · ${b.heroes.length} of ${lim}</h3>
+    <p class="note" style="margin-top:0">Each fights as the hero of its class and has an ability. A fallen hero is out for the mission; if every hero falls, the mission is lost. Each hero place left empty gives ${WB_EMPTY_SLOT} more escort points.${more}</p>
+    <div class="pgheroes">${tiles}</div><ul class="wbpick">${picked}</ul>
+    <h3 class="cz" style="margin:12px 0 6px">Escorts · ${sp} of ${bud} points</h3>
+    <div class="pgplain">${Object.keys(WB_ESCORT).map(row).join('')}</div>`;
+}
+function wbBandPage(id){
+  const M=wbDef(id); if(!M) return;
+  ui.page='band';
+  showCard(`${pageHead(M.id+' · '+M.name)}
+    <p class="lline">${M.about} To find: ${M.sites.map(k=>WB_SITE_NAME[k]).join(', ')}.</p><div id="wbBand"></div>
+    <button class="go" id="wbStart" style="margin-top:12px">Start</button>`,'tavern');
+  bindBack(); $('pBack').onclick=()=>{ui.mode='warband';freePlay()};
+  const box=$('wbBand'), redraw=()=>{box.innerHTML=wbBandHtml(id);paintPics(box)};
+  box.onclick=e=>{const t=e.target.closest('button'); if(!t||t.disabled) return; const b=ui.wbPick, lim=wbLimit(M);
+    if(t.dataset.wh!=null){if(t.dataset.wh==='') return; const s=+t.dataset.wh, i=b.heroes.indexOf(s);
+      if(i>=0){if(b.heroes.length>1) b.heroes.splice(i,1); else{toast('A band needs at least one hero');return}}
+      else if(b.heroes.length<lim) b.heroes.push(s);
+      else if(lim===1) b.heroes=[s];                                  // one place: tapping another hero swaps it
+      else{toast('Hero places full: remove one first');return}
+      wbTrim(M,b)}
+    else if(t.dataset.we){b.escorts[t.dataset.we]=Math.max(0,b.escorts[t.dataset.we]+(+t.dataset.v))}
+    redraw()};
+  heroPoolFns.band=()=>{if($('wbBand')&&ui.page==='band'){wbBandState(id);redraw()}};
+  redraw();
+  $('wbStart').onclick=()=>{const b=ui.wbPick; wbBoot(id,{heroes:b.heroes.slice(),escorts:{...b.escorts}});ui.started=true;hideCard()};
+}
+// a mission starts here: the band's heroes as cards (with the wallet's in-play flag), the mission's own seed
+function wbBoot(id,band){
+  const M=wbDef(id), pool=wbPool();
+  const heroes=band.heroes.map(s=>{const c=s==null?{k:'hero',slot:null,num:null,cls:'W',play:false}:pgHeroCard(s)||{k:'hero',slot:null,num:null,cls:'W'}; const h=pool.find(x=>x.slot===s); c.play=!!(h&&h.play); return c});
+  ui.wbBand=band; ui.camp=null; ui.pgLadder=null; ui.pgLaunch=null; ui.mode='warband';
+  wbNewGame(id,{heroes,escorts:band.escorts},M.seed,ui.shop);
+  ui.sel=G.ents.filter(e=>e.kind==='unit'&&e.owner===0).map(e=>e.id); ui.placing=null; ui.wbAim=null; cmdSig=infoSig=''; alarmSeen=0; ui.hint=null; ui.saveAt=-1e9;
+  if(HAS_DOM){document.body.classList.remove('pg');buildTerrain();cam.z=vw<700?0.7:1;const u=G.ents.find(e=>e.kind==='unit'&&e.owner===0);if(u)centreOn(u.x,u.y-40);$('place').style.display='none';
+    const sh=G.players[0].shop; if(ui.shop&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
+}
+// press a hero's ability: warriors and marksmen at once; a mage waits for a tap on the map (or a second press: the best spot near it)
+function wbPress(id){
+  if(!G.wb||G.over) return; const h=G.byId.get(id);
+  if(!h){toast('That hero has fallen');return}
+  const cls=UNIT[h.type].cls;
+  if((h.abT||0)>G.time){toast(WB_ABILITY[cls].name+' ready in '+Math.ceil(h.abT-G.time)+' s');return}
+  if(cls==='mage'){
+    if(!ui.wbAim||ui.wbAim.id!==id){ui.wbAim={id};toast('Tap a spot for the Blast · press again for the nearest enemies');return}
+    ui.wbAim=null;
+  }else ui.wbAim=null;
+  const r=wbAbility(id); if(r) toast(r); else{cmdSig='';if(cls==='marksman')sfx('arrow',h.x,h.y)}
+}
+function wbAimTap(w){const r=wbAbility(ui.wbAim.id,w.x,w.y); if(r){toast(r);if(!G.byId.get(ui.wbAim.id)||/Ready|No hero/.test(r))ui.wbAim=null}else ui.wbAim=null}
+// the portrait row and the score in the top bar
+let wbRowSig='',wbTapAt={id:null,t:0};
+function wbHud(){
+  const W=G.wb, row=$('wbRow');
+  if(!W){if(wbRowSig){wbRowSig='';row.innerHTML=''}return}
+  const alive=W.band.filter(h=>G.byId.get(h.id)).length, total=W.camps.length-1, cl=W.camps.filter(c=>c.cleared&&!c.goal).length;
+  const sc=`Heroes ${alive}/${W.band.length} · Camps ${cl}/${total}`; if($('wbScore').textContent!==sc) $('wbScore').textContent=sc;
+  const top=Math.round($('side').getBoundingClientRect().bottom+8)+'px'; if(row.style.top!==top) row.style.top=top;   // under Select all, whatever its height
+  const sig=W.band.map(h=>h.id).join(',');
+  if(sig!==wbRowSig){wbRowSig=sig;
+    row.innerHTML=W.band.map(h=>{const A=WB_ABILITY[UNIT[h.type].cls];
+      return `<div class="wbh"><button class="wbp" data-id="${h.id}" title="${h.num?'#'+h.num:'Captain'}">${h.slot!=null&&HD?`<span class="tile" style="${tileCss(h.slot,52)}"></span>`:pic('u:'+h.type+':0')}<s></s></button><button class="wba" data-a="${h.id}"><b>${A.name}</b><small></small></button></div>`}).join('');
+    paintPics(row)}
+  const sel=new Set(ui.sel);
+  for(const el of row.children){const p=el.firstElementChild, a=el.lastElementChild, id=+p.dataset.id, u=G.byId.get(id);
+    p.classList.toggle('dead',!u); p.classList.toggle('on',!!u&&sel.has(id));
+    const f=u?clamp(u.hp/u.maxHp,0,1):0, bar=p.lastElementChild, wv=Math.round(f*100)+'%'; if(bar.style.width!==wv){bar.style.width=wv;bar.className=f>0.5?'':f>0.25?'mid':'low'}
+    const left=u?Math.max(0,Math.ceil((u.abT||0)-G.time)):0, txt=!u?'Fallen':left?left+' s':ui.wbAim&&ui.wbAim.id===id?'Tap the map':'Ready';
+    const sm=a.lastElementChild; if(sm.textContent!==txt) sm.textContent=txt;
+    a.disabled=!u; a.classList.toggle('ready',!!u&&!left); a.classList.toggle('aim',!!(ui.wbAim&&ui.wbAim.id===id))}
+}
+function wbRowBind(){
+  $('wbRow').addEventListener('click',e=>{const b=e.target.closest('button'); if(!b||!G.wb||G.over||!ui.started) return; audioUnlock();
+    if(b.dataset.a){wbPress(+b.dataset.a);return}
+    const id=+b.dataset.id, u=G.byId.get(id); if(!u){toast('That hero has fallen');return}
+    const now=performance.now();
+    if(wbTapAt.id===id&&now-wbTapAt.t<400) centreOn(u.x,u.y); else select([id]);   // a second tap centres on the hero
+    wbTapAt={id,t:now}});
+}
+// the things to find, drawn on the ground once their tile has been seen
+function wbSites(){
+  const W=G.wb; if(!W) return;
+  for(const s of W.sites){if(!seenTile((s.x/T)|0,(s.y/T)|0)) continue;
+    const x=Math.round(s.x), y=Math.round(s.y);
+    ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(x,y+11,17,6,0,0,7);ctx.fill();
+    if(s.k==='shrine'){R4(INK,x-12,y-4,24,15);R4('#8f8a7c',x-11,y-3,22,13);R4('#b9b4a6',x-11,y-3,22,3);R4(INK,x-6,y-22,12,19);R4('#a7a293',x-5,y-21,10,17);
+      const c=s.used?'#6d6a62':'#7bd66b'; R4(INK,x-5,y-31,10,10);R4(c,x-4,y-30,8,8);R4('#ffffff'+(s.used?'00':'cc'),x-3,y-29,3,3);
+      if(!s.used){ctx.fillStyle='rgba(123,214,107,.18)';ctx.beginPath();ctx.arc(x,y-26,12+Math.sin(performance.now()/300)*2,0,7);ctx.fill()}}
+    else if(s.k==='chest'){R4(INK,x-13,y-12,26,22);R4('#8a5424',x-12,y-5,24,14);R4('#c8862e',x-12,y-5,24,2);
+      if(s.used){R4(INK,x-13,y-20,26,9);R4('#5a3a28',x-12,y-19,24,7)}else{R4('#b06a2c',x-12,y-11,24,7);R4('#ffe08a',x-2,y-7,4,6)}
+      R4('#21170f',x-12,y-5,24,1)}
+    else{R4(INK,x-16,y+6,32,6);R4('#6b4236',x-15,y+7,30,4);                          // a cage: its floor, and bars and faces until it is opened
+      if(!s.used){R4(INK,x-16,y-21,32,5);R4('#6b4236',x-15,y-20,30,3);R4('#5a3a28',x-11,y-9,7,15);R4('#e2cfa0',x-10,y-13,5,5);R4('#5a3a28',x+3,y-8,7,14);R4('#e2cfa0',x+4,y-12,5,5);
+        for(let i=0;i<6;i++){R4(INK,x-15+i*5.8,y-17,3,24);R4('#9e634b',x-14.5+i*5.8,y-17,2,24)}}
+      else{R4(INK,x-15,y-17,4,24);R4('#9e634b',x-14,y-17,2,24);R4(INK,x+11,y-17,4,24);R4('#9e634b',x+12,y-17,2,24)}}
+  }
+}
+// over the fog: where a mage's Blast can land, and its size under the pointer
+function wbOverlay(){
+  if(!ui.wbAim) return; const h=G.byId.get(ui.wbAim.id); if(!h){ui.wbAim=null;return}
+  const A=WB_ABILITY.mage; ctx.strokeStyle='#ff9ae2aa';ctx.lineWidth=2;ctx.setLineDash([8,8]);ctx.beginPath();ctx.arc(h.x,h.y,A.range,0,7);ctx.stroke();ctx.setLineDash([]);
+}
+function wbToast(e){
+  const W=G.wb; if(!W) return;
+  if(e.k==='camp'&&!e.goal){const n=W.camps.filter(c=>c.cleared&&!c.goal).length;toast('Camp cleared · '+n+' of '+(W.camps.length-1));sfx('complete')}
+  else if(e.k==='camp') toast('The keep’s guard is down');
+  else if(e.k==='shrine') toast('The shrine heals the band');
+  else if(e.k==='prisoners') toast('Prisoners freed: they join the band');
+  else if(e.k==='chest') toast('From the chest: fallen escorts return');
+}
+function wbEnd(e){
+  const W=G.wb, M=wbDef(W.mission), won=e.winner===0, p=wbLoad();
+  if(won&&!p.won.includes(M.id)){p.won.push(M.id);wbSave(p)}
+  const next=won?wbDef(M.id+1):null;
+  showResult(e,M.id+' · '+M.name,won?'The enemy keep has fallen.':'Every hero has fallen.',
+    (next?'<button class="go" id="wbNext">Next mission</button>':'')+`<button class="go" id="go">${won?'Play again':'Try again'}</button><button class="go" id="wbList">Missions</button><button class="go" id="go2">Main menu</button>`);
+  if(next) $('wbNext').onclick=()=>{ui.started=false;wbBandPage(next.id)};
+  $('go').onclick=()=>{ui.started=false;wbBandPage(M.id)};
+  $('wbList').onclick=()=>{ui.started=false;ui.mode='warband';freePlay()};
+  $('go2').onclick=mainMenu;
+}
+const HELP_WB=`<ul>
+<li><b>Goal:</b> lead your band from one end of the map to the enemy keep and destroy it. No base, no goblins: only the band you start with.</li>
+<li><b>Heroes:</b> each fights as the hero of its class. If every hero falls, the mission is lost; a fallen hero is out until the next one.</li>
+<li><b>Abilities:</b> the buttons beside the portraits on the left, or under a selected hero. War cry: allies nearby hit harder for a few seconds. Volley: four arrows at the nearest enemy. Blast: press, then tap a spot near the mage (press twice to aim at the nearest enemies).</li>
+<li><b>Portraits:</b> tap to select a hero, tap again to centre on it. Select all is above them.</li>
+<li><b>Camps</b> stay where they are and do not chase you across the map; some send a guard back and forth along the road. Idle troops join a fight close by.</li>
+<li><b>To find:</b> a shrine heals the whole band once; prisoners behind a camp join you once that camp is cleared; a chest brings back fallen escorts of the kind you lost most.</li>
+</ul>`;
 
 /* ---------- Save and resume (part of 9) ----------
    One match is kept on the device under one key, so a Home Screen app that iOS throws away comes back where it was.
@@ -3343,6 +3700,7 @@ function saveLabel(){
   const t=mmss(G.time);
   if(G.cards&&ui.pgLadder&&ui.pgLadder.id!=null){const d=ladderDef(ui.pgLadder.id);return PG_NAME+' · '+(typeof d.id==='number'?d.id+' · ':'')+d.name+' · '+t}
   if(G.cards) return PG_NAME+(ui.pgLaunch&&ui.pgLaunch.bonus!=null?' · bonus':'')+' · '+(LEVEL_NAME[G.cards.side[1].level]||'')+' opponent · '+t;
+  if(G.wb){const M=wbDef(G.wb.mission);return WB_NAME+' · '+M.id+' · '+M.name+' · '+t}
   if(ui.camp&&ui.camp.kind==='level') return ui.camp.n+' · '+CAMPAIGN[ui.camp.n-1].name+' · '+t;
   if(G.td){const L=TD_LEVEL[G.td.level];return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+L.waves+' waves')+' · wave '+G.td.wave+' of '+L.waves+' · '+t}
   return 'Skirmish · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' · '+LEVEL_NAME[ui.level]+' AI · '+t;
@@ -3353,7 +3711,7 @@ function saveNow(){
   try{
     const L=ui.pgLaunch, s=JSON.stringify({v:SAVE_FORMAT,build:SAVE_BUILD,label:saveLabel(),mw:MW,mh:MH,
       ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,pgBonus:L&&L.bonus!=null?L.bonus:null,heroSlots:L?L.heroSlots:null,
-          pgPrevMode:ui.pgPrevMode||null,pgLadder:ui.pgLadder||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null},
+          pgPrevMode:ui.pgPrevMode||null,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null},
       G:saveEncode(G)});
     localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; return true;
   }catch(_){saveClear();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
@@ -3376,6 +3734,7 @@ function saveResume(){
   if(u.mode) ui.mode=u.mode; if(u.level) ui.level=u.level; if(u.pgLevel) ui.pgLevel=u.pgLevel;
   ui.camp=u.camp||null; ui.pgPrevMode=u.pgPrevMode||null; ui.hint=u.hint||null; ui.pgLadder=u.pgLadder&&ladderDef(u.pgLadder.id)?{id:u.pgLadder.id}:null;
   ui.pgLaunch=u.pgBonus!=null&&BONUS[u.pgBonus]?{level:BONUS[u.pgBonus].level,heroSlots:u.heroSlots,bonus:u.pgBonus,onEnd:bonusEnd(u.pgBonus)}:null;
+  ui.wbBand=u.wbBand||null;ui.wbAim=null;
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;cmdSig=infoSig='';pgSig='';
   alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.saveAt=G.time;
   fogCv=null;fogSrc=null;fogVer=-1;PFX.length=0;SWING.clear();SHAKE.clear();acc=0;

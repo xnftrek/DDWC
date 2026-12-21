@@ -709,5 +709,75 @@
    0
   ],
   "fp": "4f1826c4f2d58d15"
+ },
+ "warband 1 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 51.43,
+  "units": [
+   6,
+   0
+  ],
+  "fp": "3fe693575d188f7b"
+ },
+ "warband 2 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 67.9,
+  "units": [
+   7,
+   0
+  ],
+  "fp": "a0f78f872ef27647"
+ },
+ "warband 3 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 73.03,
+  "units": [
+   10,
+   1
+  ],
+  "fp": "abbe713c84b54780"
+ },
+ "warband 4 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 73.93,
+  "units": [
+   4,
+   1
+  ],
+  "fp": "816de59ef07a1d8f"
+ },
+ "warband 5 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 108.47,
+  "units": [
+   9,
+   0
+  ],
+  "fp": "7367c4181e5c807d"
+ },
+ "warband 6 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 95.5,
+  "units": [
+   7,
+   0
+  ],
+  "fp": "9f999e821223e427"
+ },
+ "warband 6 \u00b7 one hero": {
+  "end": "won",
+  "how": "keep",
+  "t": 120.07,
+  "units": [
+   7,
+   0
+  ],
+  "fp": "11ab6fd6d9cb187a"
  }
 }

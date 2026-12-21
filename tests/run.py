@@ -32,6 +32,8 @@ def golden_specs(quick):
     for n in ([1] if quick else [1, 5, 10]): out.append((f'campaign {n}', {'mode': 'campaign', 'n': n}, 1500))
     for w in ([10] if quick else [10, 15, 20]): out.append((f'tower defence {w} waves', {'mode': 'td', 'waves': w, 'seed': 300 + w}, 4000))
     for lv in (['normal'] if quick else ['easy', 'normal', 'hard']): out.append((f'gauntlet {lv}', {'mode': 'gauntlet', 'level': lv, 'seed': 77}, 400))
+    for i in ([1, 6] if quick else [1, 2, 3, 4, 5, 6]): out.append((f'warband {i} · full band', {'mode': 'warband', 'id': i, 'heroes': 4}, 900))
+    if not quick: out.append(('warband 6 · one hero', {'mode': 'warband', 'id': 6, 'heroes': 1}, 900))
     return out
 
 def ladder_ids(page_eval):
@@ -42,7 +44,8 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('tower defence 10 waves', {'mode': 'td', 'waves': 10, 'seed': 777}, 4000),
                 ('gauntlet normal', {'mode': 'gauntlet', 'level': 'normal', 'seed': 31}, 400),
                 ('ladder 8 (fog)', {'mode': 'ladder', 'id': 8, 'seed': 81}, 400),
-                ('ladder 16 (spells on both sides)', {'mode': 'ladder', 'id': 16, 'seed': 161, 'deck': 'spells'}, 400)]
+                ('ladder 16 (spells on both sides)', {'mode': 'ladder', 'id': 16, 'seed': 161, 'deck': 'spells'}, 400),
+                ('warband 5 · full band', {'mode': 'warband', 'id': 5, 'heroes': 4}, 900)]
 
 # ---------- a page ----------
 class Page:
@@ -129,6 +132,16 @@ LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push
    chk('deck rule · Start is off for a deck without 4 troops',st&&st.disabled,'');
    ui.pgDeck={heroes:[],plain:{warrior:5,goblins:2,fire:3}};pgDeckState();chk('deck rule · at most 2 of a card',ui.pgDeck.plain.warrior===2&&ui.pgDeck.plain.fire===2,JSON.stringify(ui.pgDeck.plain));
    ui.pgDeck=null;mainMenu()}
+ if(typeof WB_MISSIONS!=='undefined') for(const M of WB_MISSIONS) for(const n of [1,4]){RG.start({mode:'warband',id:M.id,heroes:n});const W=G().wb,bad=[];
+   const own=G().ents.filter(e=>e.owner===0&&e.kind==='unit'), hs=own.filter(e=>UNIT[e.type].hero), lim=Math.min(n,M.heroes);
+   if(hs.length!==lim||W.band.length!==lim) bad.push('heroes '+hs.length+' not '+lim);
+   const pts=own.filter(e=>!UNIT[e.type].hero).reduce((s,e)=>s+WB_ESCORT[e.type],0); if(pts>wbBudget(M,lim)) bad.push('escorts '+pts+' over '+wbBudget(M,lim));
+   if(W.camps.length!==M.camps+1) bad.push('camps '+(W.camps.length-1)); if(W.camps.filter(c=>c.tower).length!==M.towers) bad.push('towers '+W.camps.filter(c=>c.tower).length);
+   if(W.sites.length!==M.sites.length) bad.push('sites '+W.sites.length); if(G().ents.some(e=>e.type==='keep'&&e.owner===0)) bad.push('blue has a keep');
+   if(!G().ents.some(e=>e.type==='keep'&&e.owner===1)) bad.push('no red keep');
+   if(G().players.some(p=>p.ore||p.timber)) bad.push('resources');
+   RG.drive(10); if(!fogOn()||G().fog.vis.every(v=>v)) bad.push('no fog'); if(G().over) bad.push('over at 10 s');
+   chk('warband '+M.id+' · '+M.name+' · '+n+(n>1?' heroes':' hero'), !bad.length, bad.join('; '))}
  return out}"""
 
 def t_levels(b, url, quick):
@@ -137,11 +150,13 @@ def t_levels(b, url, quick):
     rows = [('every level starts', n, ok, d) for n, ok, d in pg.ev(LEVEL_JS, w)]
     rows += extra_rows(pg, 'every level starts'); pg.close(); return rows, None
 
-KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck']
+KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband']
 BAD = ['{not json', '"a string"', '12345', '[]', '{"won":"x","found":[1,2],"v":99}', 'null', '']
 WALK = r"""(()=>{const steps=[];const click=id=>{const e=document.getElementById(id);if(!e)throw new Error('missing #'+id);e.click()};
   if(!document.getElementById('mFree')) return 'menu did not draw';
-  click('mFree');for(const m of ['skirmish','td','cards']){const b=document.querySelector('.modeb[data-mode="'+m+'"]');if(!b)return 'no '+m+' button';b.click()}
+  click('mFree');const modes=['skirmish','td','cards'];if(document.querySelector('.modeb[data-mode="warband"]'))modes.unshift('warband');
+  for(const m of modes){const b=document.querySelector('.modeb[data-mode="'+m+'"]');if(!b)return 'no '+m+' button';b.click();
+    if(m==='warband'){const w=document.querySelector('[data-wb="1"]');if(!w)return 'mission list did not draw';w.click();if(!document.getElementById('wbStart'))return 'band page did not draw';click('pBack')}}
   const l=document.querySelector('[data-lad="1"]');if(l)l.click();if(!document.getElementById('dStart'))return 'deck page did not draw';
   click('pBack');click('pBack');click('cOpen');if(!document.querySelector('.lvl'))return 'level select did not draw';click('cBack');
   click('mHelp');click('pBack');if(document.getElementById('mHeroes')){click('mHeroes');click('pBack')}
@@ -173,11 +188,15 @@ PAGES_JS = {
  'match · skirmish, goblin selected': "(RG.start({mode:'skirmish',map:'crags',size:'medium',level:'normal',seed:5}),RG.drive(60),select([DDWC.G.ents.find(e=>e.type==='worker'&&e.owner===0).id]))",
  'match · tower defence': "(RG.start({mode:'td',waves:10,seed:5}),RG.drive(60))",
  'match · gauntlet': "(RG.start({mode:'gauntlet',level:'normal',seed:5}),RG.drive(20))",
+ 'free play · warband': "(ui.mode='warband',ui.pgLaunch=null,freePlay())",
+ 'band page': "(ui.heroSlots=4,ui.heroPool=[1816,...RG.WBB.band(5,4).heroes.slice(1)].map(s=>({slot:s,play:false})),ui.wbPick=null,wbBandPage(5))",
+ 'match · warband, four heroes': "(RG.start({mode:'warband',id:5,heroes:4}),RG.drive(45))",
+ 'result card · warband win': "(RG.start({mode:'warband',id:1,heroes:2}),RG.drive(900))",
 }
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet'): continue
+        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
