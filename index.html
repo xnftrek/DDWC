@@ -216,7 +216,12 @@ button.tile.lock{opacity:.4}
    ============================================================ */
 
 /* ---------- 1. Data ---------- */
-const T=32, MW=64, MH=44, N=MW*MH, WW=MW*T, WH=MH*T;
+const T=32;
+// Map size is chosen per match. Layouts are written for the medium map and scaled: PX/PY move a medium-map tile to its place
+// on the current map, AREA scales counts of scattered things. Tower defence always plays on the medium map.
+const SIZES={small:{name:'Small',w:48,h:34},medium:{name:'Medium',w:64,h:44},large:{name:'Large',w:96,h:66}};
+let MW=64, MH=44, N=MW*MH, WW=MW*T, WH=MH*T;
+const PX=x=>Math.round(x*MW/64), PY=y=>Math.round(y*MH/44), AREA=n=>Math.max(1,Math.round(n*N/2816));
 const GRASS=0, TREE=1, ROCK=2, SUPPLY_MAX=40, CARRY=8;
 
 const UNIT={
@@ -280,14 +285,15 @@ function blocked(x,y){return !inMap(x,y)||G.terrain[idx(x,y)]!==GRASS||G.occ[idx
 const mirror=(tx,ty,w,h)=>({tx:MW-tx-w,ty:MH-ty-h});
 
 const newFog=()=>({vis:new Uint8Array(N),seen:new Uint8Array(N),when:new Float32Array(N).fill(-1),mem:new Map(),t:0,ver:0});
-function newGame(seed,level,map){
+function newGame(seed,level,map,size){
   const L=AI_LEVEL[level]||AI_LEVEL.easy; map=MAPS[map]?map:'wildwood';
+  size=MAPS[map].td||!SIZES[size]?'medium':size; setMapSize(SIZES[size].w,SIZES[size].h);
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
        ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
        players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
-       fog:newFog(),fogAI:newFog(),treeVer:0,map};   // what each side has seen: see updateVision
+       fog:newFog(),fogAI:newFog(),treeVer:0,map,size};   // what each side has seen: see updateVision
     ({divide:genDivide,crags:genCrags,deepwood:genDeepwood,road:genRoad}[map]||genMap)(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(MAPS[map].sealed||MAPS[map].td||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
@@ -310,10 +316,10 @@ function newGame(seed,level,map){
 function genMap(seed){
   const R=rng(seed);
   const pk={tx:5,ty:MH-9}, ek=mirror(5,MH-9,3,3);
-  const mines=[[11,MH-13,6000],[6,15,4000],[25,MH-11,4000]];
+  const mines=[[11,MH-13,6000],[6,PY(15),4000],[PX(25),MH-11,4000]], cx=MW/2-1, cy=MH/2-1;
   const mineRects=[];
   for(const [x,y] of mines){mineRects.push({tx:x,ty:y}); const m=mirror(x,y,2,2); mineRects.push(m)}
-  mineRects.push({tx:31,ty:21});
+  mineRects.push({tx:cx,ty:cy});
   const clear=(x,y)=>{
     for(const k of [pk,ek]) if(Math.hypot(x-(k.tx+1),y-(k.ty+1))<7.2) return true;
     for(const m of mineRects) if(Math.abs(x-(m.tx+.5))<3.2&&Math.abs(y-(m.ty+.5))<3.2) return true;
@@ -321,8 +327,8 @@ function genMap(seed){
   };
   // forest blobs, generated on one half then mirrored through the centre
   const blobs=[[1,MH-17,3.4],[14,MH-3,3.2],[2,MH-2,2.6]];
-  for(let i=0;i<24;i++) blobs.push([R()*MW,R()*MH,1.6+R()*2.8]);
-  const rocks=[]; for(let i=0;i<10;i++) rocks.push([R()*MW,R()*MH,0.8+R()*1.1]);
+  for(let i=0,n=AREA(24);i<n;i++) blobs.push([R()*MW,R()*MH,1.6+R()*2.8]);
+  const rocks=[]; for(let i=0,n=AREA(10);i<n;i++) rocks.push([R()*MW,R()*MH,0.8+R()*1.1]);
   for(let i=0;i<N/2;i++){
     const x=i%MW,y=(i/MW)|0; let t=GRASS;
     if(!clear(x,y)){
@@ -333,7 +339,7 @@ function genMap(seed){
     if(t===TREE){G.treeAmt[i]=40;G.treeAmt[N-1-i]=40}
   }
   for(const [x,y,amt] of mines){addMine(x,y,amt); const m=mirror(x,y,2,2); addMine(m.tx,m.ty,amt)}
-  addMine(31,21,5000);
+  addMine(cx,cy,5000);
   placeBuilding('keep',0,pk.tx,pk.ty,true);
   placeBuilding('keep',1,ek.tx,ek.ty,true);
 }
@@ -343,24 +349,24 @@ function genMap(seed){
 // the bottom half is the top turned through the centre.
 function genDivide(seed){
   const R=rng(seed);
-  const pk={tx:4,ty:20}, ek=mirror(4,20,3,3);
-  const mines=[[10,16,6000],[10,27,3500],[26,2,4500]];             // home, second home, north pass (each also mirrored)
-  const centre={tx:31,ty:21};                                       // the rich mine in the middle
+  const H2=MH/2, pk={tx:4,ty:H2-2}, ek=mirror(4,H2-2,3,3);
+  const mines=[[10,H2-6,6000],[10,H2+5,3500],[PX(26),2,4500]];             // home, second home, north pass (each also mirrored)
+  const centre={tx:MW/2-1,ty:H2-1};                                 // the rich mine in the middle
   const mineRects=[centre]; for(const [x,y] of mines){mineRects.push({tx:x,ty:y}); mineRects.push(mirror(x,y,2,2))}
-  const B0=23, B1=MW-1-23;                                          // the wall runs from x=23 to x=40
+  const B0=PX(23), B1=MW-1-B0;                                          // the wall runs from x=23 to x=40
   const eL=[],eR=[]; for(let y=0;y<MH/2;y++){eL.push(Math.round(Math.sin(y*0.55)*1.1+R()*1.4)); eR.push(Math.round(Math.sin(y*0.5+2)*1.1+R()*1.4))}
-  const ph=R()*6.28, north=x=>5+1.7*Math.sin((x-B0)*0.33+ph);       // the north pass winds through the wall
+  const ph=R()*6.28, north=x=>PY(5)+1.7*Math.sin((x-B0)*0.33+ph);       // the north pass winds through the wall
   const clear=(x,y)=>{
     for(const k of [pk,ek]) if(Math.hypot(x-(k.tx+1),y-(k.ty+1))<7.2) return true;
     for(const m of mineRects) if(Math.abs(x-(m.tx+.5))<3.2&&Math.abs(y-(m.ty+.5))<3.2) return true;
-    return Math.hypot(x-31.5,y-21.5)<4.6;                           // clearing round the centre mine
+    return Math.hypot(x-(MW/2-.5),y-(H2-.5))<4.6;                           // clearing round the centre mine
   };
   const inWall=(x,y)=>x>=B0+eL[y]&&x<=B1-eR[y];
-  const pass=(x,y)=>Math.abs(y-north(x))<2.4||y>=20;                 // rows 20-21 here, 22-23 once mirrored: the centre lane
+  const pass=(x,y)=>Math.abs(y-north(x))<2.4||y>=H2-2;                 // rows 20-21 here, 22-23 once mirrored: the centre lane
   // timber groves beside each base, and smaller woods and rocks in the open fields (never in the wall or the passes)
-  const blobs=[[4,10,3.4],[MW-5,10,3.4]], rocks=[[B0,20,0.6],[B0+1,20,0.6]];   // two rocks narrow each end of the centre lane
-  while(blobs.length<12){const x=R()*MW,y=R()*MH/2; if(x<B0-4||x>B1+4) blobs.push([x,y,1.3+R()*2])}
-  while(rocks.length<9){const x=R()*MW,y=R()*MH/2; if(x<B0-3||x>B1+3) rocks.push([x,y,0.7+R()*0.9])}
+  const blobs=[[4,PY(10),3.4],[MW-5,PY(10),3.4]], rocks=[[B0,H2-2,0.6],[B0+1,H2-2,0.6]], nb=AREA(12), nr=AREA(9);   // two rocks narrow each end of the centre lane
+  while(blobs.length<nb){const x=R()*MW,y=R()*MH/2; if(x<B0-4||x>B1+4) blobs.push([x,y,1.3+R()*2])}
+  while(rocks.length<nr){const x=R()*MW,y=R()*MH/2; if(x<B0-3||x>B1+3) rocks.push([x,y,0.7+R()*0.9])}
   for(let i=0;i<N/2;i++){
     const x=i%MW,y=(i/MW)|0; let t=GRASS;
     if(!clear(x,y)){
@@ -387,8 +393,8 @@ function genDivide(seed){
 function genCrags(seed){
   const R=rng(seed);
   const pk={tx:4,ty:4}, ek=mirror(4,4,3,3);
-  const mines=[[11,3,6000],[3,11,4000],[16,24,4000],[35,10,4000]];   // two at home, two in the first canyon (each also mirrored)
-  const centre={tx:31,ty:21};
+  const mines=[[11,3,6000],[3,11,4000],[PX(16),PY(24),4000],[PX(35),PY(10),4000]];   // two at home, two in the first canyon (each also mirrored)
+  const centre={tx:MW/2-1,ty:MH/2-1};
   const mineRects=[centre]; for(const [x,y] of mines){mineRects.push({tx:x,ty:y}); mineRects.push(mirror(x,y,2,2))}
   const clear=(x,y)=>{
     for(const k of [pk,ek]) if(Math.hypot(x-(k.tx+1),y-(k.ty+1))<7.2) return true;
@@ -407,7 +413,7 @@ function genCrags(seed){
     return false;
   };
   const blobs=[[13,10,2.6],[MW-14,11,2.4]];                                                // a small grove by each base
-  while(blobs.length<7){const x=R()*MW,y=R()*MH/2; if(!ridge(x|0,y|0)) blobs.push([x,y,1.1+R()*1.3])}
+  const nb=AREA(7); while(blobs.length<nb){const x=R()*MW,y=R()*MH/2; if(!ridge(x|0,y|0)) blobs.push([x,y,1.1+R()*1.3])}
   for(let i=0;i<N/2;i++){
     const x=i%MW,y=(i/MW)|0; let t=GRASS;
     if(!clear(x,y)){
@@ -430,10 +436,14 @@ function genCrags(seed){
 // Only the top half is generated; the bottom half is the top turned through the centre.
 function genDeepwood(seed){
   const R=rng(seed);
-  const pk={tx:4,ty:20}, ek=mirror(4,20,3,3);
-  const mines=[[10,16,6000],[10,26,4000],[21,7,4500],[43,8,4500]];   // two at home, two in hidden clearings (each also mirrored)
-  const centre={tx:31,ty:21};
-  const glades=[[5.5,21.5,9.5],[22,8,3.6],[44,9,3.6],[32,22,5.2]];   // home, two hidden, centre (x, y, radius); each mirrored
+  const H2=MH/2, pk={tx:4,ty:H2-2}, ek=mirror(4,H2-2,3,3);
+  // on a small map the clearings shrink and the second hidden one moves in, so the forest still seals every clearing off;
+  // on a large map they grow with the map, so the chop between them does not become endless
+  const small=MW<64, k=Math.max(1,MW/64), bx=small?MW/2+1:PX(43);
+  const mines=[[10,H2-6,6000],[10,H2+4,4000],[PX(21),PY(7),4500],[bx,PY(8),4500]];   // two at home, two in hidden clearings (each also mirrored)
+  const centre={tx:MW/2-1,ty:H2-1};
+  const glades=[[5.5,H2-.5,small?8.6:9.5*k],[PX(21)+1,PY(7)+1,small?3.2:3.6*k],[bx+1,PY(8)+1,small?3.2:3.6*k],[MW/2,H2,5.2*k]];
+  if(k>1){const mx=Math.round(MW*0.32); glades.push([mx,H2,5]); mines.push([mx-1,H2-1,4500])}      // a large map gets a clearing halfway to the centre, so the chop stays about as long as on the medium map   // home, two hidden, centre (x, y, radius); each mirrored
   const ph=R()*6.28;
   const open=(x,y)=>{for(const [gx,gy,gr] of glades){const a=Math.atan2(y-gy,x-gx),r=gr*(1+0.13*Math.sin(a*5+ph+gx));
     if(Math.hypot(x-gx,y-gy)<r||Math.hypot(x-(MW-1-gx),y-(MH-1-gy))<r) return true} return false};
@@ -489,7 +499,13 @@ function placeBuilding(type,owner,tx,ty,done){
 }
 
 /* ---------- 3. Pathfinding (A* on the tile grid) ---------- */
-const _g=new Float32Array(N), _f=new Float32Array(N), _from=new Int32Array(N), _seen=new Uint32Array(N), _closed=new Uint32Array(N);
+let _g=new Float32Array(N), _f=new Float32Array(N), _from=new Int32Array(N), _seen=new Uint32Array(N), _closed=new Uint32Array(N);
+function setMapSize(w,h){
+  if(w===MW&&h===MH) return;
+  MW=w;MH=h;N=w*h;WW=w*T;WH=h*T;
+  _g=new Float32Array(N);_f=new Float32Array(N);_from=new Int32Array(N);_seen=new Uint32Array(N);_closed=new Uint32Array(N);
+  if(typeof fogCv!=='undefined'){fogCv=null;fogSrc=null}        // the renderer's fog texture is rebuilt at the new size
+}
 let _stamp=0; const _heap=[];
 function hpush(i){_heap.push(i);let c=_heap.length-1;while(c>0){const p=(c-1)>>1;if(_f[_heap[p]]<=_f[_heap[c]])break;[_heap[p],_heap[c]]=[_heap[c],_heap[p]];c=p}}
 function hpop(){const top=_heap[0],last=_heap.pop();if(_heap.length){_heap[0]=last;let p=0;for(;;){let l=p*2+1,r=l+1,m=p;if(l<_heap.length&&_f[_heap[l]]<_f[_heap[m]])m=l;if(r<_heap.length&&_f[_heap[r]]<_f[_heap[m]])m=r;if(m===p)break;[_heap[p],_heap[m]]=[_heap[m],_heap[p]];p=m}}return top}
@@ -1060,7 +1076,7 @@ function orderAttack(units,t){for(const u of units){u.prev=null;u.order={t:'atta
 const HAS_DOM=typeof document!=='undefined';
 let cv,ctx,mini,mctx,vw=1,vh=1,dpr=1,terrainCv=null;
 const cam={x:0,y:0,z:1};
-const ui={sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',lastTap:null,idleI:0,touch:false,keys:new Set()};
+const ui={sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',size:'medium',lastTap:null,idleI:0,touch:false,keys:new Set()};
 const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
 // Fog of war on screen and in input. DDWC.ui.fog=false shows the whole map, for testing.
 const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog&&!G.td;     // tower defence shows the whole road
@@ -1886,12 +1902,12 @@ const HELP=`<ul>
 </ul>`;
 // A small picture of a map for the start card: it builds the map with a fixed seed, draws it, and puts the running game back.
 function drawMapThumb(c,id){
-  const keep=G; newGame(20261219,'easy',id);
+  const keep=G, kw=MW, kh=MH; newGame(20261219,'easy',id,ui.size);
   const g=c.getContext('2d'),sx=c.width/MW,sy=c.height/MH;
   g.fillStyle='#4f8a3a';g.fillRect(0,0,c.width,c.height);
   for(let i=0;i<N;i++){const t=G.terrain[i]; if(t===GRASS) continue; g.fillStyle=t===TREE?'#1f4a1c':'#8f8a7c'; g.fillRect((i%MW)*sx,((i/MW)|0)*sy,sx,sy)}
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
-  G=keep;
+  G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.started=false;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
 function startScreen(){
@@ -1900,7 +1916,8 @@ function startScreen(){
   <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
   <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button></div>
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
-  <button class="go" id="go">${ui.mode==='td'?'Start · Easy · '+TD_LEVEL.easy.waves+' waves':'Start · Easy AI'}</button>
+  ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
+  <button class="go" id="go" style="margin-top:12px">${ui.mode==='td'?'Start · Easy · '+TD_LEVEL.easy.waves+' waves':'Start · Easy AI'}</button>
   <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">${ui.mode==='td'?'Start · Normal · '+TD_LEVEL.normal.waves+' waves':'Start · Normal AI'}</button>
   <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
@@ -1908,7 +1925,9 @@ function startScreen(){
   const pick=()=>ui.mode==='td'?'road':ui.map;
   $('go').onclick=()=>{boot(seed(),'easy',pick());ui.started=true;hideCard()};
   $('go2').onclick=()=>{boot(seed(),'normal',pick());ui.started=true;hideCard()};
-  for(const b of document.querySelectorAll('.modeb')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
+  for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
+    const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
+  for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
     const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.mapb')){
     drawMapThumb(b.querySelector('canvas'),b.dataset.map);
@@ -1920,6 +1939,7 @@ function startScreen(){
   if(HD) walletUi();
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
+try{const z=localStorage.getItem('ddwc.size');if(SIZES[z])ui.size=z}catch(_){}
 try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;if(localStorage.getItem('ddwc.mode')==='td')ui.mode='td'}catch(_){}
 const tileCss=(n,size)=>`width:${size}px;height:${size}px;background-image:url(heroes.png);background-size:${HD.cols*size}px auto;background-position:-${(n%HD.cols)*size}px -${((n/HD.cols)|0)*size}px`;
 function walletUi(){
@@ -2032,8 +2052,8 @@ let alarmSeen=0;
 function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+12){alarmSeen=a.time;toast('Your base is under attack');sfx('alarm')}}
 
 /* ---------- boot and main loop ---------- */
-function boot(seed,level,map){
-  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;newGame(seed,ui.level,map);G.players[0].leader=ui.leader||null;
+function boot(seed,level,map,size){
+  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size;newGame(seed,ui.level,map,ui.size);G.players[0].leader=ui.leader||null;
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from chain for the connected wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
