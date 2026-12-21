@@ -133,6 +133,12 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .card.page{height:100%}
 #ov .phead{display:grid;grid-template-columns:100px 1fr 100px;align-items:center;gap:4px;margin:0 0 8px}
 #ov .phead h1{margin:0 auto;width:auto;min-width:0;padding:12px 30px 24px;font-size:19px;white-space:nowrap}
+@media(max-width:520px){   /* a phone: the title gets its own row under Back, so a long level name stays on its banner */
+  #ov{padding-left:calc(8px + env(safe-area-inset-left));padding-right:calc(8px + env(safe-area-inset-right))}
+  #ov .card{padding:12px 12px}
+  #ov .phead{grid-template-columns:1fr;row-gap:2px}
+  #ov .phead h1{grid-row:2;justify-self:center;max-width:100%;padding:12px 34px 24px}
+}
 #ov .back{grid-column:1;min-height:44px;width:100px;border:5px solid transparent;border-radius:0;border-image:url(dd/btn.png) 5 fill/5px stretch;background:none;color:#3a2410;font-weight:700;image-rendering:pixelated}
 /* the result card: a trophy on one screen; .loss is the plainer defeat */
 #ov .result{text-align:center}
@@ -227,7 +233,7 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 <div id="pgHand"><div id="pgRally"><b id="pgRn">5</b><span id="pgSegs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><small>Rally</small></div><div id="pgCards"></div><div id="pgNext"></div></div>
 
 <style>
-#ov{position:fixed;inset:0;background:#0b0e09e0;display:flex;align-items:center;justify-content:center;z-index:10;padding:20px}
+#ov{position:fixed;inset:0;background:#0b0e09e0;display:flex;align-items:center;justify-content:center;z-index:10;padding:calc(20px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(20px + env(safe-area-inset-left))}
 #ov .card{max-width:560px;width:100%;max-height:100%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:22px 24px}
 #ov h1{margin:0 0 2px;font-size:30px;color:var(--ore)}
 #ov h2{margin:0 0 12px;font-size:14px;font-weight:400;color:var(--dim)}
@@ -2688,7 +2694,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='21 Dec 22:44';   // stamped at release; shown on the menu page only
+const BUILD='21 Dec 23:28';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -2712,7 +2718,7 @@ function menuPage(){
   ${sv?`<div class="resume"><button class="go" id="rGo">Resume<small>${saveEsc(sv.label)}</small></button><button class="reset" id="rDrop">Discard</button></div>`:''}
   <div class="menu">
     <button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Campaign'}<small>${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' won · next: '+cn+' · '+CAMPAIGN[cn-1].name:'Twelve levels on four maps'}</small></button>
-    <button class="big" id="mFree">Free play<small>Skirmish · Tower defence · ${PG_NAME}</small></button>
+    <button class="big" id="mFree">Free play<small>Skirmish · Tower defence · ${PG_NAME} · ${WB_NAME}</small></button>
     ${HD?`<button class="big" id="mHeroes">Heroes &amp; shop<small>Your leader${LIVE?' and the Gold shop':''}</small></button>`:''}
     <button class="big" id="mHelp">Help<small>How to play</small></button>
   </div>
