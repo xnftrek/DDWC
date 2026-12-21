@@ -83,6 +83,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #cmds button small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px;white-space:nowrap}
 #cmds button:disabled{opacity:.42}
 #cmds button:active:not(:disabled){background:#3a3024}
+#cmds button.next{max-width:260px;border-style:dashed}
 #cmds .x{min-width:64px;text-align:center}
 @media (max-width:640px){#info{flex-basis:128px}#cmds button{min-width:84px}}
 </style>
@@ -228,26 +229,41 @@ const UNIT={
   worker:  {name:'Goblin',   hp:45,  dmg:4,  range:18,  cd:1.2, speed:66, r:8,  supply:1, cost:[50,0],   time:10, worker:true},
   warrior: {name:'Warrior',  hp:125, dmg:12, range:20,  cd:1.0, speed:62, r:10, supply:1, cost:[70,0],   time:13},
   marksman:{name:'Marksman', hp:65,  dmg:10, range:150, cd:1.2, speed:66, r:9,  supply:1, cost:[55,25],  time:13},
-  mage:    {name:'Mage',     hp:55,  dmg:15, range:130, cd:1.9, speed:58, r:9,  supply:1, cost:[45,55],  time:16, splash:30},
-  hero_warrior: {name:'Warrior Hero',  cls:'warrior',  hero:true, hp:520, dmg:28, range:22,  cd:0.9, speed:70, r:13, supply:3, cost:[160,60], time:24},
-  hero_marksman:{name:'Marksman Hero', cls:'marksman', hero:true, hp:380, dmg:24, range:170, cd:1.0, speed:72, r:13, supply:3, cost:[160,60], time:24},
-  hero_mage:    {name:'Mage Hero',     cls:'mage',     hero:true, hp:340, dmg:30, range:140, cd:1.7, speed:66, r:13, supply:3, cost:[160,60], time:24, splash:40},
-  hero_merchant:{name:'Economy Leader', cls:'merchant', hero:true, econ:true, hp:320, dmg:10, range:20, cd:1.0, speed:70, r:13, supply:3, cost:[160,60], time:24}
+  mage:    {name:'Mage',     hp:55,  dmg:15, range:130, cd:1.9, speed:58, r:9,  supply:1, cost:[45,55],  time:16, splash:30, tier:2},
+  hero_warrior: {name:'Warrior Hero',  cls:'warrior',  hero:true, hp:520, dmg:28, range:22,  cd:0.9, speed:70, r:13, supply:3, cost:[160,60], time:24, tier:2},
+  hero_marksman:{name:'Marksman Hero', cls:'marksman', hero:true, hp:380, dmg:24, range:170, cd:1.0, speed:72, r:13, supply:3, cost:[160,60], time:24, tier:2},
+  hero_mage:    {name:'Mage Hero',     cls:'mage',     hero:true, hp:340, dmg:30, range:140, cd:1.7, speed:66, r:13, supply:3, cost:[160,60], time:24, splash:40, tier:2},
+  hero_merchant:{name:'Economy Leader', cls:'merchant', hero:true, econ:true, hp:320, dmg:10, range:20, cd:1.0, speed:70, r:13, supply:3, cost:[160,60], time:24, tier:2}
 };
 const BLD={
   keep:    {name:'Keep',            tag:'K',  w:3,h:3, hp:1500, cost:[0,0],    time:60, supply:10, trains:['worker'], research:['hall']},
   farm:    {name:'Farm',            tag:'F',  w:2,h:2, hp:400,  cost:[60,20],  time:14, supply:8},
   training:{name:'Training Ground', tag:'TG', w:3,h:3, hp:800,  cost:[120,50], time:26, trains:['warrior','marksman','mage']},
-  tavern:  {name:'Tavern',          tag:'Tv', w:3,h:3, hp:700,  cost:[100,80], time:28, trains:['hero_warrior','hero_marksman','hero_mage']},
-  forge:   {name:'Forge',           tag:'Fg', w:2,h:2, hp:600,  cost:[90,90],  time:24, research:['weapons','armor']},
-  tower:   {name:'Tower',           tag:'Tw', w:2,h:2, hp:500,  cost:[80,70],  time:20, dmg:14, range:190, cd:1.1}
+  tavern:  {name:'Tavern',          tag:'Tv', w:3,h:3, hp:700,  cost:[100,80], time:28, trains:['hero_warrior','hero_marksman','hero_mage'], tier:2},
+  forge:   {name:'Forge',           tag:'Fg', w:2,h:2, hp:600,  cost:[90,90],  time:24, research:['weapons','armor','packs','fletching','masonry','forestry','arcane','ballista','carts']},
+  tower:   {name:'Tower',           tag:'Tw', w:2,h:2, hp:500,  cost:[80,70],  time:20, dmg:14, range:190, cd:1.1, tier:2}
 };
+/* The science tree. Tier 1 is the Keep as built; each Keep upgrade opens the next tier and raises the army limit by 20.
+   Units and buildings carry their tier (tier:2 above; none means tier 1). For research, tier(l), time(l) and cost(l) are for
+   its next level l (from 0). A match can stop the tree early (G.maxTier, for campaign levels); both sides obey it.
+   Tower defence keeps its own rules: nothing is locked there, the Forge offers weapons and armour only, at the old prices (td).
+   Prices lean on ore: timber is scarce on some maps (Crags has about 2,500 per side on the medium map, 900 on the small). */
+const ROMAN=['','I','II','III'];
+const lv=a=>l=>a[Math.min(l,a.length-1)];
 const RESEARCH={
-  weapons:{name:'Sharper weapons', note:'+15% damage', max:3, time:30, cost:l=>[100+60*l,60+40*l]},
-  armor:  {name:'Thicker armour',  note:'-10% damage taken', max:3, time:30, cost:l=>[80+50*l,90+50*l]},
-  hall:   {name:'Upgrade Keep',    note:'army limit +20', max:2, time:50, cost:l=>[300+200*l,200+150*l]}      // limit 40, then 60, then 80
+  weapons:  {name:'Sharper weapons', note:'+15% damage',                 max:3, tier:l=>l+1, time:lv([30,45,60]), cost:lv([[100,60],[240,100],[420,160]]), td:{time:()=>30,cost:l=>[100+60*l,60+40*l]}},
+  armor:    {name:'Thicker armour',  note:'-10% damage taken',           max:3, tier:l=>l+1, time:lv([30,45,60]), cost:lv([[80,90],[220,120],[400,180]]),  td:{time:()=>30,cost:l=>[80+50*l,90+50*l]}},
+  packs:    {name:'Goblin packs',    note:'goblins carry +2',            max:1, tier:()=>1, time:()=>40, cost:()=>[150,50]},
+  fletching:{name:'Fletching',       note:'marksmen and towers +12% range', max:1, tier:()=>2, time:()=>45, cost:()=>[260,120]},
+  masonry:  {name:'Masonry',         note:'buildings take -15% damage',  max:1, tier:()=>2, time:()=>45, cost:()=>[300,80]},
+  forestry: {name:'Forestry',        note:'chopping 20% faster',         max:1, tier:()=>2, time:()=>40, cost:()=>[220,60]},
+  arcane:   {name:'Arcane focus',    note:'mage bolts hit 30% wider',    max:1, tier:()=>3, time:()=>60, cost:()=>[460,150]},
+  ballista: {name:'Ballista',        note:'towers +25% damage',          max:1, tier:()=>3, time:()=>60, cost:()=>[440,160]},
+  carts:    {name:'Goblin carts',    note:'goblins carry +2 more',       max:1, tier:()=>3, time:()=>60, cost:()=>[480,120]},
+  hall:     {name:'Keep upgrade',    note:'army limit +20, next tier',   max:2, tier:l=>l+1, time:lv([150,180]), cost:lv([[1200,150],[2800,300]]), td:{time:()=>50,cost:l=>[300+200*l,200+150*l]}}
 };
-const HALL_STEP=20;
+const HALL_STEP=20, CARRY_UP=2, FLETCH=0.12, MASONRY=0.15, FORESTRY=0.8, ARCANE=0.3, BALLISTA=0.25;
+const UP0=()=>Object.fromEntries(Object.keys(RESEARCH).map(k=>[k,0]));
 const BUILD_MENU=['farm','training','tavern','forge','tower'];
 // Fog of war: how far the player's units and buildings see, in tiles. Troops see at least as far as they auto-attack (AGGRO, about 6.6 tiles).
 const SIGHT={worker:5,warrior:7,marksman:7,mage:7,hero:8,keep:9,farm:4,training:5,tavern:5,forge:5,tower:8,site:3};
@@ -270,8 +286,9 @@ const TD_LEVEL={easy:{waves:10,first:75,gap:30,size:n=>2+n,hp:0.07},normal:{wave
 const BOUNTY={worker:[5,3],warrior:[8,6],marksman:[8,6],mage:[10,8],hero_warrior:[50,40],hero_marksman:[50,40],hero_mage:[50,40],hero_merchant:[50,40]};   // [ore, timber] paid for each enemy killed
 const TD_GATE={tx:62,ty:6};
 const TD_KEEP={dmg:20,range:210,cd:1.0}, TD_HERO_HP=0.7;   // the Keep's own bow in tower defence; wave heroes have 70% of their usual health
-const AI_LEVEL={easy:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:1e9,hero:false,towers:1,gap:22,rest:150,maxUp:0},
-                normal:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:450,hero:true,towers:2,gap:9,rest:75,maxUp:2}};
+// behind: how many tiers behind the allowed tier the AI researches; hallAt: earliest time for each Keep upgrade; armyUp: extra army per tier
+const AI_LEVEL={easy:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:250,timber:0.5,hero:false,towers:1,gap:22,rest:150,behind:1,hallAt:[840,1680],armyUp:0},
+                normal:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:300,timber:0.5,hero:true,towers:2,gap:9,rest:75,behind:0,hallAt:[480,960],armyUp:4}};
 
 /* ---------- 2. State and map ---------- */
 let G=null;
@@ -285,15 +302,15 @@ function blocked(x,y){return !inMap(x,y)||G.terrain[idx(x,y)]!==GRASS||G.occ[idx
 const mirror=(tx,ty,w,h)=>({tx:MW-tx-w,ty:MH-ty-h});
 
 const newFog=()=>({vis:new Uint8Array(N),seen:new Uint8Array(N),when:new Float32Array(N).fill(-1),mem:new Map(),t:0,ver:0});
-function newGame(seed,level,map,size){
+function newGame(seed,level,map,size,maxTier){
   const L=AI_LEVEL[level]||AI_LEVEL.easy; map=MAPS[map]?map:'wildwood';
   size=MAPS[map].td||!SIZES[size]?'medium':size; setMapSize(SIZES[size].w,SIZES[size].h);
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
        ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
-       players:[0,1].map(()=>({ore:150,timber:80,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]})),
+       players:[0,1].map(()=>({ore:150,timber:80,up:UP0(),alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
-       fog:newFog(),fogAI:newFog(),treeVer:0,map,size};   // what each side has seen: see updateVision
+       fog:newFog(),fogAI:newFog(),treeVer:0,map,size,maxTier:clamp(maxTier|0||3,1,3)};   // maxTier: the highest tier this match allows   // what each side has seen: see updateVision
     ({divide:genDivide,crags:genCrags,deepwood:genDeepwood,road:genRoad}[map]||genMap)(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(MAPS[map].sealed||MAPS[map].td||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
@@ -575,6 +592,24 @@ const enemyOf=o=>1-o;
 const afford=(o,c)=>G.players[o].ore>=c[0]&&G.players[o].timber>=c[1];
 const pay=(o,c)=>{G.players[o].ore-=c[0];G.players[o].timber-=c[1]};
 const supplyMax=o=>SUPPLY_MAX+HALL_STEP*(G.players[o].up.hall||0);      // the army limit rises with each Keep upgrade
+const maxTier=()=>G.maxTier||3;
+const tierOf=o=>1+Math.min(G.players[o].up.hall||0,maxTier()-1);
+// why something of the given tier is locked for side o, or null when it is open. Tower defence keeps its own rules: no locks.
+const lockWhy=(o,t)=>G.td||!t||t<=tierOf(o)?null:t>maxTier()?'Not in this match':'Needs Keep upgrade '+ROMAN[t-1];
+const unitLock=(o,type)=>lockWhy(o,UNIT[type].tier);
+const bldLock=(o,type)=>lockWhy(o,BLD[type].tier);
+const rLevel=(o,key)=>G.players[o].up[key]||0;
+function researchLock(o,key){
+  const r=RESEARCH[key], l=rLevel(o,key); if(l>=r.max) return null;
+  if(key==='hall') return !G.td&&l+2>maxTier()?'Not in this match':null;   // each Keep upgrade opens the tier above it
+  return lockWhy(o,r.tier(l));
+}
+const rCost=(key,l)=>(G.td&&RESEARCH[key].td||RESEARCH[key]).cost(l);
+const rTime=(key,l)=>(G.td&&RESEARCH[key].td||RESEARCH[key]).time(l);
+const researchList=b=>G.td&&b.type==='forge'?['weapons','armor']:BLD[b.type].research||[];
+// the tree's effects
+const rangeOf=u=>{const d=UNIT[u.type];return (d.cls||u.type)==='marksman'&&G.players[u.owner].up.fletching?d.range*(1+FLETCH):d.range};
+const splashOf=u=>{const d=UNIT[u.type];return d.splash&&G.players[u.owner].up.arcane?d.splash*(1+ARCANE):d.splash};
 function supplyCap(o){let s=0;for(const e of G.ents)if(e.kind==='bld'&&e.owner===o&&e.done)s+=BLD[e.type].supply||0;return Math.min(supplyMax(o),s)}
 function supplyUsed(o){let s=0;for(const e of G.ents){if(e.owner!==o)continue;if(e.kind==='unit')s+=UNIT[e.type].supply;else if(e.kind==='bld')for(const q of e.queue)s+=UNIT[q].supply}return s}
 function hasHero(o){for(const e of G.ents){if(e.owner!==o)continue;if(e.kind==='unit'&&UNIT[e.type].hero)return true;if(e.kind==='bld'&&e.queue.some(q=>UNIT[q].hero))return true}return false}
@@ -633,7 +668,7 @@ function resumeWork(u){
   if(p&&p.res==='timber') gatherTimber(u,p.tx,p.ty); else gatherOre(u);
 }
 
-function carryOf(o){for(const e of G.ents) if(e.kind==='unit'&&e.owner===o&&UNIT[e.type].econ) return CARRY+ECON_CARRY+SHOP_CARRY*G.players[o].shop[2]; return CARRY+SHOP_CARRY*G.players[o].shop[2]}
+function carryOf(o){const P=G.players[o], c=CARRY+SHOP_CARRY*P.shop[2]+CARRY_UP*((P.up.packs||0)+(P.up.carts||0)); for(const e of G.ents) if(e.kind==='unit'&&e.owner===o&&UNIT[e.type].econ) return c+ECON_CARRY; return c}
 function doGather(u,o,dt){
   if(o.phase==='go'){
     let rect;
@@ -645,7 +680,7 @@ function doGather(u,o,dt){
       if(G.terrain[idx(o.tx,o.ty)]!==TREE){const i=nearestTree(o.tx,o.ty); if(i<0){u.order={t:'idle'};return} o.tx=i%MW;o.ty=(i/MW)|0;u.path=null}
       rect={tx:o.tx,ty:o.ty,w:1,h:1};
     }
-    if(isAdj(u,rect)){o.phase='work';o.timer=(o.res==='ore'?3.0:3.2)*(G.td?1:1.25);/* skirmish gathering is 20% slower; tower defence keeps its own pace */u.path=null;return}
+    if(isAdj(u,rect)){o.phase='work';o.timer=(o.res==='ore'?3.0:3.2*(G.players[u.owner].up.forestry?FORESTRY:1))*(G.td?1:1.25);/* skirmish gathering is 20% slower; tower defence keeps its own pace */u.path=null;return}
     if(!u.path||u.pi>=u.path.length){const p=findPathAdj(u.x,u.y,rect); if(!p){u.order={t:'idle'};return} u.path=p;u.pi=0}
     stepMove(u,dt);
   }else if(o.phase==='work'){
@@ -715,7 +750,7 @@ function strike(src,t,base,splash){
 }
 function hurt(e,amt,src){
   if(e.hp<=0) return;
-  e.hp-=amt*(1-0.1*G.players[e.owner].up.armor); e.lastHit=G.time;
+  e.hp-=amt*(1-0.1*G.players[e.owner].up.armor)*(e.kind==='bld'&&G.players[e.owner].up.masonry?1-MASONRY:1); e.lastHit=G.time;
   G.players[e.owner].alarm={x:e.x,y:e.y,time:G.time,bld:e.kind==='bld'};
   if(e.hp<=0){kill(e);return}
   if(e.kind==='unit'&&!UNIT[e.type].worker&&e.order.t==='idle'&&src.hp>0) e.order={t:'attack',target:src.id,auto:true};
@@ -735,9 +770,9 @@ function doAttack(u,o,dt){
   const t=G.byId.get(o.target), d=UNIT[u.type];
   if(!t||t.hp<=0||t.dead){endAttack(u,o);return}
   const dist=distTo(u,t);
-  if(dist<=d.range+4){
+  if(dist<=rangeOf(u)+4){
     u.path=null; if(Math.abs(t.x-u.x)>1) u.face=t.x>u.x?1:-1;
-    if(u.cd<=0){strike(u,t,d.dmg,d.splash);u.cd=d.cd}
+    if(u.cd<=0){strike(u,t,d.dmg,splashOf(u));u.cd=d.cd}
     return;
   }
   if(o.auto&&dist>AGGRO*1.8){endAttack(u,o);return}
@@ -795,13 +830,13 @@ function updateBuilding(b,dt){
     }
   }
   if(b.research){
-    const r=RESEARCH[b.research.key]; b.research.prog+=dt/r.time;
+    b.research.prog+=dt/b.research.time;
     if(b.research.prog>=1){G.players[b.owner].up[b.research.key]++;hooks.onEvent('research',b);b.research=null}
   }
   const gun=d.dmg?d:G.td&&b.type==='keep'?TD_KEEP:null;   // in tower defence the Keep shoots too: the last line of defence
   if(gun){
     if(b.cd>0) b.cd-=dt;
-    else{const t=acquire(b,gun.range); if(t){strike(b,t,gun.dmg,0);b.cd=gun.cd}else b.cd=0.25}
+    else{const P=G.players[b.owner], tw=b.type==='tower', t=acquire(b,gun.range*(tw&&P.up.fletching?1+FLETCH:1)); if(t){strike(b,t,gun.dmg*(tw&&P.up.ballista?1+BALLISTA:1),0);b.cd=gun.cd}else b.cd=0.25}
   }
 }
 function separate(){
@@ -912,7 +947,7 @@ function sendWave(){
 function aiAssign(u){
   const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===1&&e.type==='worker'&&e.order.t==='gather');
   const tim=ws.filter(w=>w.order.res==='timber').length;
-  if(tim<ws.length*0.5) gatherTimberNear(u); else gatherOre(u);
+  if(tim<ws.length*G.ai.L.timber) gatherTimberNear(u); else gatherOre(u);
   if(u.order.t==='idle') gatherOre(u);
 }
 function findSpot(o,w,h){
@@ -973,6 +1008,9 @@ function aiTunnel(){
   A.tunnel=path.reverse().filter(i=>G.terrain[i]===TREE);
   return A.tunnel.length?A.tunnel[0]:-1;
 }
+// Is it time to save for the next Keep upgrade? Each level has an earliest time (hallAt), and the AI waits for its first attack
+// as well (on Deepwood, for its way through to open), so the tree never changes when that attack comes; ten minutes late at most.
+function aiHallDue(){const A=G.ai, l=G.players[1].up.hall; return l<RESEARCH.hall.max&&!researchLock(1,'hall')&&G.time>=A.L.hallAt[l]+(A.launched&&(A.open||!MAPS[G.map].sealed)?0:600)}   // on Deepwood: once its way through is open
 function aiTick(){
   const mine=G.ents.filter(e=>e.owner===1), P=G.players[1], A=G.ai, L=A.L;
   const blds=t=>mine.filter(e=>e.kind==='bld'&&e.type===t), done=t=>blds(t).filter(b=>b.done);
@@ -980,6 +1018,11 @@ function aiTick(){
   const army=mine.filter(e=>e.kind==='unit'&&e.type!=='worker');
   const cap=supplyCap(1), used=supplyUsed(1);
   for(const w of workers) if(w.order.t==='idle') aiAssign(w);
+  {const g=workers.filter(w=>w.order.t==='gather'&&!w.carry), tim=g.filter(w=>w.order.res==='timber').length;   // saving for the Keep: move a goblin to what its price is short of
+   const c=aiHallDue()?rCost('hall',P.up.hall):[0,0];   // saving for the Keep: aim at its price
+   const shortO=c[0]-P.ore, shortT=c[1]-P.timber, needT=(c[0]||c[1])&&shortT>shortO+100, needO=(c[0]||c[1])&&shortO>shortT+100;
+   if(needT&&tim<g.length*0.75){const w=g.find(w=>w.order.res==='ore'); if(w) gatherTimberNear(w)}
+   else if(needO&&tim>g.length*0.25){const w=g.find(w=>w.order.res==='timber'); if(w) gatherOre(w)}}
   const tip=aiTunnel();
   if(tip>=0){                                       // at least two lumber goblins chop the next tree of the tunnel
     const tx=tip%MW, ty=(tip/MW)|0, cut=workers.filter(w=>w.order.t==='gather'&&w.order.res==='timber');
@@ -989,25 +1032,34 @@ function aiTick(){
   for(const b of mine) if(b.kind==='bld'&&!b.done&&!workers.some(w=>w.order.t==='build'&&w.order.bid===b.id)){
     const w=nearest(workers.filter(x=>x.order.t!=='build'),b.x,b.y); if(w){w.order={t:'build',bid:b.id};w.path=null}
   }
-  const keep=done('keep')[0];
-  if(keep&&workers.length+keep.queue.length<L.workers&&keep.queue.length<2) train(1,keep,'worker');
+  const keep=done('keep')[0], tier=tierOf(1), armyMax=L.army+L.armyUp*(tier-1);
+  if(keep&&workers.length+keep.queue.length<L.workers+(L.behind?tier-1:(A.launched&&(A.open||!MAPS[G.map].sealed)?3:0)+(tier-1)*3)&&keep.queue.length<2) train(1,keep,'worker');
+  // the same tree as the player: it upgrades its Keep once the time for that level has come, saving up for it first
+  const saving=keep&&aiHallDue();
+  if(saving&&!keep.research) research(1,keep,'hall');
   const pendingFarm=blds('farm').some(b=>!b.done);
-  if(cap<SUPPLY_MAX&&cap-used<=3&&!pendingFarm) aiBuild('farm');
+  if(cap<supplyMax(1)&&cap-used<=3&&!pendingFarm) aiBuild('farm');
   else if(!blds('training').length) aiBuild('training');
-  else if(L.hero&&done('training').length&&!blds('tavern').length) aiBuild('tavern');
+  else if(L.hero&&done('training').length&&!blds('tavern').length&&!bldLock(1,'tavern')) aiBuild('tavern');
   else if(army.length>=4&&!blds('forge').length) aiBuild('forge');
+  else if(saving&&!keep.research){}                // keep the ore for the Keep upgrade
   else if(blds('training').length<L.grounds&&P.ore>320) aiBuild('training');
-  else if(blds('tower').length<L.towers&&G.time>260&&P.ore>250) aiBuild('tower');
-  for(const b of done('training')) if(b.queue.length<L.queue&&army.length<Math.min(L.army,A.wave+2)&&G.time-(A.lastTrain||-99)>=L.gap){
-    const r=G.rand(); if(!train(1,b,r<0.45?'warrior':r<0.8?'marksman':'mage')) A.lastTrain=G.time;
+  else if(blds('tower').length<L.towers+(tier>2?1:0)&&G.time>260&&P.ore>250&&!bldLock(1,'tower')) aiBuild('tower');
+  for(const b of done('training')) if(b.queue.length<L.queue&&army.length<(saving&&!keep.research?Math.max(4,A.wave>>1):Math.min(armyMax,A.wave+2))&&G.time-(A.lastTrain||-99)>=L.gap){
+    const r=G.rand(), t=r<0.45?'warrior':r<0.8||unitLock(1,'mage')?'marksman':'mage'; if(!train(1,b,t)) A.lastTrain=G.time;
   }
   const tav=done('tavern')[0];
   if(tav&&L.hero&&!hasHero(1)) train(1,tav,['hero_warrior','hero_marksman','hero_mage'][(G.rand()*3)|0]);
+  // research: Easy stays a tier behind what its Keep allows; weapons and armour first, then the rest in a fixed order
   const forge=done('forge')[0];
-  if(forge&&!forge.research&&P.ore>L.researchOre&&G.time>L.first){const k=P.up.weapons<=P.up.armor?'weapons':'armor'; if(P.up[k]<L.maxUp) research(1,forge,k)}
+  if(forge&&!forge.research&&!(saving&&!keep.research)&&P.ore>L.researchOre&&G.time>L.first){
+    const top=tier-L.behind, ok=k=>rLevel(1,k)<RESEARCH[k].max&&!researchLock(1,k)&&RESEARCH[k].tier(rLevel(1,k))<=top;
+    const wa=P.up.weapons<=P.up.armor?['weapons','armor']:['armor','weapons'];
+    const k=[...wa,'packs','forestry','fletching','masonry','carts','ballista','arcane'].find(ok); if(k) research(1,forge,k);
+  }
   // attack and defend, knowing only what it has seen
   const F=G.fogAI, known=[...F.mem.values()], seenFoes=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&F.vis[idx((e.x/T)|0,(e.y/T)|0)]);
-  if(!A.attacking&&army.length>=A.wave&&G.time>Math.max(L.first,A.nextAttack||0)){A.attacking=true;A.wave=Math.min(L.army,A.wave+L.grow)}
+  if(!A.attacking&&army.length>=A.wave&&G.time>Math.max(L.first,A.nextAttack||0)){A.attacking=true;A.launched=true;A.wave=Math.min(armyMax,A.wave+L.grow)}
   if(A.attacking&&army.length<3){A.attacking=false;A.nextAttack=G.time+L.rest}   // a beaten wave is followed by a pause
   if(A.attacking){
     const idle=army.filter(u=>u.order.t==='idle'), goal=idle.length&&!known.length&&!seenFoes.length?aiSearch(idle):null;
@@ -1015,7 +1067,11 @@ function aiTick(){
       const t=nearest(known,u.x,u.y)||nearest(seenFoes,u.x,u.y)||goal;
       if(t){u.order={t:'amove',x:t.x,y:t.y}; if(!goTo(u,t.x,t.y)){u.order={t:'idle'}; if(t===goal) F.when[idx((t.x/T)|0,(t.y/T)|0)]=G.time}}   // unreachable: look elsewhere next time
     }
-  }else if(P.alarm&&G.time-P.alarm.time<6){
+  }else if(keep){                                  // not attacking: troops that chased an enemy far from home come back,
+    const far=Math.max(16,MW*0.3)*T;                 // rather than feed themselves one by one into the enemy's base
+    for(const u of army) if(u.order.t==='attack'&&u.order.auto&&Math.hypot(u.x-keep.x,u.y-keep.y)>far){u.order={t:'move',x:keep.x,y:keep.y+T*3}; if(!goTo(u,keep.x,keep.y+T*3)) u.order={t:'idle'}}
+  }
+  if(!A.attacking&&P.alarm&&G.time-P.alarm.time<6&&(!keep||Math.hypot(P.alarm.x-keep.x,P.alarm.y-keep.y)<Math.max(16,MW*0.3)*T)){   // defends near home only
     for(const u of army) if(u.order.t==='idle'&&Math.hypot(u.x-P.alarm.x,u.y-P.alarm.y)>120){
       u.order={t:'amove',x:P.alarm.x,y:P.alarm.y}; if(!goTo(u,P.alarm.x,P.alarm.y)) u.order={t:'idle'};
     }
@@ -1027,18 +1083,21 @@ function train(o,b,type){
   const d=UNIT[type];
   if(!b.done) return 'Still under construction';
   if(b.queue.length>=5) return 'Queue is full';
+  const lock=unitLock(o,type); if(lock) return lock;
   if(d.hero&&hasHero(o)) return 'You already have a hero';
   if(!afford(o,d.cost)) return 'Not enough resources';
   if(supplyUsed(o)+d.supply>supplyCap(o)) return supplyCap(o)>=supplyMax(o)?(G.players[o].up.hall<RESEARCH.hall.max?'Army limit reached. Upgrade the Keep':'Army limit reached'):'Build more farms';
   pay(o,d.cost); b.queue.push(type); return null;
 }
 function research(o,b,key){
-  const r=RESEARCH[key], lvl=G.players[o].up[key];
+  const r=RESEARCH[key], lvl=rLevel(o,key);
+  if(!researchList(b).includes(key)) return 'Not here';
   if(b.research) return BLD[b.type].name+' is busy';
   if(lvl>=r.max) return 'Fully upgraded';
+  const lock=researchLock(o,key); if(lock) return lock;
   if(G.ents.some(e=>e.kind==='bld'&&e.owner===o&&e.research&&e.research.key===key)) return 'Already in progress';
-  const c=r.cost(lvl); if(!afford(o,c)) return 'Not enough resources';
-  pay(o,c); b.research={key,prog:0}; return null;
+  const c=rCost(key,lvl); if(!afford(o,c)) return 'Not enough resources';
+  pay(o,c); b.research={key,prog:0,time:rTime(key,lvl)}; return null;
 }
 function cancelLast(o,b){
   if(!b.queue.length) return;
@@ -1052,6 +1111,7 @@ function canPlace(type,tx,ty){
 }
 function build(o,type,tx,ty,workers){
   const d=BLD[type];
+  const lock=bldLock(o,type); if(lock) return lock;
   if(!canPlace(type,tx,ty)) return 'Cannot build there';
   if(!afford(o,d.cost)) return 'Not enough resources';
   pay(o,d.cost);
@@ -1076,7 +1136,7 @@ function orderAttack(units,t){for(const u of units){u.prev=null;u.order={t:'atta
 const HAS_DOM=typeof document!=='undefined';
 let cv,ctx,mini,mctx,vw=1,vh=1,dpr=1,terrainCv=null;
 const cam={x:0,y:0,z:1};
-const ui={sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',size:'medium',lastTap:null,idleI:0,touch:false,keys:new Set()};
+const ui={maxTier:3,sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',size:'medium',lastTap:null,idleI:0,touch:false,keys:new Set()};
 const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
 // Fog of war on screen and in input. DDWC.ui.fog=false shows the whole map, for testing.
 const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog&&!G.td;     // tower defence shows the whole road
@@ -1693,6 +1753,7 @@ function boxSelect(b){
   if(us.length) select(us.map(u=>u.id));
 }
 function startPlace(type){
+  const lock=bldLock(0,type); if(lock){toast(lock);return}
   if(!afford(0,BLD[type].cost)){toast('Not enough resources');return}
   const w=s2w(vw/2,vh/2-40),d=BLD[type];
   ui.placing={type,tx:Math.round(w.x/T-d.w/2),ty:Math.round(w.y/T-d.h/2),ok:false};
@@ -1830,7 +1891,7 @@ function hud(){
   const sel=[]; ui.sel=ui.sel.filter(id=>{const k=known(G.byId.get(id)); if(k) sel.push(k); return !!k});   // enemies that slip into the fog drop out of the selection
   const one=sel.length===1?sel[0]:null;
   // info box
-  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+P.up.weapons+P.up.armor+P.up.hall+(one.ghost?'|g':''):'');
+  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+Object.values(P.up).join('')+(one.research?Math.round(one.research.prog*100):'')+(one.ghost?'|g':''):'');
   if(iSig!==infoSig){infoSig=iSig;$('info').innerHTML=infoHtml(sel,one,P)}
   paintPics($('info'));paintPics($('cmds'));paintPics($('side'));
   // command buttons
@@ -1844,7 +1905,7 @@ function hud(){
   const els=$('cmds').children;                      // the same set: only state and reasons change, so a tap in progress is never lost
   for(let i=0;i<list.length;i++){const b=list[i],el=els[i]; if(!el) continue;
     if(el.disabled!==!!b.off) el.disabled=!!b.off;
-    const em=el.lastElementChild, why=b.why||''; if(em&&em.textContent!==why) em.textContent=why;
+    const em=el.lastElementChild, why=(b.why||'').trim(); if(em&&em.textContent!==why) em.textContent=why;
     const sm=el.querySelector('small'); if(sm&&sm.innerHTML!==(b.sub||'')) sm.innerHTML=b.sub||''}
 }
 function hpBar(e){const f=clamp(e.hp/e.maxHp,0,1);return `<div class="bar"><s class="${f>0.5?'':f>0.25?'mid':'low'}" style="width:${f*100}%"></s></div>`}
@@ -1860,29 +1921,39 @@ function infoHtml(sel,one,P){
     const d=BLD[one.type];
     if(one.ghost) return `${face}<div class="tx"><h3 class="cz">${d.name} (enemy)</h3><p>Out of sight. Shown as last seen.</p></div>`;
     let extra=!one.done?`Building ${Math.round(one.prog*100)}%`:one.queue.length?`Queue: ${one.queue.map(q=>UNIT[q].name).join(', ')}`:d.supply?`+${d.supply} supply`:'';
-    if(one.type==='keep'&&one.owner===0&&one.done) extra=(extra?extra+' · ':'')+`Army limit ${supplyMax(0)}`+(one.research?` · upgrading ${Math.round(one.research.prog*100)}%`:'');
-    if(one.type==='forge') extra=(extra?extra+' · ':'')+`Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`;
+    if(one.type==='keep'&&one.owner===0&&one.done) extra=(extra?extra+' · ':'')+(G.td?'':`Tier ${tierOf(0)} · `)+`Army limit ${supplyMax(0)}`+(one.research?` · upgrading ${Math.round(one.research.prog*100)}%`:'');
+    if(one.type==='forge'&&one.owner===0){const fin=researchList(one).filter(k=>RESEARCH[k].max===1&&P.up[k]).map(k=>RESEARCH[k].name);
+      extra=(extra?extra+' · ':'')+`Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`+(fin.length?'<br>Done: '+fin.join(', '):'')+(one.research?`<br>${rName(one.research.key,P.up[one.research.key])} ${Math.round(one.research.prog*100)}%`:'')}
     const gun=d.dmg||(G.td&&one.type==='keep'?TD_KEEP.dmg:0);
     return `${face}<div class="tx"><h3 class="cz">${d.name}${one.owner===1?' (enemy)':''}</h3>${hpBar(one)}<p>${stat('s1',Math.ceil(one.hp)+'/'+one.maxHp)}${gun?stat('s0',gun):''}${extra?'<br>'+extra:''}</p></div>`;
   }
   const n={},first={};for(const e of sel){const nm=e.kind==='unit'?UNIT[e.type].name:BLD[e.type].name;n[nm]=(n[nm]||0)+1;first[nm]=first[nm]||e}
   return `<div class="tx"><h3 class="cz">${sel.length} selected</h3><p class="grp">${Object.entries(n).map(([k,v])=>`<span class="chip">${pic(iconOf(first[k]))}${v} ${k}</span>`).join('')}</p></div>`;
 }
+// a research's button name: its next level in Roman numerals; once maxed, the last level
+const rName=(key,l)=>{const r=RESEARCH[key]; return r.max>1?r.name+'\u00a0'+ROMAN[Math.min(l+1,r.max)]:r.name};   // no break before the numeral
+const RICON={weapons:'dd/s0.png',armor:'dd/s1.png',hall:'b:keep',packs:'u:worker:0',carts:'u:worker:0',forestry:'px:timber',fletching:'u:marksman:0',masonry:'b:farm',arcane:'u:mage:0',ballista:'b:tower'};
 function trainList(b){const L=G.players[0].leader; return b.type==='tavern'&&L?[CLS_UNIT[L.cls]]:(BLD[b.type].trains||[])}
 function buttons(sel,one,P,used,cap){
   const out=[], mine=sel.filter(e=>e.owner===0);
   if(mine.length) out.push({k:'x',label:'&#10005;',sub:'Deselect',cls:'x',act:()=>select([])});
   if(mine.some(e=>e.type==='worker')){
-    for(const t of BUILD_MENU){const d=BLD[t],ok=afford(0,d.cost);out.push({k:'b'+t,icon:bldIcon(t),label:d.name,sub:cost(d.cost),why:ok?'':need(d.cost,P),off:!ok,act:()=>startPlace(t)})}
+    for(const t of BUILD_MENU){const d=BLD[t],why=bldLock(0,t)||(afford(0,d.cost)?'':need(d.cost,P));out.push({k:'b'+t,icon:bldIcon(t),label:d.name,sub:cost(d.cost),why,off:!!why,act:()=>startPlace(t)})}
   }
   if(one&&one.kind==='bld'&&one.owner===0&&one.done){
     const d=BLD[one.type];
     for(const t of trainList(one)){const u=UNIT[t];
-      const why=u.hero&&hasHero(0)?'Already in the field':one.queue.length>=5?'Queue full':used+u.supply>cap?(cap>=supplyMax(0)?(P.up.hall<RESEARCH.hall.max?'Army limit · upgrade the Keep':'Army limit reached'):'Supply full · build a Farm'):!afford(0,u.cost)?need(u.cost,P):'';
+      const why=unitLock(0,t)||(u.hero&&hasHero(0)?'Already in the field':one.queue.length>=5?'Queue full':used+u.supply>cap?(cap>=supplyMax(0)?(P.up.hall<RESEARCH.hall.max?'Army limit · upgrade the Keep':'Army limit reached'):'Supply full · build a Farm'):!afford(0,u.cost)?need(u.cost,P):'');
       out.push({k:'t'+t,icon:unitIcon(t,0),label:u.hero&&P.leader?'Summon #'+P.leader.num:u.name,sub:cost(u.cost),why,off:!!why,act:()=>say(train(0,one,t))})}
-    for(const key of d.research||[]){const r=RESEARCH[key],l=P.up[key],busy=!!one.research;
-      const why=l>=r.max?'':busy?(one.research.key===key?(key==='hall'?'Upgrading…':'Researching…'):d.name+' busy'):!afford(0,r.cost(l))?need(r.cost(l),P):'';
-      out.push({k:'r'+key+l+(busy?one.research.key:''),icon:key==='hall'?bldIcon('keep'):'dd/'+(key==='weapons'?'s0':'s1')+'.png',label:r.name+(l&&l<r.max?' '+(l+1):''),sub:l>=r.max?'Maxed':cost(r.cost(l))+' · '+r.note,why,off:l>=r.max||!!why,act:()=>say(research(0,one,key))})}
+    const tier=tierOf(0), next=[];
+    for(const key of researchList(one)){const r=RESEARCH[key],l=P.up[key]||0,maxed=l>=r.max,busy=!!one.research;
+      if(maxed&&(r.max===1||key==='hall')) continue;                  // done once and for all: shown in the info box instead
+      const lock=researchLock(0,key);
+      if(lock&&key!=='hall'){const t=r.tier(l); if(t===tier+1&&t<=maxTier()) next.push(rName(key,l)); continue}   // the next tier: one line below
+      const c=rCost(key,l), why=maxed?'':lock||(busy?(one.research.key===key?(key==='hall'?'Upgrading…':'Researching…'):one.type==='forge'?' ':d.name+' busy'):!afford(0,c)?need(c,P):'');   // in a busy Forge the one under way says so; the rest just wait
+      out.push({k:'r'+key+l+(busy?one.research.key:'')+(lock?'L':''),icon:RICON[key],label:rName(key,l),sub:maxed?'Maxed':cost(c)+' · '+r.note,why,off:maxed||!!why,act:()=>say(research(0,one,key))})}
+    // what the next Keep upgrade opens here, in one button's space rather than a locked button each
+    if(next.length) out.push({k:'n'+tier+next.length,cls:'next',label:'Tier '+(tier+1),sub:next.join(', '),why:'Needs Keep upgrade '+ROMAN[tier],off:true,act:()=>{}})
     if(one.queue.length) out.push({k:'c'+one.queue.length,label:'Cancel last',sub:'Refunds cost',act:()=>cancelLast(0,one)});
   }
   return out;
@@ -1898,7 +1969,8 @@ const HELP=`<ul>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
-<li><b>Grow:</b> you start with one goblin; train more at the Keep. Farms raise supply up to the army limit of 40. Upgrading the Keep raises the limit to 60, then 80. The Training Ground makes troops, the Tavern summons your leader, the Forge upgrades your army.</li>
+<li><b>Grow:</b> you start with one goblin; train more at the Keep. Farms raise supply up to the army limit of 40. The Training Ground makes troops, the Forge researches upgrades.</li>
+<li><b>Science:</b> the Keep sets your tier. Tier 1: warriors, marksmen, the first weapons and armour, goblin packs. Keep upgrade I (tier 2, limit 60) opens towers, the Tavern and your leader, mages, and more Forge research. Keep upgrade II (tier 3, limit 80) opens the last. A locked button says what it needs. The AI follows the same tree.</li>
 </ul>`;
 // A small picture of a map for the start card: it builds the map with a fixed seed, draws it, and puts the running game back.
 function drawMapThumb(c,id){
@@ -2053,7 +2125,7 @@ function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+1
 
 /* ---------- boot and main loop ---------- */
 function boot(seed,level,map,size){
-  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size;newGame(seed,ui.level,map,ui.size);G.players[0].leader=ui.leader||null;
+  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size;newGame(seed,ui.level,map,ui.size,ui.maxTier);G.players[0].leader=ui.leader||null;
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from chain for the connected wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
@@ -2084,7 +2156,7 @@ if(HAS_DOM){
 }
 // headless and debugging handle
 globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.round(sec/STEP);for(let i=0;i<n&&!G.over;i++)tick(STEP)},
-  train,research,build,gatherOre,gatherTimberNear,sendWave,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
+  train,research,build,RESEARCH,tierOf,unitLock,bldLock,researchLock,supplyMax,gatherOre,gatherTimberNear,sendWave,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
   sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted},findPathAdj};
 </script>
 </body>
