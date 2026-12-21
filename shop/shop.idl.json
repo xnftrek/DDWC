@@ -1,5 +1,5 @@
 {
-  "address": "BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa",
+  "address": "11111111111111111111111111111111",
   "metadata": {
     "name": "shop",
     "version": "0.1.0",
@@ -24,18 +24,13 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103]
+                "value": [99, 111, 110, 102, 105, 103, 50]
               }
             ]
           }
         },
         {
           "name": "mint",
-          "writable": false,
-          "signer": false
-        },
-        {
-          "name": "collection",
           "writable": false,
           "signer": false
         },
@@ -48,7 +43,15 @@
       ],
       "args": [
         {
-          "name": "unlock_price",
+          "name": "slot_first",
+          "type": "u64"
+        },
+        {
+          "name": "slot_next",
+          "type": "u64"
+        },
+        {
+          "name": "max_slots",
           "type": "u64"
         },
         {
@@ -56,11 +59,15 @@
           "type": "u64"
         },
         {
-          "name": "upgrade_step",
+          "name": "max_level",
           "type": "u64"
         },
         {
-          "name": "max_level",
+          "name": "pack_price",
+          "type": "u64"
+        },
+        {
+          "name": "pack_size",
           "type": "u64"
         }
       ]
@@ -85,7 +92,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103]
+                "value": [99, 111, 110, 102, 105, 103, 50]
               }
             ]
           }
@@ -93,7 +100,15 @@
       ],
       "args": [
         {
-          "name": "unlock_price",
+          "name": "slot_first",
+          "type": "u64"
+        },
+        {
+          "name": "slot_next",
+          "type": "u64"
+        },
+        {
+          "name": "max_slots",
           "type": "u64"
         },
         {
@@ -101,11 +116,15 @@
           "type": "u64"
         },
         {
-          "name": "upgrade_step",
+          "name": "max_level",
           "type": "u64"
         },
         {
-          "name": "max_level",
+          "name": "pack_price",
+          "type": "u64"
+        },
+        {
+          "name": "pack_size",
           "type": "u64"
         }
       ]
@@ -127,7 +146,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [112, 108, 97, 121, 101, 114]
+                "value": [112, 108, 97, 121, 101, 114, 50]
               },
               {
                 "kind": "account",
@@ -146,86 +165,11 @@
       "args": []
     },
     {
-      "name": "unlock_hero",
+      "name": "buy_slot",
       "discriminator": [3],
       "accounts": [
         {
           "name": "user",
-          "writable": true,
-          "signer": true
-        },
-        {
-          "name": "config",
-          "writable": true,
-          "signer": false,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103]
-              }
-            ]
-          }
-        },
-        {
-          "name": "mint",
-          "writable": true,
-          "signer": false,
-          "relations": [
-            "config"
-          ]
-        },
-        {
-          "name": "gold",
-          "writable": true,
-          "signer": false
-        },
-        {
-          "name": "hero",
-          "writable": false,
-          "signer": false
-        },
-        {
-          "name": "unlock",
-          "writable": true,
-          "signer": false,
-          "pda": {
-            "seeds": [
-              {
-                "kind": "const",
-                "value": [104, 101, 114, 111]
-              },
-              {
-                "kind": "account",
-                "path": "user"
-              },
-              {
-                "kind": "account",
-                "path": "hero"
-              }
-            ]
-          }
-        },
-        {
-          "name": "token",
-          "writable": false,
-          "signer": false
-        },
-        {
-          "name": "system",
-          "writable": false,
-          "signer": false,
-          "address": "11111111111111111111111111111111"
-        }
-      ],
-      "args": []
-    },
-    {
-      "name": "buy_upgrade",
-      "discriminator": [4],
-      "accounts": [
-        {
-          "name": "user",
           "writable": false,
           "signer": true
         },
@@ -237,7 +181,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103]
+                "value": [99, 111, 110, 102, 105, 103, 50]
               }
             ]
           }
@@ -263,7 +207,67 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [112, 108, 97, 121, 101, 114]
+                "value": [112, 108, 97, 121, 101, 114, 50]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token",
+          "writable": false,
+          "signer": false
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "buy_upgrade",
+      "discriminator": [4],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": false,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103, 50]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "signer": false,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "gold",
+          "writable": true,
+          "signer": false
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 108, 97, 121, 101, 114, 50]
               },
               {
                 "kind": "account",
@@ -284,6 +288,66 @@
           "type": "u8"
         }
       ]
+    },
+    {
+      "name": "buy_towers",
+      "discriminator": [5],
+      "accounts": [
+        {
+          "name": "user",
+          "writable": false,
+          "signer": true
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103, 50]
+              }
+            ]
+          }
+        },
+        {
+          "name": "mint",
+          "writable": true,
+          "signer": false,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "gold",
+          "writable": true,
+          "signer": false
+        },
+        {
+          "name": "player",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [112, 108, 97, 121, 101, 114, 50]
+              },
+              {
+                "kind": "account",
+                "path": "user"
+              }
+            ]
+          }
+        },
+        {
+          "name": "token",
+          "writable": false,
+          "signer": false
+        }
+      ],
+      "args": []
     }
   ],
   "accounts": [
@@ -294,10 +358,6 @@
     {
       "name": "Player",
       "discriminator": [205, 222, 112, 7, 165, 155, 206, 218]
-    },
-    {
-      "name": "Unlock",
-      "discriminator": [187, 122, 21, 254, 7, 157, 241, 10]
     }
   ],
   "events": [
@@ -419,33 +479,23 @@
     },
     {
       "code": 6000,
-      "name": "NotAnAsset",
-      "msg": "The hero account isn't a Metaplex Core asset."
-    },
-    {
-      "code": 6001,
-      "name": "NotYourHero",
-      "msg": "The signer doesn't own that hero."
-    },
-    {
-      "code": 6002,
-      "name": "WrongCollection",
-      "msg": "The hero isn't in the collection this shop serves."
-    },
-    {
-      "code": 6003,
       "name": "NoSuchTrack",
       "msg": "There is no such upgrade track."
     },
     {
-      "code": 6004,
+      "code": 6001,
       "name": "MaxLevel",
       "msg": "That track is already at the highest level."
     },
     {
-      "code": 6005,
+      "code": 6002,
+      "name": "MaxSlots",
+      "msg": "Every hero slot is already bought."
+    },
+    {
+      "code": 6003,
       "name": "BadPrices",
-      "msg": "A price or level limit that makes no sense."
+      "msg": "A price or limit that makes no sense."
     }
   ],
   "types": [
@@ -467,11 +517,15 @@
             "type": "pubkey"
           },
           {
-            "name": "collection",
-            "type": "pubkey"
+            "name": "slot_first",
+            "type": "u64"
           },
           {
-            "name": "unlock_price",
+            "name": "slot_next",
+            "type": "u64"
+          },
+          {
+            "name": "max_slots",
             "type": "u64"
           },
           {
@@ -479,11 +533,15 @@
             "type": "u64"
           },
           {
-            "name": "upgrade_step",
+            "name": "max_level",
             "type": "u64"
           },
           {
-            "name": "max_level",
+            "name": "pack_price",
+            "type": "u64"
+          },
+          {
+            "name": "pack_size",
             "type": "u64"
           },
           {
@@ -491,11 +549,7 @@
             "type": "u64"
           },
           {
-            "name": "unlocks",
-            "type": "u64"
-          },
-          {
-            "name": "upgrades",
+            "name": "purchases",
             "type": "u64"
           }
         ]
@@ -511,10 +565,6 @@
         "kind": "struct",
         "fields": [
           {
-            "name": "owner",
-            "type": "pubkey"
-          },
-          {
             "name": "levels",
             "type": {
               "array": [
@@ -524,28 +574,16 @@
             }
           },
           {
-            "name": "burned",
+            "name": "slots",
             "type": "u64"
-          }
-        ]
-      }
-    },
-    {
-      "name": "Unlock",
-      "serialization": "bytemuck",
-      "repr": {
-        "kind": "c"
-      },
-      "type": {
-        "kind": "struct",
-        "fields": [
-          {
-            "name": "owner",
-            "type": "pubkey"
           },
           {
-            "name": "hero",
-            "type": "pubkey"
+            "name": "towers",
+            "type": "u64"
+          },
+          {
+            "name": "burned",
+            "type": "u64"
           }
         ]
       }

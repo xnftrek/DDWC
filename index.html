@@ -2314,7 +2314,7 @@ function startScreen(){
   <p class="note">${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' levels won. Next: '+cn+' · '+CAMPAIGN[cn-1].name+'.':'Twelve levels on four maps, and a bonus after each map.'}</p>
   <h3 class="cz" style="margin:16px 0 6px">Free play</h3><h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'You are blue, the AI is red'}</h2>`}
   ${HD?`<div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
-  <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
+  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
   ${LA?'':`<h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>`}
   ${ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Destroy the red Keep, or have more buildings standing at 3:00.</p><div id="pgDeck"></div>
   ${(ui.pgLaunch?[ui.pgLaunch.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
@@ -2357,9 +2357,17 @@ function walletUi(){
   let list=[], shop=null, pick=null, busy=false;      // list: [{slot,addr,play}] (addr is null when it came from the snapshot)
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
   const connected=()=>!!(LIVE&&LIVE.address&&LIVE.address===ui.wallet);
-  // One house leader is free for everyone. Any other hero must be unlocked in the shop by a connected wallet.
+  // One house leader is free for everyone. A wallet's own heroes need at least one hero slot from the Gold shop.
+  // What a wallet has bought is read from the chain by its address alone, so a pasted address gets its purchases with no connection.
   const HOUSE=1816;                                    // slot of Warrior #1816
-  const usable=h=>h.slot===HOUSE||!!(connected()&&shop&&shop.unlocked.has(h.addr));
+  const usable=h=>h.slot===HOUSE||!!(shop&&shop.slots>=1);
+  const TOWERS_PER_MATCH=5, usedKey=()=>'ddwc.towers.'+ui.wallet;
+  const towersUsed=()=>{try{return Math.max(0,+localStorage.getItem(usedKey())||0)}catch(_){return 0}};
+  const towersLeft=()=>shop?Math.max(0,shop.towers-towersUsed()):0;
+  // the Gold side of the spending hooks: hero slots for The Gauntlet, supply towers for tower defence
+  const applyShop=()=>{ui.shop=shop?shop.levels.slice():null;ui.heroSlots=Math.max(1,shop?shop.slots:0);
+    ui.supplies={towers:Math.min(TOWERS_PER_MATCH,towersLeft()),heroSlots:ui.heroSlots};
+    ui.towerSpent=n=>{if(!shop||n<=0)return;try{localStorage.setItem(usedKey(),towersUsed()+n)}catch(_){}ui.supplies.towers=Math.min(TOWERS_PER_MATCH,towersLeft())}};
   const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
   const msg=t=>{$('wMsg').textContent=t};
   function showSel(){
@@ -2367,9 +2375,7 @@ function walletUi(){
     if(!L){$('wSel').innerHTML='';return}
     const cls=HD.cls[L.slot]; let lock='';
     if(L.slot===HOUSE) lock=' · free leader';
-    else if(!connected()) lock='<br><span class="warn">Locked.</span> '+(LIVE?'Connect a wallet and unlock this hero in the Gold shop.':'Unlocking needs the game site and a connected wallet.');
-    else if(shop) lock=shop.unlocked.has(L.addr)?' · unlocked':!shop.asset.has(L.addr)?'<br><span class="warn">Locked. This hero has no test copy on devnet yet.</span>'
-      :`<br><span class="warn">Locked.</span> <button class="buy" id="wUnlock" ${busy||(shop.gold||0)<shop.prices.unlock?'disabled':''}>Unlock for ${fmt(shop.prices.unlock)}<span class="coin"></span></button>`;
+    else if(!usable(L)) lock='<br><span class="warn">Locked.</span> '+(LIVE?'Your own heroes need a hero slot from the Gold shop'+(shop?' ('+fmt(shop.prices.slotFirst)+' Gold for the first).':'.'):'Your own heroes need the game site and the Gold shop.');
     $('wSel').innerHTML=`<span class="tile" style="${tileCss(L.slot,52)}"></span><span><b>${ui.leader?'Leader':'Hero'}: #${HD.num[L.slot]} · ${CLS_NAME[cls]}</b><br>${CLS_UNIT[cls]==='hero_merchant'?'Economy leader: goblins carry more':'Fights with a damage aura'}${L.play?' · in play in DeFi Dungeons, +10%':' · not in play, no bonus'}${lock}</span>`;
   }
   function showGrid(){
@@ -2378,17 +2384,20 @@ function walletUi(){
   }
   function showShop(){
     if(!LIVE||!shop){$('wShop').innerHTML='';return}
-    const c=connected(), pr=shop.prices;
+    const c=connected(), pr=shop.prices, have=shop.gold||0, sp=shop.slotPrice, left=towersLeft();
+    const row=(icon,name,dots,note,what,price)=>`<div class="tr"><span>${icon}<span><b>${name}</b> <i>${dots}</i><br><small>${note}</small></span></span><button class="buy" data-w="${what}" ${!c||price==null||busy||have<price?'disabled':''}>${price==null?'Maxed':fmt(price)+'<span class="coin"></span>'}</button></div>`;
+    const ic=u=>`<span class="ic" style="background-image:url(${u})"></span>`, dots=(n,m)=>'●'.repeat(n)+'○'.repeat(Math.max(0,m-n));
     $('wShop').innerHTML=`<div class="shop"><div class="sh"><b>Gold shop</b> · ${LIVE.cluster} test${c?' · '+(shop.gold==null?'no test Gold in this wallet':fmt(shop.gold)+' test Gold'):' · connect to buy'}</div>`+
-      LIVE.TRACKS.map((t,i)=>{const l=shop.levels[i],price=pr.base+pr.step*l;
-        return `<div class="tr"><span><span class="ic" style="background-image:url(dd/s${i}.png)"></span><span><b>${t.name}</b> <i>${'●'.repeat(l)}${'○'.repeat(Math.max(0,pr.max-l))}</i><br><small>${t.note}</small></span></span><button class="buy" data-t="${i}" ${!c||l>=pr.max||busy||(shop.gold||0)<price?'disabled':''}>${l>=pr.max?'Maxed':fmt(price)+'<span class="coin"></span>'}</button></div>`}).join('')+
-      `<p class="note">${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'Levels shown belong to this wallet. They only apply in a match once the wallet is connected.'}</p></div>`;
+      row(ic('dd/coin.png'),'Hero slots',dots(shop.slots,pr.maxSlots),'Field one more of your own heroes: your leader, and cards in The Gauntlet','slot',sp)+
+      LIVE.TRACKS.map((t,i)=>row(ic('dd/s'+i+'.png'),t.name,dots(shop.levels[i],pr.max),t.note,i,shop.levelPrice(shop.levels[i]))).join('')+
+      row(ic('dd/coin.png'),'Supply towers',left?left+' left':'',pr.packSize+' free towers for tower defence, up to '+TOWERS_PER_MATCH+' a match','towers',pr.pack)+
+      `<p class="note">Gold burned in DDWC so far: <b>${fmt(shop.totalBurned)}</b>${shop.burned?' · by this wallet: <b>'+fmt(shop.burned)+'</b>':''}.<br>${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'What this wallet has bought already applies in your matches. Connect it only to buy more.'}</p></div>`;
   }
   async function refreshShop(){
     if(!LIVE||!ui.wallet) return;
-    try{shop=await LIVE.shop(ui.wallet,list.filter(h=>h.addr).map(h=>h.addr))}
-    catch(e){shop=null;ui.shop=null;showGrid();showSel();$('wShop').innerHTML=`<p class="note">Gold shop unavailable: ${esc(e.message)}</p>`;return}
-    ui.shop=connected()?shop.levels.slice():null;
+    try{shop=await LIVE.shop(ui.wallet)}
+    catch(e){shop=null;applyShop();showGrid();showSel();$('wShop').innerHTML=`<p class="note">Gold shop unavailable: ${esc(e.message)}</p>`;return}
+    applyShop();
     showGrid();showSel();showShop();
   }
   function fromSnapshot(w){
@@ -2399,7 +2408,7 @@ function walletUi(){
   async function load(){
     const w=inp.value.trim();
     try{localStorage.setItem('ddwc.wallet',w)}catch(_){}
-    list=[];shop=null;pick=null;ui.wallet=w;ui.shop=null;withHouse();showGrid();showSel();showShop();
+    list=[];shop=null;pick=null;ui.wallet=w;applyShop();withHouse();showGrid();showSel();showShop();
     if(!w){msg('Paste a wallet address first.');return}
     if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(w)){msg('That does not look like a Solana wallet address.');return}
     let src='';
@@ -2412,7 +2421,7 @@ function walletUi(){
     else{
       list.sort((a,b)=>order.indexOf(HD.cls[a.slot])-order.indexOf(HD.cls[b.slot])||HD.num[a.slot]-HD.num[b.slot]);
       const cnt={};for(const h of list)if(h.addr!==null||h.slot!==HOUSE||n===list.length)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
-      msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Warrior #1816 is free; the others unlock in the Gold shop.'+src);
+      msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Warrior #1816 is free; your own heroes need a hero slot from the Gold shop.'+src);
     }
     showGrid();await refreshShop();
   }
@@ -2428,8 +2437,8 @@ function walletUi(){
   };
   $('wGrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pick=list[+b.dataset.i];
     for(const x of $('wGrid').children)x.classList.toggle('on',x===b);showSel()});
-  $('wSel').addEventListener('click',e=>{if(e.target.id==='wUnlock'&&pick){const h=pick;act(()=>LIVE.unlock(h.addr),'Hero #'+HD.num[h.slot]+' unlocked.')}});
-  $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const t=+b.dataset.t;act(()=>LIVE.buy(t),LIVE.TRACKS[t].name+' upgraded.')});
+  $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const w=b.dataset.w;
+    if(w==='slot')act(()=>LIVE.buy('slot'),'Hero slot bought.');else if(w==='towers')act(()=>LIVE.buy('towers'),'Supply towers bought.');else act(()=>LIVE.buy(+w),LIVE.TRACKS[+w].name+' upgraded.')});
   withHouse();showGrid();showSel(); if(inp.value) load();
 }
 function hudArt(){                                  // pixel icons for ore, timber and supply, used in the bar, the costs and the cards
@@ -2449,6 +2458,7 @@ function bindHud(){
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
+    if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
     if(type==='over'&&G.cards){sfx(e.winner===0?'victory':'defeat');pgEndCard(e)}
     else if(type==='extra') toast('Level at 3:00. Extra time: the first building to fall decides');
     else if(type==='card'){}
@@ -2748,8 +2758,8 @@ function boot(seed,level,map,size,rules,maxTier){
   ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';
   if(!rules){if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size}
   rules=Object.assign({},rules,MAPS[map]&&MAPS[map].td?{freeTowers:ui.supplies.towers}:null);
-  newGame(seed,ui.level,map,rules.cap?size:ui.size,maxTier||ui.maxTier,rules);G.players[0].leader=ui.leader||null;
-  if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from chain for the connected wallet
+  newGame(seed,ui.level,map,rules.cap?size:ui.size,maxTier||ui.maxTier,rules);G.players[0].leader=ui.leader||null;ui.towerFree=G.freeTowers|0;
+  if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from the chain for the loaded wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
 ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;

@@ -13,16 +13,13 @@ const C={
   team:'6CNDzDvwfPvRDJmEcKmAN7RSNzGLhEELe4AgdN79RswZ',
   program:'BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa',        // DDWC shop, devnet
   mint:'FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk',           // test Gold, devnet
-  collection:'GTVY482tjyYfN9s4YWrXi8J9dsC3SZycofFVcrrQ9kYh',     // test hero copies, devnet
-  mirror:true,   // devnet: a hero is represented by a test copy whose name is the real hero's address. Mainnet: false.
   core:'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d',
   token:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   ata:'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
   system:'11111111111111111111111111111111'
 };
 const GOLD=1e9, CONF={commitment:'confirmed'}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const ERR={0x1770:'That is not a hero asset',0x1771:'That hero is not in this wallet',0x1772:'That hero is not from the right collection',
-           0x1773:'No such upgrade',0x1774:'Already at the top level',0x1775:'Bad prices',1:'Not enough Gold'};
+const ERR={0x1770:'No such upgrade',0x1771:'Already at the top level',0x1772:'Every hero slot is already bought',0x1773:'Bad prices',1:'Not enough Gold'};
 function explain(msg){
   msg=String(msg||'');
   const m=msg.match(/custom program error: 0x([0-9a-f]+)/i)||msg.match(/"Custom":\s*(\d+)/);
@@ -92,28 +89,21 @@ const web3=()=>w3p||(w3p=new Promise((res,rej)=>{const s=document.createElement(
   s.onload=()=>res(window.solanaWeb3);s.onerror=()=>{w3p=null;rej(new Error('Could not load the Solana library'))};document.head.appendChild(s)}));
 const enc=new TextEncoder();
 let S=null;       // keys and state for the wallet last read
-async function shop(wallet,heroAddrs){
+// Everything a wallet has bought is one small record. Reading it needs no connection, only the address.
+async function shop(wallet){
   const W=await web3(), PK=W.PublicKey, P=new PK(C.program), user=new PK(wallet);
   const pda=(...s)=>PK.findProgramAddressSync(s,P)[0];
-  const config=pda(enc.encode('config')), player=pda(enc.encode('player'),user.toBytes());
+  const config=pda(enc.encode('config2')), player=pda(enc.encode('player2'),user.toBytes());
   const gold=PK.findProgramAddressSync([user.toBytes(),new PK(C.token).toBytes(),new PK(C.mint).toBytes()],new PK(C.ata))[0];
   const [cfg,pl,tk]=await accounts([config.toBase58(),player.toBase58(),gold.toBase58()]);
   if(!cfg) throw new Error('The shop is not set up on '+C.cluster);
-  const prices={unlock:u64(cfg,104)/GOLD,base:u64(cfg,112)/GOLD,step:u64(cfg,120)/GOLD,max:u64(cfg,128)};
-  const levels=pl?[0,1,2,3].map(i=>u64(pl,40+8*i)):[0,0,0,0];
-  // which asset stands for each hero
-  const asset=new Map();
-  if(C.mirror){
-    const r=await rpc(C.shopRpc,'getProgramAccounts',[C.core,{encoding:'base64',commitment:'confirmed',filters:[{memcmp:{offset:1,bytes:wallet}},{memcmp:{offset:34,bytes:C.collection}}]}]);
-    for(const a of r){const d=bytes(a.account.data[0]); if(d[0]!==1||d[33]!==2) continue;
-      const n=new DataView(d.buffer).getUint32(66,true); asset.set(new TextDecoder().decode(d.subarray(70,70+n)),a.pubkey)}
-  }else for(const h of heroAddrs) asset.set(h,h);
-  const have=heroAddrs.filter(h=>asset.has(h));
-  const recs=have.map(h=>pda(enc.encode('hero'),user.toBytes(),new PK(asset.get(h)).toBytes()).toBase58());
-  const got=await accounts(recs), unlocked=new Set(have.filter((h,i)=>got[i]));
-  S={wallet,user,P,config,player,gold,joined:!!pl,asset,PK,W};
-  return {gold:tk?u64(tk,64)/GOLD:null,levels,burned:pl?u64(pl,72)/GOLD:0,prices,joined:!!pl,unlocked,asset,
-          totalBurned:u64(cfg,136)/GOLD};
+  const prices={slotFirst:u64(cfg,72)/GOLD,slotNext:u64(cfg,80)/GOLD,maxSlots:u64(cfg,88),base:u64(cfg,96)/GOLD,max:u64(cfg,104),pack:u64(cfg,112)/GOLD,packSize:u64(cfg,120)};
+  const levels=pl?[0,1,2,3].map(i=>u64(pl,8+8*i)):[0,0,0,0], slots=pl?u64(pl,40):0;
+  S={wallet,user,P,config,player,gold,joined:!!pl,PK,W};
+  return {gold:tk?u64(tk,64)/GOLD:null,levels,slots,towers:pl?u64(pl,48):0,burned:pl?u64(pl,56)/GOLD:0,prices,joined:!!pl,
+          slotPrice:slots>=prices.maxSlots?null:slots===0?prices.slotFirst:prices.slotNext*2**(slots-1),
+          levelPrice:l=>l>=prices.max?null:prices.base*2**l,
+          totalBurned:u64(cfg,128)/GOLD,purchases:u64(cfg,136)};
 }
 
 /* ---- wallet ---- */
@@ -145,20 +135,16 @@ async function send(ixs){
 }
 const m=(pubkey,w,s)=>({pubkey,isWritable:!!w,isSigner:!!s});
 function ix(tag,args,keys){return new S.W.TransactionInstruction({programId:S.P,keys,data:Uint8Array.from([tag,...args])})}
-function unlock(heroAddr){
-  const a=S&&S.asset.get(heroAddr); if(!a) return Promise.reject(new Error('This hero has no test copy on devnet'));
-  const PK=S.PK, hero=new PK(a), rec=PK.findProgramAddressSync([enc.encode('hero'),S.user.toBytes(),hero.toBytes()],S.P)[0];
-  return send([ix(3,[],[m(S.user,1,1),m(S.config,1),m(new PK(C.mint),1),m(S.gold,1),m(hero),m(rec,1),m(new PK(C.token)),m(new PK(C.system))])]);
-}
-function buy(track){
+// what: 'slot' (one more hero slot), 'towers' (one pack of supply towers), or an upgrade track 0..3
+function buy(what){
   if(!S) return Promise.reject(new Error('Connect a wallet first'));
-  const PK=S.PK, ixs=[];
-  if(!S.joined) ixs.push(ix(2,[],[m(S.user,1,1),m(S.player,1),m(new PK(C.system))]));     // first purchase creates the player record
-  ixs.push(ix(4,[track],[m(S.user,0,1),m(S.config,1),m(new PK(C.mint),1),m(S.gold,1),m(S.player,1),m(new PK(C.token))]));
+  const PK=S.PK, ixs=[], keys=[m(S.user,0,1),m(S.config,1),m(new PK(C.mint),1),m(S.gold,1),m(S.player,1),m(new PK(C.token))];
+  if(!S.joined) ixs.push(ix(2,[],[m(S.user,1,1),m(S.player,1),m(new PK(C.system))]));     // the first purchase creates the player record, in the same transaction
+  ixs.push(what==='slot'?ix(3,[],keys):what==='towers'?ix(5,[],keys):ix(4,[what],keys));
   return send(ixs);
 }
 async function addresses(){const m=await slots(),out=[];for(const [k,v] of m)out[v]=k;return out}
-const L=window.DDWC_LIVE={cluster:C.cluster,address:null,addresses,hasWallet:()=>!!provider(),connect,heroes,shop,unlock,buy,
+const L=window.DDWC_LIVE={cluster:C.cluster,address:null,addresses,hasWallet:()=>!!provider(),connect,heroes,shop,buy,
   TRACKS:[{name:'Combat',note:'+5% damage per level'},{name:'Vitality',note:'+5% troop health per level'},
           {name:'Fortune',note:'Goblins carry 1 more per level'},{name:'Luck',note:'2% per level to fell an ordinary troop in one strike'}]};
 })();
