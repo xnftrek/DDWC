@@ -3,781 +3,781 @@
  "campaign 1": {
   "end": "won",
   "how": null,
-  "t": 314.9,
+  "t": 337.27,
   "units": [
    22,
-   2
+   1
   ],
-  "fp": "7df151e687e8d599"
+  "fp": "17627d599c0b2810"
  },
  "campaign 10": {
   "end": "won",
   "how": null,
-  "t": 437.83,
+  "t": 469.17,
   "units": [
    39,
-   0
+   2
   ],
-  "fp": "fd9f5d64314ab767"
+  "fp": "ec4c36e12e22da63"
  },
  "campaign 5": {
   "end": "won",
   "how": null,
-  "t": 390.63,
+  "t": 413.6,
   "units": [
    40,
-   0
+   1
   ],
-  "fp": "de988b52a57bc986"
+  "fp": "9522749e935e28b5"
  },
  "gauntlet easy": {
+  "end": "won",
+  "how": "keep",
+  "t": 161.67,
+  "units": [
+   5,
+   3
+  ],
+  "fp": "07cf137a642f48a2"
+ },
+ "gauntlet hard": {
+  "end": "won",
+  "how": "keep",
+  "t": 190.23,
+  "units": [
+   6,
+   1
+  ],
+  "fp": "df65dfa520bcaa2b"
+ },
+ "gauntlet normal": {
   "end": "won",
   "how": "time",
   "t": 180.03,
   "units": [
    4,
-   3
+   4
   ],
-  "fp": "ccb90e8ee2fa1a1c"
- },
- "gauntlet hard": {
-  "end": "won",
-  "how": "keep",
-  "t": 186.6,
-  "units": [
-   5,
-   2
-  ],
-  "fp": "6a2235ea497b2d61"
- },
- "gauntlet normal": {
-  "end": "lost",
-  "how": "keep",
-  "t": 168.03,
-  "units": [
-   8,
-   3
-  ],
-  "fp": "0be8982bc5d6eaa3"
+  "fp": "b2bf90753460c57e"
  },
  "ladder 1": {
   "end": "won",
   "how": "keep",
-  "t": 120.57,
+  "t": 181.13,
   "units": [
-   2,
-   2
+   8,
+   1
   ],
-  "fp": "f5a88fec351739c5"
+  "fp": "30d27eb8ca75c6e3"
  },
  "ladder 10": {
   "end": "lost",
   "how": "first",
-  "t": 27.7,
+  "t": 30.67,
   "units": [
    1,
    10
   ],
-  "fp": "4c5322c270a52c45"
+  "fp": "ff3c1b2c89774883"
  },
  "ladder 11": {
-  "end": "won",
-  "how": "keep",
-  "t": 121.47,
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
   "units": [
-   4,
-   0
+   3,
+   4
   ],
-  "fp": "67d3186728b0885c"
+  "fp": "7824642430e40a12"
  },
  "ladder 12": {
   "end": "lost",
-  "how": "keep",
-  "t": 235.47,
+  "how": "time",
+  "t": 180.03,
   "units": [
-   5,
-   3
+   2,
+   5
   ],
-  "fp": "d6ded592087a6b35"
+  "fp": "33c01759383437fc"
  },
  "ladder 13": {
   "end": "lost",
   "how": "keep",
-  "t": 144.17,
+  "t": 209.93,
   "units": [
-   2,
-   1
+   8,
+   8
   ],
-  "fp": "fe5ef4cc5302e2ae"
+  "fp": "43c7dfb355c7686d"
  },
  "ladder 14": {
   "end": "lost",
-  "how": "keep",
-  "t": 166.33,
+  "how": "time",
+  "t": 180.03,
   "units": [
-   6,
-   7
+   1,
+   5
   ],
-  "fp": "1abe2d8de672dfdb"
+  "fp": "55067d430a838be7"
  },
  "ladder 15": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   1,
-   4
+   0,
+   6
   ],
-  "fp": "7b76193b0924150c"
+  "fp": "67a63f09744b9465"
  },
  "ladder 16": {
-  "end": "won",
-  "how": "time",
-  "t": 180.03,
+  "end": "lost",
+  "how": "keep",
+  "t": 212.23,
   "units": [
    3,
-   2
+   5
   ],
-  "fp": "f4aa81d2e1366865"
+  "fp": "fdb2286507c4f862"
  },
  "ladder 2": {
   "end": "won",
   "how": "keep",
-  "t": 118.33,
+  "t": 210.47,
   "units": [
-   2,
-   7
+   4,
+   6
   ],
-  "fp": "70d4c142e409222a"
+  "fp": "b3b774df5faf7eb7"
  },
  "ladder 3": {
   "end": "won",
-  "how": "keep",
-  "t": 177.43,
-  "units": [
-   6,
-   4
-  ],
-  "fp": "0cf666d295450dea"
- },
- "ladder 4": {
-  "end": "lost",
   "how": "health",
   "t": 240.03,
   "units": [
    4,
-   2
+   4
   ],
-  "fp": "fe24668d0b3b5128"
+  "fp": "3ce5ce6cdcd9fe1e"
+ },
+ "ladder 4": {
+  "end": "won",
+  "how": "keep",
+  "t": 221.93,
+  "units": [
+   3,
+   5
+  ],
+  "fp": "1975dec48b39cfac"
  },
  "ladder 5": {
   "end": "lost",
   "how": "health",
   "t": 240.03,
   "units": [
-   2,
-   3
+   1,
+   4
   ],
-  "fp": "e9f8a95aa28ccec4"
+  "fp": "223dbb5062ec3065"
  },
  "ladder 6": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   2,
-   3
+   4,
+   2
   ],
-  "fp": "abb0c5d57172b9aa"
+  "fp": "43edecf278aee1a0"
  },
  "ladder 7": {
   "end": "won",
   "how": "keep",
-  "t": 82.2,
+  "t": 201.87,
   "units": [
-   2,
-   4
+   5,
+   7
   ],
-  "fp": "e759b27c6af317b4"
+  "fp": "1c8f5d3cbc203d16"
  },
  "ladder 8": {
   "end": "lost",
   "how": "keep",
-  "t": 149.47,
+  "t": 100.3,
   "units": [
-   1,
+   5,
    3
   ],
-  "fp": "fb9e909e96977fac"
+  "fp": "61e7acdb19bef040"
  },
  "ladder 9": {
   "end": "lost",
-  "how": "keep",
-  "t": 128,
+  "how": "time",
+  "t": 180.03,
   "units": [
    3,
-   2
+   4
   ],
-  "fp": "753c1a76fc7be94b"
+  "fp": "11bddfe1cfa0e176"
  },
  "ladder ash": {
   "end": "lost",
   "how": "keep",
-  "t": 91.03,
+  "t": 106.13,
   "units": [
-   4,
-   3
+   2,
+   8
   ],
-  "fp": "d621be32f08c8b9f"
+  "fp": "e901c5bd0fdf2223"
  },
  "ladder commoners": {
   "end": "lost",
-  "how": "health",
-  "t": 240.03,
-  "units": [
-   7,
-   3
-  ],
-  "fp": "cf4dda3b41a21232"
- },
- "ladder glass": {
-  "end": "lost",
   "how": "keep",
-  "t": 28.53,
+  "t": 222.03,
   "units": [
-   3,
+   2,
    5
   ],
-  "fp": "4ef3d4dacb085377"
+  "fp": "60c04304671f1017"
+ },
+ "ladder glass": {
+  "end": "won",
+  "how": "keep",
+  "t": 192.83,
+  "units": [
+   7,
+   4
+  ],
+  "fp": "bf9cc129f2f42dd1"
  },
  "ladder king": {
-  "end": "lost",
+  "end": "won",
   "how": "keep",
-  "t": 91.73,
+  "t": 221.13,
   "units": [
-   1,
+   6,
    12
   ],
-  "fp": "3906bff40421cdb5"
+  "fp": "150c092978b7d64b"
  },
  "ladder lightning": {
   "end": "lost",
   "how": "first",
-  "t": 21.63,
+  "t": 25.53,
   "units": [
-   3,
+   4,
    7
   ],
-  "fp": "1220f28519d28c93"
+  "fp": "1ef1b06db560fcd1"
  },
  "ladder mirror": {
-  "end": "won",
+  "end": "lost",
   "how": "keep",
-  "t": 188.13,
+  "t": 199.5,
   "units": [
-   7,
-   5
+   6,
+   2
   ],
-  "fp": "f53f17fc50e92a91"
+  "fp": "e506531b7f2599c7"
  },
  "ladder night": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   1,
-   4
+   2,
+   3
   ],
-  "fp": "804ae59a4de71866"
+  "fp": "5c24d988613add0d"
  },
  "ladder quiet": {
   "end": "won",
   "how": "keep",
-  "t": 120.57,
+  "t": 181.13,
   "units": [
-   2,
-   2
+   8,
+   1
   ],
-  "fp": "f5a88fec351739c5"
+  "fp": "30d27eb8ca75c6e3"
  },
  "ladder warden2": {
+  "end": "won",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   2
+  ],
+  "fp": "873ab759ff499db6"
+ },
+ "ladder winter": {
   "end": "lost",
   "how": "keep",
-  "t": 155.9,
+  "t": 147.47,
   "units": [
    6,
    5
   ],
-  "fp": "0b3aa063610ab01a"
- },
- "ladder winter": {
-  "end": "won",
-  "how": "keep",
-  "t": 167.7,
-  "units": [
-   7,
-   1
-  ],
-  "fp": "3550f41a7512bc98"
+  "fp": "e2cbbc078688493a"
  },
  "skirmish crags large easy": {
   "end": "won",
   "how": null,
-  "t": 441.9,
+  "t": 483.4,
   "units": [
    40,
    1
   ],
-  "fp": "9dc63f3cd5bbd3bb"
+  "fp": "8aee9f6929ed859e"
  },
  "skirmish crags large hard": {
   "end": "won",
   "how": null,
-  "t": 456.23,
+  "t": 514.3,
   "units": [
    40,
-   0
+   1
   ],
-  "fp": "228b4d07531bb62e"
+  "fp": "31e940faae9003c5"
  },
  "skirmish crags large normal": {
   "end": "won",
   "how": null,
-  "t": 447.4,
+  "t": 521.8,
   "units": [
    40,
-   1
+   0
   ],
-  "fp": "8738dac09558abaa"
+  "fp": "55336c6245d9ed07"
  },
  "skirmish crags medium easy": {
   "end": "won",
   "how": null,
-  "t": 419.87,
+  "t": 459.77,
   "units": [
-   38,
+   40,
    1
   ],
-  "fp": "5f8b7a1327b66d0c"
+  "fp": "ac6316f24eccce3a"
  },
  "skirmish crags medium hard": {
   "end": "won",
   "how": null,
-  "t": 427.1,
+  "t": 463.87,
   "units": [
-   37,
-   0
+   38,
+   1
   ],
-  "fp": "800db58919e6050f"
+  "fp": "7154ca1b12c52e74"
  },
  "skirmish crags medium normal": {
   "end": "won",
   "how": null,
-  "t": 423.3,
-  "units": [
-   37,
-   1
-  ],
-  "fp": "a93578a8f510b9a6"
- },
- "skirmish crags small easy": {
-  "end": "won",
-  "how": null,
-  "t": 409.03,
-  "units": [
-   37,
-   1
-  ],
-  "fp": "56d01d2b6144a391"
- },
- "skirmish crags small hard": {
-  "end": "won",
-  "how": null,
-  "t": 415.13,
-  "units": [
-   36,
-   0
-  ],
-  "fp": "85a03d381ec102cd"
- },
- "skirmish crags small normal": {
-  "end": "won",
-  "how": null,
-  "t": 408.07,
-  "units": [
-   36,
-   1
-  ],
-  "fp": "2503520b58e8a46f"
- },
- "skirmish deepwood large easy": {
-  "end": "won",
-  "how": null,
-  "t": 513.23,
-  "units": [
-   40,
-   1
-  ],
-  "fp": "90ca6921ac3be606"
- },
- "skirmish deepwood large hard": {
-  "end": "won",
-  "how": null,
-  "t": 470.13,
-  "units": [
-   40,
-   2
-  ],
-  "fp": "bd4ce5644cb5732f"
- },
- "skirmish deepwood large normal": {
-  "end": "won",
-  "how": null,
-  "t": 517.5,
-  "units": [
-   40,
-   1
-  ],
-  "fp": "3f4fa95f8ef4699f"
- },
- "skirmish deepwood medium easy": {
-  "end": "won",
-  "how": null,
-  "t": 439,
-  "units": [
-   36,
-   1
-  ],
-  "fp": "a3350124a067ee78"
- },
- "skirmish deepwood medium hard": {
-  "end": "won",
-  "how": null,
-  "t": 443.73,
-  "units": [
-   36,
-   1
-  ],
-  "fp": "632ae078dd5c2e96"
- },
- "skirmish deepwood medium normal": {
-  "end": "won",
-  "how": null,
-  "t": 449.57,
-  "units": [
-   38,
-   0
-  ],
-  "fp": "8178318be1e21a0f"
- },
- "skirmish deepwood small easy": {
-  "end": "won",
-  "how": null,
-  "t": 433.97,
-  "units": [
-   36,
-   1
-  ],
-  "fp": "c1ee6c6e9449b675"
- },
- "skirmish deepwood small hard": {
-  "end": "won",
-  "how": null,
-  "t": 442.83,
-  "units": [
-   35,
-   0
-  ],
-  "fp": "351e15279a8762dc"
- },
- "skirmish deepwood small normal": {
-  "end": "won",
-  "how": null,
-  "t": 433.97,
-  "units": [
-   35,
-   1
-  ],
-  "fp": "e9fe29d099b7f8ea"
- },
- "skirmish divide large easy": {
-  "end": "won",
-  "how": null,
-  "t": 425.6,
-  "units": [
-   40,
-   1
-  ],
-  "fp": "8468b3aeea6a8dc4"
- },
- "skirmish divide large hard": {
-  "end": "won",
-  "how": null,
-  "t": 431.73,
-  "units": [
-   38,
-   1
-  ],
-  "fp": "31f002e23b4092b3"
- },
- "skirmish divide large normal": {
-  "end": "won",
-  "how": null,
-  "t": 420.4,
-  "units": [
-   40,
-   1
-  ],
-  "fp": "4b5dc50377348578"
- },
- "skirmish divide medium easy": {
-  "end": "won",
-  "how": null,
-  "t": 389.17,
-  "units": [
-   36,
-   1
-  ],
-  "fp": "5a80614b9a9fec6f"
- },
- "skirmish divide medium hard": {
-  "end": "won",
-  "how": null,
-  "t": 412.43,
-  "units": [
-   34,
-   5
-  ],
-  "fp": "1fd29b87b5655715"
- },
- "skirmish divide medium normal": {
-  "end": "won",
-  "how": null,
-  "t": 399.9,
-  "units": [
-   37,
-   1
-  ],
-  "fp": "160abdd0a9966bfa"
- },
- "skirmish divide small easy": {
-  "end": "won",
-  "how": null,
-  "t": 386.33,
-  "units": [
-   35,
-   3
-  ],
-  "fp": "f21930e002c95165"
- },
- "skirmish divide small hard": {
-  "end": "won",
-  "how": null,
-  "t": 389.67,
-  "units": [
-   34,
-   1
-  ],
-  "fp": "ef2130c4e0f0f154"
- },
- "skirmish divide small normal": {
-  "end": "won",
-  "how": null,
-  "t": 393.73,
-  "units": [
-   35,
-   0
-  ],
-  "fp": "6bc6c723ffc6adbb"
- },
- "skirmish wildwood large easy": {
-  "end": "won",
-  "how": null,
-  "t": 419.37,
+  "t": 455.43,
   "units": [
    39,
    1
   ],
-  "fp": "fd82d957f92d0bfc"
+  "fp": "e682e2e5b2aa84ef"
+ },
+ "skirmish crags small easy": {
+  "end": "won",
+  "how": null,
+  "t": 456.13,
+  "units": [
+   37,
+   1
+  ],
+  "fp": "81c066e1a31b3554"
+ },
+ "skirmish crags small hard": {
+  "end": "won",
+  "how": null,
+  "t": 441.7,
+  "units": [
+   38,
+   1
+  ],
+  "fp": "4f5f36844f39546d"
+ },
+ "skirmish crags small normal": {
+  "end": "won",
+  "how": null,
+  "t": 451.8,
+  "units": [
+   37,
+   0
+  ],
+  "fp": "e0159dcacbcbc55b"
+ },
+ "skirmish deepwood large easy": {
+  "end": "won",
+  "how": null,
+  "t": 647.17,
+  "units": [
+   40,
+   1
+  ],
+  "fp": "98deeaf83de039a9"
+ },
+ "skirmish deepwood large hard": {
+  "end": "won",
+  "how": null,
+  "t": 564.3,
+  "units": [
+   40,
+   2
+  ],
+  "fp": "fd1e14ce188b3336"
+ },
+ "skirmish deepwood large normal": {
+  "end": "won",
+  "how": null,
+  "t": 739.37,
+  "units": [
+   50,
+   0
+  ],
+  "fp": "65e8de99a9602706"
+ },
+ "skirmish deepwood medium easy": {
+  "end": "won",
+  "how": null,
+  "t": 460.27,
+  "units": [
+   38,
+   1
+  ],
+  "fp": "5bbe32b3b43be72f"
+ },
+ "skirmish deepwood medium hard": {
+  "end": "won",
+  "how": null,
+  "t": 491.1,
+  "units": [
+   39,
+   3
+  ],
+  "fp": "670c1b514714861b"
+ },
+ "skirmish deepwood medium normal": {
+  "end": "won",
+  "how": null,
+  "t": 553.63,
+  "units": [
+   39,
+   0
+  ],
+  "fp": "8abf54b5b6835c48"
+ },
+ "skirmish deepwood small easy": {
+  "end": "won",
+  "how": null,
+  "t": 485.53,
+  "units": [
+   37,
+   0
+  ],
+  "fp": "ea91f0c8181379d7"
+ },
+ "skirmish deepwood small hard": {
+  "end": "won",
+  "how": null,
+  "t": 469.87,
+  "units": [
+   36,
+   2
+  ],
+  "fp": "5099c5852c839f55"
+ },
+ "skirmish deepwood small normal": {
+  "end": "won",
+  "how": null,
+  "t": 462.77,
+  "units": [
+   35,
+   0
+  ],
+  "fp": "ef78174a31636787"
+ },
+ "skirmish divide large easy": {
+  "end": "won",
+  "how": null,
+  "t": 458.67,
+  "units": [
+   40,
+   0
+  ],
+  "fp": "4d7a9da6c81350d8"
+ },
+ "skirmish divide large hard": {
+  "end": "won",
+  "how": null,
+  "t": 480.9,
+  "units": [
+   39,
+   1
+  ],
+  "fp": "16220b21ef288353"
+ },
+ "skirmish divide large normal": {
+  "end": "won",
+  "how": null,
+  "t": 465.67,
+  "units": [
+   40,
+   1
+  ],
+  "fp": "57792e5fcdb7735b"
+ },
+ "skirmish divide medium easy": {
+  "end": "won",
+  "how": null,
+  "t": 420.43,
+  "units": [
+   38,
+   1
+  ],
+  "fp": "c4e041c75252d3ad"
+ },
+ "skirmish divide medium hard": {
+  "end": "won",
+  "how": null,
+  "t": 442.4,
+  "units": [
+   38,
+   0
+  ],
+  "fp": "62d348af0d9a0881"
+ },
+ "skirmish divide medium normal": {
+  "end": "won",
+  "how": null,
+  "t": 425.17,
+  "units": [
+   39,
+   1
+  ],
+  "fp": "96c7bc96f11ceca7"
+ },
+ "skirmish divide small easy": {
+  "end": "won",
+  "how": null,
+  "t": 417,
+  "units": [
+   36,
+   2
+  ],
+  "fp": "089f9e1a4bd51006"
+ },
+ "skirmish divide small hard": {
+  "end": "won",
+  "how": null,
+  "t": 410.5,
+  "units": [
+   34,
+   4
+  ],
+  "fp": "dd6f526c3df005bd"
+ },
+ "skirmish divide small normal": {
+  "end": "won",
+  "how": null,
+  "t": 414.43,
+  "units": [
+   37,
+   0
+  ],
+  "fp": "d706797554e3397c"
+ },
+ "skirmish wildwood large easy": {
+  "end": "won",
+  "how": null,
+  "t": 454.73,
+  "units": [
+   40,
+   0
+  ],
+  "fp": "183773d360eb214e"
  },
  "skirmish wildwood large hard": {
   "end": "won",
   "how": null,
-  "t": 421.4,
+  "t": 465.2,
   "units": [
    40,
    2
   ],
-  "fp": "7fed19e02f688609"
+  "fp": "a54cbc05e2259c9f"
  },
  "skirmish wildwood large normal": {
   "end": "won",
   "how": null,
-  "t": 420.73,
+  "t": 457.93,
   "units": [
    40,
-   4
+   1
   ],
-  "fp": "0c8ad41c6c4a5d71"
+  "fp": "3a739d40338167fb"
  },
  "skirmish wildwood medium easy": {
   "end": "won",
   "how": null,
-  "t": 396.9,
+  "t": 423.6,
   "units": [
-   37,
+   39,
    0
   ],
-  "fp": "b01098f4ace203f8"
+  "fp": "dca79da4f291d725"
  },
  "skirmish wildwood medium hard": {
   "end": "won",
   "how": null,
-  "t": 404.87,
+  "t": 427.53,
   "units": [
-   35,
+   37,
    1
   ],
-  "fp": "cd5778317f61f373"
+  "fp": "3440d52c09c45968"
  },
  "skirmish wildwood medium normal": {
   "end": "won",
   "how": null,
-  "t": 398.3,
+  "t": 427.43,
   "units": [
    37,
-   0
+   1
   ],
-  "fp": "9a39f48b22f46635"
+  "fp": "113a33251c1f7cca"
  },
  "skirmish wildwood small easy": {
   "end": "won",
   "how": null,
-  "t": 385.7,
+  "t": 402.1,
   "units": [
-   36,
-   0
+   37,
+   2
   ],
-  "fp": "fc8a43c2e2c865d3"
+  "fp": "c92f1c6723a7bebf"
  },
  "skirmish wildwood small hard": {
   "end": "won",
   "how": null,
-  "t": 391.97,
+  "t": 409.73,
   "units": [
-   34,
-   2
+   37,
+   1
   ],
-  "fp": "7ae23f726501f79d"
+  "fp": "e1439cd5f7ade9a1"
  },
  "skirmish wildwood small normal": {
   "end": "won",
   "how": null,
-  "t": 390.03,
+  "t": 408.17,
   "units": [
    35,
    1
   ],
-  "fp": "9e1c88802446c75c"
+  "fp": "61945e22dd93c490"
  },
  "tower defence 10 waves": {
   "end": "won",
   "how": null,
-  "t": 1045.63,
-  "units": [
-   7,
-   0
-  ],
-  "fp": "b005dc6b21212969"
- },
- "tower defence 15 waves": {
-  "end": "won",
-  "how": null,
-  "t": 1554.27,
-  "units": [
-   1,
-   0
-  ],
-  "fp": "ad0bc37a0e949b7a"
- },
- "tower defence 20 waves": {
-  "end": "won",
-  "how": null,
-  "t": 2173.8,
-  "units": [
-   5,
-   0
-  ],
-  "fp": "4f1826c4f2d58d15"
- },
- "warband 1 \u00b7 full band": {
-  "end": "won",
-  "how": "keep",
-  "t": 51.43,
+  "t": 1244.53,
   "units": [
    6,
    0
   ],
-  "fp": "3fe693575d188f7b"
+  "fp": "e5f6cc7484c6af94"
+ },
+ "tower defence 15 waves": {
+  "end": "won",
+  "how": null,
+  "t": 1894.97,
+  "units": [
+   7,
+   0
+  ],
+  "fp": "2320074355449c3c"
+ },
+ "tower defence 20 waves": {
+  "end": "won",
+  "how": null,
+  "t": 2543.27,
+  "units": [
+   8,
+   0
+  ],
+  "fp": "2722959c8ae57afa"
+ },
+ "warband 1 \u00b7 full band": {
+  "end": "won",
+  "how": "keep",
+  "t": 65.27,
+  "units": [
+   5,
+   0
+  ],
+  "fp": "4c7310dfad8c76d3"
  },
  "warband 2 \u00b7 full band": {
   "end": "won",
   "how": "keep",
-  "t": 67.9,
+  "t": 89,
   "units": [
-   7,
+   3,
    0
   ],
-  "fp": "a0f78f872ef27647"
+  "fp": "884621fe267229df"
  },
  "warband 3 \u00b7 full band": {
   "end": "won",
   "how": "keep",
-  "t": 73.03,
+  "t": 77.6,
   "units": [
-   10,
-   1
+   8,
+   0
   ],
-  "fp": "abbe713c84b54780"
+  "fp": "f62b04283f9b8b7f"
  },
  "warband 4 \u00b7 full band": {
   "end": "won",
   "how": "keep",
-  "t": 73.93,
+  "t": 98.37,
   "units": [
    4,
-   1
+   0
   ],
-  "fp": "816de59ef07a1d8f"
+  "fp": "82dbc806c0549be5"
  },
  "warband 5 \u00b7 full band": {
   "end": "won",
   "how": "keep",
-  "t": 108.47,
+  "t": 141.6,
   "units": [
-   9,
+   8,
    0
   ],
-  "fp": "7367c4181e5c807d"
+  "fp": "2ebf72783e888674"
  },
  "warband 6 \u00b7 full band": {
   "end": "won",
   "how": "keep",
-  "t": 95.5,
+  "t": 140.83,
   "units": [
-   7,
+   4,
    0
   ],
-  "fp": "9f999e821223e427"
+  "fp": "c6649098629ea06c"
  },
  "warband 6 \u00b7 one hero": {
   "end": "won",
   "how": "keep",
-  "t": 120.07,
+  "t": 147.1,
   "units": [
-   7,
-   0
+   6,
+   2
   ],
-  "fp": "11ab6fd6d9cb187a"
+  "fp": "6616e0b962d59c99"
  }
 }

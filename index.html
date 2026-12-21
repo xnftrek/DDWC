@@ -351,6 +351,7 @@ button.tile.lock{opacity:.4}
 
 /* ---------- 1. Data ---------- */
 const T=32;
+const PACE=0.7;   // every unit in every mode walks at this share of its listed speed (Spike, 22 Dec: troops were too fast). 1 = the old pace.
 // Map size is chosen per match. Layouts are written for the medium map and scaled: PX/PY move a medium-map tile to its place
 // on the current map, AREA scales counts of scattered things. Tower defence always plays on the medium map.
 const SIZES={small:{name:'Small',w:48,h:34},medium:{name:'Medium',w:64,h:44},large:{name:'Large',w:96,h:66}};
@@ -770,7 +771,7 @@ function distTo(u,t){
 function goTo(u,x,y){const p=findPath(u.x,u.y,x,y);u.path=p;u.pi=0;return !!p}
 function stepMove(u,dt){
   if(!u.path||u.pi>=u.path.length) return true;
-  const p=u.path[u.pi], dx=p.x-u.x, dy=p.y-u.y, d=Math.hypot(dx,dy), sp=UNIT[u.type].speed*dt;
+  const p=u.path[u.pi], dx=p.x-u.x, dy=p.y-u.y, d=Math.hypot(dx,dy), sp=UNIT[u.type].speed*PACE*dt;
   if(Math.abs(dx)>0.5) u.face=dx>0?1:-1;
   // a waypoint on the way counts as reached within half a tile: in a crowd at a corner, units pushing each other apart
   // could otherwise never touch it and would stand there for good. Only the end of the path must be reached exactly.
@@ -940,7 +941,7 @@ function doAttack(u,o,dt){
   }
   if(u.pi>=u.path.length){                          // at the end of the path but still out of reach (a melee unit at a
     const nx=t.kind==='unit'?t.x:clamp(u.x,t.tx*T,(t.tx+t.w)*T), ny=t.kind==='unit'?t.y:clamp(u.y,t.ty*T,(t.ty+t.h)*T);   // building's corner): step straight in
-    const dx=nx-u.x,dy=ny-u.y,l=Math.hypot(dx,dy)||1,sp=Math.min(d.speed*dt,l); u.x+=dx/l*sp;u.y+=dy/l*sp; return;
+    const dx=nx-u.x,dy=ny-u.y,l=Math.hypot(dx,dy)||1,sp=Math.min(d.speed*PACE*dt,l); u.x+=dx/l*sp;u.y+=dy/l*sp; return;
   }
   stepMove(u,dt);
 }
@@ -2694,7 +2695,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='21 Dec 23:28';   // stamped at release; shown on the menu page only
+const BUILD='21 Dec 23:47';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
