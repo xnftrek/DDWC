@@ -2476,7 +2476,7 @@ function walletUi(){
   const towersUsed=()=>{try{return Math.max(0,+localStorage.getItem(usedKey())||0)}catch(_){return 0}};
   const towersLeft=()=>shop?Math.max(0,shop.towers-towersUsed()):0;
   // the Gold side of the spending hooks: hero slots for The Gauntlet, supply towers for tower defence
-  const applyShop=()=>{ui.shop=shop?shop.levels.slice():null;ui.heroSlots=Math.max(1,shop?shop.slots:0);
+  const applyShop=()=>{ui.shop=shop?shop.levels.slice():null;ui.shopTotal=shop?shop.totalBurned:null;ui.heroSlots=Math.max(1,shop?shop.slots:0);
     ui.supplies={towers:Math.min(TOWERS_PER_MATCH,towersLeft()),heroSlots:ui.heroSlots};
     ui.towerSpent=n=>{if(!shop||n<=0)return;try{localStorage.setItem(usedKey(),towersUsed()+n)}catch(_){}ui.supplies.towers=Math.min(TOWERS_PER_MATCH,towersLeft())}};
   const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
@@ -2534,7 +2534,7 @@ function walletUi(){
       const cnt={};for(const h of list)if(h.addr!==null||h.slot!==HOUSE||n===list.length)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
       msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Warrior #1816 is free; your own heroes need a hero slot from the Gold shop.'+src);
     }
-    restore();showGrid();await refreshShop();
+    restore();showGrid();showSel();await refreshShop();
   }
   async function act(fn,done){
     if(busy) return; busy=true;showSel();showShop();msg('Waiting for your wallet…');
