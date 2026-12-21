@@ -121,6 +121,7 @@ const S={};
 function start(spec){
   for(const k in S) delete S[k];
   const m=spec.mode; RG.spec=spec;
+  if(m==='gauntlet'||m==='ladder') ui.pgDeck=spec.deck==='spells'?{heroes:[1816],plain:{warrior:2,marksman:1,goblins:1,fire:1,mend:1,frost:1}}:null;   // blue's deck: the default, or one with spells
   if(m==='skirmish'){ui.camp=null;ui.mode='skirmish';boot(spec.seed,spec.level,spec.map,spec.size);Object.assign(S,{workers:15,thresh:16,limit:40})}
   else if(m==='campaign'){campStart(spec.n);const L=CAMPAIGN[spec.n-1];Object.assign(S,{workers:Math.min(18,Math.round(L.limit*0.38)),thresh:Math.round(Math.min(18,L.limit*0.4)),limit:L.limit})}
   else if(m==='td'){ui.camp=null;ui.mode='td';boot(spec.seed,{10:'easy',15:'normal',20:'hard'}[spec.waves],'road')}

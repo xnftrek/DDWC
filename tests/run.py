@@ -41,7 +41,8 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('campaign 1', {'mode': 'campaign', 'n': 1}, 1500),
                 ('tower defence 10 waves', {'mode': 'td', 'waves': 10, 'seed': 777}, 4000),
                 ('gauntlet normal', {'mode': 'gauntlet', 'level': 'normal', 'seed': 31}, 400),
-                ('ladder 8 (fog)', {'mode': 'ladder', 'id': 8, 'seed': 81}, 400)]
+                ('ladder 8 (fog)', {'mode': 'ladder', 'id': 8, 'seed': 81}, 400),
+                ('ladder 16 (spells on both sides)', {'mode': 'ladder', 'id': 16, 'seed': 161, 'deck': 'spells'}, 400)]
 
 # ---------- a page ----------
 class Page:
@@ -107,6 +108,7 @@ LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push
    const theme=def.mirror?null:def.quiet?ladderDef(ladderLoad().stuck)||LADDER[0]:def;
    if(C.side[1].level!==def.opp) bad.push('opponent '+C.side[1].level);
    if(theme&&theme.deck&&red.filter(c=>c.k==='hero').length!==(theme.deck.heroes|0)) bad.push('red heroes '+red.filter(c=>c.k==='hero').length);
+   if(theme&&theme.deck&&typeof PG_SPELLS!=='undefined') for(const k of PG_SPELLS){const want=(theme.deck.plain||[]).filter(x=>x===k).length, has=red.filter(c=>c.k===k).length; if(want!==has) bad.push('red '+k+' '+has+' not '+want)}
    if(R.bareKeeps&&G().ents.some(e=>e.pg==='tower')) bad.push('towers on a bare-Keeps level');
    if(!R.bareKeeps&&blds(0).length!==3) bad.push('blue buildings '+blds(0).length);
    if(R.oneBridge!=null){const [a,b]=PG.bridges[R.oneBridge];for(const y of PG.river)if(G().terrain[idx(a,y)]!==WATER)bad.push('bridge still open')}
@@ -118,6 +120,15 @@ LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push
    if(!G().over&&C.side[1].played<1) bad.push('opponent played nothing in 30s');
    if(R.len&&G().time>R.len+(R.extra||0)+1) bad.push('clock');
    chk('ladder '+(typeof id==='number'?id+' · ':'')+def.name, !bad.length, bad.join('; '))}
+ if(typeof pgDeckWhy==='function'){                        // the deck rule: at most 2 of each card, at least 4 troop cards
+   const d=n=>({heroes:[],plain:Object.assign({goblins:0,warrior:0,marksman:0,mage:0,post:0,fire:0,mend:0,frost:0},n)});
+   chk('deck rule · 3 troops, 5 others refused',!!pgDeckWhy(d({warrior:2,goblins:1,post:1,fire:2,mend:2})),'');
+   chk('deck rule · 4 troops, 4 spells accepted',!pgDeckWhy(d({warrior:2,goblins:2,fire:2,frost:2})),pgDeckWhy(d({warrior:2,goblins:2,fire:2,frost:2}))||'');
+   chk('deck rule · a hero counts as a troop',!pgDeckWhy({heroes:[1816],plain:{goblins:0,warrior:2,marksman:1,mage:0,post:0,fire:2,mend:1,frost:1}}),'');
+   ui.pgDeck=d({warrior:2,goblins:1,post:1,fire:2,mend:2});deckPage({id:1});const st=document.getElementById('dStart');
+   chk('deck rule · Start is off for a deck without 4 troops',st&&st.disabled,'');
+   ui.pgDeck={heroes:[],plain:{warrior:5,goblins:2,fire:3}};pgDeckState();chk('deck rule · at most 2 of a card',ui.pgDeck.plain.warrior===2&&ui.pgDeck.plain.fire===2,JSON.stringify(ui.pgDeck.plain));
+   ui.pgDeck=null;mainMenu()}
  return out}"""
 
 def t_levels(b, url, quick):
@@ -223,9 +234,9 @@ def main():
         for i in (lad if not o.quick else [1, 6, 8, 12, 'king']): specs.append((f'ladder {i}', {'mode': 'ladder', 'id': i, 'seed': 500}, 400))
         jobs += [('golden', s) for s in specs]
     if want('same'):
-        for s in ([RESUME_SPECS[0], RESUME_SPECS[4]] if o.quick else RESUME_SPECS): jobs.append(('same', s))
+        for s in ([RESUME_SPECS[0], RESUME_SPECS[5]] if o.quick else RESUME_SPECS): jobs.append(('same', s))
     if want('resume'):
-        for s in ([RESUME_SPECS[1], RESUME_SPECS[3]] if o.quick else RESUME_SPECS): jobs.append(('resume', (*s, [0.5] if o.quick else [0.1, 0.5, 0.9])))
+        for s in ([RESUME_SPECS[1], RESUME_SPECS[5]] if o.quick else RESUME_SPECS): jobs.append(('resume', (*s, [0.5] if o.quick else [0.1, 0.5, 0.9])))
     if want('levels'): jobs.append(('levels', (o.quick,)))
     if want('storage'): jobs.append(('storage', (o.quick,)))
     if want('layout'): jobs += [('layout', (s, o.quick, o.shots)) for s in SIZES]

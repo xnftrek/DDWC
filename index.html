@@ -921,6 +921,7 @@ function doAttack(u,o,dt){
   stepMove(u,dt);
 }
 function updateUnit(u,dt){
+  if(u.frozen){if(u.frozen>G.time) return; delete u.frozen}   // Frost (The Gauntlet): stands still and holds its blows
   const d=UNIT[u.type], o=u.order;
   if(u.cd>0) u.cd-=dt;
   if(d.hero&&u.hp<u.maxHp) u.hp=Math.min(u.maxHp,u.hp+1.2*dt);
@@ -1283,9 +1284,17 @@ const PG_CARDS={
   marksman:{name:'Marksman',   cost:3, unit:'pg_marksman',    note:'Shoots from range'},
   mage:    {name:'Mage',       cost:4, unit:'pg_mage',        note:'Bolts hit an area'},
   post:    {name:'Watch post', cost:4, bld:true,              note:'A small tower for 30 s'},
-  hero:    {name:'Hero',       cost:5,                        note:'Your hero, a stronger troop'}
+  hero:    {name:'Hero',       cost:5,                        note:'Your hero, a stronger troop'},
+  // spells: they act once where they land, anywhere on the board, and leave nothing behind. r: the circle's radius in pixels
+  fire:    {name:'Fire',       cost:3, spell:true, r:58, dmg:110, bld:0.25, note:'Burns enemy troops in a circle; scorches buildings'},
+  mend:    {name:'Mend',       cost:2, spell:true, r:70, heal:150,          note:'Heals your troops in a circle'},
+  frost:   {name:'Frost',      cost:3, spell:true, r:62, time:3,            note:'Enemy troops in a circle stop for 3 seconds'}
 };
 const PG_PLAIN=['goblins','warrior','marksman','mage','post'];
+const PG_SPELLS=['fire','mend','frost'];
+const PG_DECKABLE=[...PG_PLAIN,...PG_SPELLS];              // what a player's deck may hold besides heroes
+const PG_MIN_TROOPS=4;                                     // a deck needs this many troop cards (plain troops or heroes)
+const pgSpell=c=>!!(c&&PG_CARDS[c.k]&&PG_CARDS[c.k].spell);
 // Merchants and Bankers have nothing to trade here, so they fight as Warriors; Priests fight as Mages, as everywhere in DDWC
 const PG_HERO_UNIT={W:'pg_hero_warrior',K:'pg_hero_marksman',M:'pg_hero_mage',P:'pg_hero_mage',G:'pg_hero_warrior',B:'pg_hero_warrior'};
 const WATER=3;
@@ -1383,6 +1392,7 @@ function pgEnd(winner,how){G.over={winner,how};hooks.onEvent('over',G.over)}
 
 // is this spot open for this card? Returns null, or the reason it is not.
 function pgCanPlace(o,key,x,y){
+  if(PG_CARDS[key]&&PG_CARDS[key].spell) return inMap((x/T)|0,(y/T)|0)?null:'On the board';
   if(key==='post'){
     const tx=Math.round(x/T-1),ty=Math.round(y/T-1);
     for(let j=ty;j<ty+2;j++) for(let i=tx;i<tx+2;i++){if(!inMap(i,j)||!pgOwnRow(o,j)) return 'Your own half only'; if(blocked(i,j)) return 'Not there'}
@@ -1400,7 +1410,8 @@ function pgPlay(o,i,x,y){
   const cost=pgCostOf(c); if(S.rally<cost) return 'Need '+Math.ceil(cost-S.rally)+' more Rally';
   const err=pgCanPlace(o,c.k,x,y); if(err) return err;
   S.rally-=cost; S.played++; S.spent+=cost;
-  if(c.k==='post'){
+  if(pgSpell(c)) pgCast(o,c,x,y);
+  else if(c.k==='post'){
     const b=placeBuilding('tower',o,Math.round(x/T-1),Math.round(y/T-1),true); b.pg='post'; b.hp=b.maxHp=PG.post.hp;
   }else if(c.k==='hero'){
     const u=spawnUnit(PG_HERO_UNIT[c.cls]||'pg_hero_warrior',o,x,y);
@@ -1415,6 +1426,26 @@ function pgPlay(o,i,x,y){
   S.hand[i]=S.queue.shift(); S.queue.push(c);              // the played card goes to the back of the deck
   hooks.onEvent('card',{o,c,x,y});
   return null;
+}
+// a spell lands. Its numbers are in PG_CARDS. What spells did is counted in G.cards.spells (made on the first cast, so a match
+// without spells has no such field): casts per kind and side, troops burnt and felled by Fire, health restored, troops frozen.
+function pgCast(o,c,x,y){
+  const d=PG_CARDS[c.k], C=G.cards, L=C.spells||(C.spells={cast:{},fireHit:[0,0],fireKills:[0,0],healed:[0,0],frozen:[0,0],frozeMax:[0,0]});
+  (L.cast[c.k]||(L.cast[c.k]=[0,0]))[o]++;
+  const inR=(e,r)=>Math.hypot(e.x-x,e.y-y)<=r+(e.r||0)*0.5, src={owner:o,hp:0,id:0};   // src: no one to strike back at
+  if(c.k==='fire'){
+    for(const e of G.ents.slice()){
+      if(e.dead||e.owner===o||e.owner<0) continue;
+      if(e.kind==='unit'&&inR(e,d.r)){L.fireHit[o]++;hurt(e,d.dmg,src);if(e.dead)L.fireKills[o]++}
+      else if(e.kind==='bld'&&Math.hypot(clamp(x,e.tx*T,(e.tx+e.w)*T)-x,clamp(y,e.ty*T,(e.ty+e.h)*T)-y)<=d.r) hurt(e,d.dmg*d.bld,src);
+    }
+  }else if(c.k==='mend'){
+    for(const e of G.ents) if(e.kind==='unit'&&e.owner===o&&!e.dead&&inR(e,d.r)){const h=Math.min(e.maxHp-e.hp,d.heal);if(h>0){e.hp+=h;L.healed[o]+=h}}
+  }else if(c.k==='frost'){
+    let n=0; for(const e of G.ents) if(e.kind==='unit'&&e.owner!==o&&e.owner>=0&&!e.dead&&inR(e,d.r)){e.frozen=G.time+d.time;n++}
+    L.frozen[o]+=n; L.frozeMax[o]=Math.max(L.frozeMax[o],n);
+  }
+  G.fx.push({k:'spell',s:c.k,x,y,r:d.r,t:0.9,owner:o});
 }
 // a troop heads for the nearest enemy building in its own lane: the lane's tower, then the Keep (or a watch post on the way)
 function pgMarch(u){
@@ -1495,6 +1526,28 @@ const PG_AI={
   // beside its tower; it measured worse, so it is off)
   hard:  {every:0.5,jitter:0.2,save:9,minThreat:0,atTower:false,combo:true,counter:true,pick:true,punish:4}};
 const PG_TOUGH=new Set(['pg_warrior','pg_hero_warrior','pg_goblin_king']);
+// how the opponent uses a spell in hand. Normal and Hard: Fire on a packed group, Mend when its own troops are hurt and
+// fighting, Frost on a push that has reached its tower or Keep. Easy: any target will do. Returns true when it cast one.
+const PG_AI_SPELL={fire:2.2, mend:160, frost:2};          // Normal and Hard thresholds: Fire's worth in hits, health to restore, troops to freeze
+function pgAISpell(o,S,can,foes){
+  const sp=can.filter(h=>pgSpell(h.c)); if(!sp.length) return false;
+  const easy=S.level==='easy', mine=G.ents.filter(e=>e.kind==='unit'&&e.owner===o&&!e.dead);
+  const within=(list,x,y,r)=>list.filter(e=>Math.hypot(e.x-x,e.y-y)<=r+(e.r||0)*0.5);
+  for(const h of sp){
+    const d=PG_CARDS[h.c.k]; let best=null,bv=0;
+    if(h.c.k==='fire') for(const f of foes){const v=within(foes,f.x,f.y,d.r).reduce((s,e)=>s+Math.min(e.hp,d.dmg)/d.dmg,0); if(v>bv){bv=v;best=f}}
+    else if(h.c.k==='mend') for(const m of mine){
+      if(!easy&&!foes.some(f=>Math.hypot(f.x-m.x,f.y-m.y)<170)) continue;                      // only where a fight is on
+      const v=within(mine,m.x,m.y,d.r).reduce((s,e)=>s+Math.min(e.maxHp-e.hp,d.heal),0); if(v>bv){bv=v;best=m}}
+    else if(h.c.k==='frost'){
+      const home=G.ents.filter(b=>b.kind==='bld'&&b.owner===o&&!b.dead&&(b.pg==='tower'||b.pg==='keep'));
+      for(const f of foes){if(!easy&&!home.some(b=>Math.hypot(b.x-f.x,b.y-f.y)<T*5)) continue;   // a push at its tower
+        const v=within(foes,f.x,f.y,d.r).length; if(v>bv){bv=v;best=f}}
+    }
+    if(best&&bv>=(easy?(h.c.k==='mend'?40:1):PG_AI_SPELL[h.c.k])&&!pgPlay(o,h.i,best.x,best.y)){h.used=true;return true}
+  }
+  return false;
+}
 function pgAI(o,dt){
   const S=G.cards.side[o], L=PG_AI[S.level]; S.think-=dt; if(S.think>0) return;
   S.think=L.every*(1+(G.rand()-0.5)*L.jitter);
@@ -1517,11 +1570,13 @@ function pgAI(o,dt){
   const ranged=c=>c.k==='marksman'||c.k==='mage'||c.k==='hero'&&!PG_TOUGH.has(unitOf(c));
   if(S.level==='easy'){
     if(G.rand()<L.skip&&S.rally<PG.rally.max) return;    // often leaves its Rally unspent
-    const h=can[0]; if(!h) return;
+    if(pgAISpell(o,S,can,foes)) return;                  // Easy casts a spell whenever it has a target
+    const h=can.find(h=>!pgSpell(h.c)); if(!h) return;
     const l=threat[0]||threat[1]?(threat[0]>=threat[1]?0:1):(G.rand()*2)|0, t=near[l][0];
     play(h,laneX(l),t?t.y-dir*T*3:backY);
     return;
   }
+  if(pgAISpell(o,S,can,foes)) return;                    // a spell first, when one has a good target
   const lt=threat[0]>=threat[1]?0:1;
   const close=near[lt].some(e=>ahead(towerY,e.y)>-(L.late||99)*T);    // Normal waits until attackers are this close to its tower
   if(threat[lt]>L.minThreat&&close){                              // defend the lane under attack
@@ -1529,9 +1584,9 @@ function pgAI(o,dt){
     let pick=null;
     if(L.atTower){                                         // Hard: area damage against a pack, otherwise the cheapest troop
       if(pack) pick=can.find(h=>h.c.k==='mage')||can.find(h=>h.c.k==='post');
-      if(!pick) pick=can.filter(h=>h.c.k!=='hero'&&h.c.k!=='post').sort((a,b)=>a.cost-b.cost)[0];
+      if(!pick) pick=can.filter(h=>h.c.k!=='hero'&&h.c.k!=='post'&&!pgSpell(h.c)).sort((a,b)=>a.cost-b.cost)[0];
       if(!pick&&threat[lt]>500) pick=can.find(h=>h.c.k==='hero');
-    }else pick=can.filter(h=>h.c.k!=='hero'||threat[lt]>500).sort((a,b)=>a.cost-b.cost)[0];
+    }else pick=can.filter(h=>(h.c.k!=='hero'||threat[lt]>500)&&!pgSpell(h.c)).sort((a,b)=>a.cost-b.cost)[0];
     if(pick){
       let x=t.x, y=t.y-dir*T*1.5;                          // Normal: right in the attackers' way
       if(L.atTower){const r=ranged(pick.c)||pick.c.k==='post';          // Hard: beside the tower, so it shoots too
@@ -1539,7 +1594,7 @@ function pgAI(o,dt){
       if(play(pick,x,o===0?Math.max(y,riverY+T):Math.min(y,riverY-T))&&L.overmatch){
         // Hard: enough to win the fight outright, so the survivors can go on and attack
         const ours=()=>G.ents.filter(e=>e.kind==='unit'&&e.owner===o&&!e.dead&&pgLane(e.x)===lt&&ownHalf(e.y)).reduce((s,e)=>s+e.hp,0);
-        if(ours()<threat[lt]*L.overmatch){const p2=hand.filter(x=>!x.used&&x.c.k!=='post'&&x.cost<=S.rally).sort((a,b)=>a.cost-b.cost)[0]; if(p2) play(p2,x,o===0?Math.max(y+T,riverY+T):Math.min(y-T,riverY-T))}
+        if(ours()<threat[lt]*L.overmatch){const p2=hand.filter(x=>!x.used&&x.c.k!=='post'&&!pgSpell(x.c)&&x.cost<=S.rally).sort((a,b)=>a.cost-b.cost)[0]; if(p2) play(p2,x,o===0?Math.max(y+T,riverY+T):Math.min(y-T,riverY-T))}
       }
     }
     return;
@@ -1562,7 +1617,7 @@ function pgAI(o,dt){
   const F=G.cards.side[foe], foeRally=L.punish&&!(R&&R.fog)?Math.min(PG.rally.max,PG.rally.start+pgRallyMade(G.time)-F.spent):99;
   const save=open!=null?L.save-2:L.save;                  // one bridge: push sooner, or both sides just wait at it
   if(!(S.rally>=save||L.punish&&S.rally>=6&&foeRally<=L.punish)) return;
-  const h=can.filter(h=>h.c.k!=='post').sort((a,b)=>(tough(b.c)-tough(a.c))||(b.cost-a.cost))[0];
+  const h=can.filter(h=>h.c.k!=='post'&&!pgSpell(h.c)).sort((a,b)=>(tough(b.c)-tough(a.c))||(b.cost-a.cost))[0];
   if(L.stray&&open==null&&G.rand()<L.stray) S.push=1-S.push;          // Normal now and then switches lane mid-push
   if(!h||!play(h,laneX(S.push),backY)) return;
   if(L.combo&&tough(h.c)){                                  // Hard: ranged support straight behind it
@@ -1899,6 +1954,12 @@ function unitSprite(u){
   return cvs;
 }
 function drawUnit(u,selected){
+  if(u.frozen&&u.frozen>G.time){drawUnitInner(u,selected);    // frozen by Frost: an icy ring and a pale wash
+    const r=u.r+5;ctx.fillStyle='rgba(159,220,255,.28)';ctx.beginPath();ctx.arc(u.x,u.y-4,r+3,0,7);ctx.fill();
+    ctx.strokeStyle='rgba(223,244,255,.95)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(u.x,u.y-4,r+3,0,7);ctx.stroke();return}
+  drawUnitInner(u,selected);
+}
+function drawUnitInner(u,selected){
   const sp=unitSprite(u); if(sp){drawToken(u,sp,0,selected);return}
   if(SPR[u.type]){drawToken(u,SPR[u.type],u.r+4,selected);return}
   const d=UNIT[u.type], c=TEAM[u.owner], r=u.r, cls=d.cls||u.type;
@@ -2022,6 +2083,15 @@ function render(){
         ctx.save();ctx.translate(x,y);ctx.rotate(an);R4(INK,-9,-1.5,12,3);R4('#d7c39a',-8,-0.5,10,1);R4('#dfe6ea',2,-1.5,4,3);R4(f.owner===0?'#4db3ff':'#e5574d',-10,-2,3,4);ctx.restore();
       }
     }
+    else if(f.k==='spell'){
+      const a=clamp(f.t/0.9,0,1), col=SPELL_RGB[f.s], R=f.r*(1.15-a*0.35);
+      if(!f.seen){f.seen=1;sfx('sp_'+f.s,f.x,f.y);
+        if(f.s==='fire') chips(f.x,f.y,26,['#ffe08a','#ff9a3c','#e5574d','#8a5424'],260);
+        else if(f.s==='mend') for(let i=0;i<14;i++)PFX.push({x:f.x+(Math.random()-.5)*f.r*1.6,y:f.y+(Math.random()-.5)*f.r*1.2,vx:0,vy:-60-Math.random()*40,t:0.6+Math.random()*0.3,c:i%2?'#7bd66b':'#ffffff'});
+        else chips(f.x,f.y,18,['#ffffff','#9fdcff','#4d8fd6'],180)}
+      ctx.fillStyle=`rgba(${col},${0.28*a})`;ctx.beginPath();ctx.arc(f.x,f.y,R,0,7);ctx.fill();
+      ctx.strokeStyle=`rgba(${col},${0.9*a})`;ctx.lineWidth=4;ctx.beginPath();ctx.arc(f.x,f.y,R,0,7);ctx.stroke();
+    }
     else if(f.k==='puff'){if(!f.seen){f.seen=1;chips(f.x,f.y,f.big?18:7,['#d7c39a','#ad906e','#74665b','#efe2c4'],f.big?220:120)}const a=clamp(f.t/0.5,0,1),r=(f.big?46:16)*(1.3-a);ctx.fillStyle=`rgba(215,195,154,${a*0.45})`;ctx.beginPath();ctx.arc(f.x,f.y,r,0,7);ctx.fill()}
   }
   {const now=performance.now(),dt=ui.paused?0:Math.min(0.05,(now-(render.last||now))/1000);render.last=now;
@@ -2080,7 +2150,8 @@ try{SFX.muted=localStorage.getItem('ddwc.mute')==='1'}catch(_){}
 // each kind: shortest gap between two plays (s), loudness, rough length (s) for the voice limit, and whether it is an alert that always plays
 const SFX_KIND={mine:{gap:.07,vol:.5,len:.12},chop:{gap:.07,vol:.62,len:.16},build:{gap:.07,vol:.5,len:.1},
   sword:{gap:.05,vol:.7,len:.3},arrow:{gap:.05,vol:.75,len:.18},bolt:{gap:.08,vol:.65,len:.35},
-  complete:{gap:.3,vol:.9,len:.7,ui:true},alarm:{gap:2,vol:1,len:1.1,ui:true},victory:{gap:1,vol:1,len:2.2,ui:true},defeat:{gap:1,vol:1,len:2.4,ui:true}};
+  complete:{gap:.3,vol:.9,len:.7,ui:true},
+  sp_fire:{gap:.1,vol:.8,len:.6},sp_mend:{gap:.1,vol:.6,len:.6},sp_frost:{gap:.1,vol:.7,len:.6},alarm:{gap:2,vol:1,len:1.1,ui:true},victory:{gap:1,vol:1,len:2.2,ui:true},defeat:{gap:1,vol:1,len:2.4,ui:true}};
 function noiseBuf(ac){const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
 function env(g,t,a,d,peak){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+d)}
 function tone(ac,out,t,type,f0,f1,a,d,peak,lp){
@@ -2103,6 +2174,9 @@ const RECIPE={
     tone(ac,o,t+0.03,'sine',1240*v,1240*v,0.001,0.22,0.24);tone(ac,o,t+0.03,'sine',1830*v,1830*v,0.001,0.16,0.16);tone(ac,o,t+0.03,'sine',2470*v,2470*v,0.001,0.1,0.1)},
   arrow(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'bandpass',2600*v,700*v,1.2,0.005,0.16,0.9);tone(ac,o,t,'triangle',250*v,180*v,0.002,0.12,0.3)},
   bolt(ac,o,t,nb,r){const v=0.95+r*0.1;tone(ac,o,t,'sine',520*v,1500*v,0.02,0.28,0.35);tone(ac,o,t,'sine',1040*v,3000*v,0.02,0.2,0.08);hiss(ac,o,t,nb,'bandpass',5200,5200,3,0.01,0.25,0.14)},
+  sp_fire(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'lowpass',2400*v,500*v,0.9,0.01,0.5,1);tone(ac,o,t,'sawtooth',150*v,60*v,0.01,0.4,0.25,700)},
+  sp_mend(ac,o,t){notes(ac,o,t,'sine',[659,784,988,1319],0.06,0.3,0.22)},
+  sp_frost(ac,o,t,nb,r){const v=0.96+r*0.08;for(const [f,d] of [[2093,0],[2637,0.05],[3136,0.1]])tone(ac,o,t+d,'sine',f*v,f*v*0.97,0.002,0.4,0.16);hiss(ac,o,t,nb,'highpass',6000,6000,0.7,0.01,0.3,0.3)},
   complete(ac,o,t){notes(ac,o,t,'triangle',[523,659,784,1047],0.09,0.38,0.32)},
   alarm(ac,o,t){tone(ac,o,t,'sawtooth',196,196,0.06,0.34,0.32,900);tone(ac,o,t+0.34,'sawtooth',262,262,0.06,0.62,0.34,900);tone(ac,o,t+0.34,'sawtooth',131,131,0.06,0.62,0.18,600)},
   victory(ac,o,t){notes(ac,o,t,'triangle',[392,523,659,784],0.12,0.3,0.3);for(const f of [523,659,784,1047])tone(ac,o,t+0.5,'triangle',f,f,0.02,1.5,0.18);tone(ac,o,t+0.5,'sawtooth',262,262,0.02,1.5,0.1,1200)},
@@ -2304,6 +2378,14 @@ const PIX={
   timber:["............","..kkkkkkkk..",".kBbbbbbbkkk","kBbbbbbbkrRk","kbBbbBbbkRrk","kBbbbbbbkrRk",".kBbbbbbbkkk","..kkkkkkkk.."],
   supply:[".....kk.....","....keek....","...keeeek...","..keEeeEek..",".keeeeeeeek.","kkkkkkkkkkkk",".kwwwwwwwWk.",".kwkkwwwwWk.",".kwkdkwkkWk.",".kwkdkwkdWk.",".kkkkkkkkkk."]
 };
+// the spells' card faces, 13x13 pixel art
+const SPELL_RGB={fire:'255,138,60',mend:'123,214,107',frost:'159,220,255'};
+const SPELL_PAL={k:'#21170f',r:'#e5574d',o:'#ff9a3c',y:'#ffe08a',g:'#7bd66b',G:'#2f8a3a',w:'#ffffff',b:'#9fdcff',B:'#4d8fd6'};
+const SPELL_PIX={
+  fire:["......k......",".....kok.....","....kooyk....","...kooyyok...","..kroyyyyok..","..kroyyyyok..",".kroooyyoork.",".krroooooork.",".kkrrrooorrk.","..kkrrrrrkk..","...kkkkkkk...","............."],
+  mend:[".....kkk.....",".....kgk.....","....kkgkk....","..kkkgggkkk..","..kgggwgggk..","..kkkgggkkk..","....kkgkk....",".....kgk.....",".....kGk.....",".....kkk....."],
+  frost:[".....kk......","..k..kbk.k...","..kbkkbkkbk..","...kbbwbbk...",".kkkbwwwbkkk.","kbbbwwbwwbbbk",".kkkbwwwbkkk.","...kbbwbbk...","..kbkkbkkbk..","..k..kbk.k...",".....kk......"]
+};
 const ICONS=new Map();
 function iconSrc(key){
   if(ICONS.has(key)) return ICONS.get(key);
@@ -2312,6 +2394,7 @@ function iconSrc(key){
   else if(k==='b'){const sp=bldSprite(a,0),z=Math.min(48/sp.width,48/sp.height);c.width=c.height=48;g.imageSmoothingEnabled=false;g.drawImage(sp,(48-sp.width*z)/2,(48-sp.height*z)/2,sp.width*z,sp.height*z)}
   else if(k==='h'){if(!ART.heroes) return null;const sl=+a;c.width=c.height=26;g.drawImage(ART.heroes,(sl%HD.cols)*26,((sl/HD.cols)|0)*26,26,26,0,0,26,26)}
   else if(k==='u'){const sp=unitSprite({type:a,owner:+o,look:[0.35,0.55,0.75]}); if(!sp) return null; c.width=c.height=26; if(sp.img) g.drawImage(sp.img,sp.sx,sp.sy,26,26,0,0,26,26); else g.drawImage(sp,0,0)}
+  else if(k==='s'){c.width=c.height=13;const m=SPELL_PIX[a];if(!m) return null;m.forEach((row,y)=>[...row].forEach((ch,x)=>{const col=SPELL_PAL[ch];if(col){g.fillStyle=col;g.fillRect(x,y,1,1)}}))}
   else return null;
   ICONS.set(key,c); return c;
 }
@@ -2447,7 +2530,8 @@ const BUILD='21 Dec 16:48';   // stamped at release; shown on the menu page only
    Every page but the menu has a Back button in the same place. The Gauntlet as a campaign bonus (ui.pgLaunch) opens
    straight on its deck screen, whose Back goes to level select. */
 function startScreen(){ if(ui.pgLaunch) freePlay(); else menuPage() }
-const pageHead=(title,back)=>`<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz">${title}</h1></div>`;
+const pageHead=(title,back)=>{const n=title.replace(/&[a-z]+;/g,'x').length;   // a long title gets smaller type, so it stays on its banner
+  return `<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz"${n>13?` style="font-size:${n>20?13:15}px"`:''}>${title}</h1></div>`};
 function bindBack(){$('ovCard').classList.add('page');      // a full-height card, so Back is always in the same place
   const b=$('pBack');if(b)b.onclick=menuPage;
   if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()}}
@@ -2512,7 +2596,7 @@ function freePlay(){
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
   if(ui.mode==='cards'){
-    for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckSize(pgDeckState())!==PG.deck)return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
+    for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckWhy(pgDeckState()))return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
   }else{
   for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()};}
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
@@ -2684,20 +2768,23 @@ function pgDeckState(){
   if(d.heroes==null) d.heroes=pool.slice(0,slots).map(h=>h.slot);        // first time: the first usable hero
   if(ui.heroPool) d.heroes=d.heroes.filter(s=>pool.some(h=>h.slot===s));   // drop heroes no longer usable
   d.heroes=d.heroes.slice(0,slots);
-  for(const k of PG_PLAIN) d.plain[k]=clamp(d.plain[k]|0,0,PG.copies);
-  let n=d.heroes.length+PG_PLAIN.reduce((s,k)=>s+d.plain[k],0);
-  for(const k of PG_PLAIN) while(n>PG.deck&&d.plain[k]>0){d.plain[k]--;n--}
+  for(const k of PG_DECKABLE) d.plain[k]=clamp(d.plain[k]|0,0,PG.copies);
+  let n=d.heroes.length+PG_DECKABLE.reduce((s,k)=>s+d.plain[k],0);
+  for(const k of PG_DECKABLE) while(n>PG.deck&&d.plain[k]>0){d.plain[k]--;n--}
   ui.pgDeck=d; return d;
 }
-const pgDeckSize=d=>d.heroes.length+PG_PLAIN.reduce((s,k)=>s+d.plain[k],0);
+const pgDeckSize=d=>d.heroes.length+PG_DECKABLE.reduce((s,k)=>s+d.plain[k],0);
+const pgDeckTroops=d=>d.heroes.length+PG_PLAIN.filter(k=>k!=='post').reduce((s,k)=>s+d.plain[k],0);
+// can this deck be played? null, or what is missing
+const pgDeckWhy=d=>pgDeckSize(d)!==PG.deck?'Add '+(PG.deck-pgDeckSize(d))+' more card'+(PG.deck-pgDeckSize(d)>1?'s':'')+' to play.':pgDeckTroops(d)<PG_MIN_TROOPS?'A deck needs at least '+PG_MIN_TROOPS+' troop cards (heroes count): it has '+pgDeckTroops(d)+'.':null;
 function pgDeckCards(){
   const d=pgDeckState(), pool=pgPool(), out=[];
   for(const s of d.heroes){const h=pool.find(x=>x.slot===s); const c=pgHeroCard(s); if(c){if(h)c.play=!!h.play; out.push(c)}}
-  for(const k of PG_PLAIN) for(let i=0;i<d.plain[k];i++) out.push({k});
+  for(const k of PG_DECKABLE) for(let i=0;i<d.plain[k];i++) out.push({k});
   return out;
 }
 function pgSaveDeck(){try{localStorage.setItem('ddwc.pgdeck',JSON.stringify(ui.pgDeck))}catch(_){}}
-const pgIcon=c=>c.k==='hero'?'h:'+c.slot:c.k==='post'?'b:tower':'u:'+PG_CARDS[c.k].unit+':0';
+const pgIcon=c=>c.k==='hero'?'h:'+c.slot:c.k==='post'?'b:tower':pgSpell(c)?'s:'+c.k:'u:'+PG_CARDS[c.k].unit+':0';
 const pgName=c=>c.k==='hero'?'#'+c.num:PG_CARDS[c.k].name;
 const pgSub=c=>c.k==='hero'?CLS_NAME[c.cls]+(c.cls==='P'?' · as a Mage':c.cls==='G'||c.cls==='B'?' · as a Warrior':''):PG_CARDS[c.k].note;
 
@@ -2705,16 +2792,19 @@ const pgSub=c=>c.k==='hero'?CLS_NAME[c.cls]+(c.cls==='P'?' · as a Mage':c.cls==
 function pgDeckHtml(){
   const d=pgDeckState(), pool=pgPool(), slots=pgSlots(), n=pgDeckSize(d);
   const heroes=pool.length?pool.map(h=>`<button class="tile${h.play?' play':''}${d.heroes.includes(h.slot)?' on':''}" data-h="${h.slot}" title="#${HD.num[h.slot]} ${CLS_NAME[HD.cls[h.slot]]}" style="${tileCss(h.slot,52)}"></button>`).join(''):'<p class="note">No heroes to pick.</p>';
-  const rows=PG_PLAIN.map(k=>{const c=PG_CARDS[k];return `<div class="pgrow">${pic(pgIcon({k}))}<span><b>${c.name}</b> <i>${c.cost} Rally</i><br><small>${c.note}</small></span>
-    <button class="pgm" data-k="${k}" data-v="-1" ${d.plain[k]<=0?'disabled':''}>−</button><b class="pgn">${d.plain[k]}</b><button class="pgm" data-k="${k}" data-v="1" ${d.plain[k]>=PG.copies||n>=PG.deck?'disabled':''}>+</button></div>`}).join('');
+  const row=k=>{const c=PG_CARDS[k];return `<div class="pgrow">${pic(pgIcon({k}))}<span><b>${c.name}</b> <i>${c.cost} Rally</i><br><small>${c.note}</small></span>
+    <button class="pgm" data-k="${k}" data-v="-1" ${d.plain[k]<=0?'disabled':''}>−</button><b class="pgn">${d.plain[k]}</b><button class="pgm" data-k="${k}" data-v="1" ${d.plain[k]>=PG.copies||n>=PG.deck?'disabled':''}>+</button></div>`};
+  const why=pgDeckWhy(d);
   return `<h3 class="cz" style="margin:12px 0 6px">Your deck · ${n} of ${PG.deck}</h3>
-  <p class="note">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs 5 Rally. The rest of the deck is plain cards, at most ${PG.copies} of each.</p>
-  <div class="pgheroes">${heroes}</div><div class="pgplain">${rows}</div>
-  ${n<PG.deck?`<p class="note warn">Add ${PG.deck-n} more card${PG.deck-n>1?'s':''} to play.</p>`:''}`;
+  <p class="note">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs 5 Rally. The rest of the deck is plain cards and spells, at most ${PG.copies} of each, with at least ${PG_MIN_TROOPS} troop cards in all (heroes count; a watch post and spells do not).</p>
+  <div class="pgheroes">${heroes}</div><div class="pgplain">${PG_PLAIN.map(row).join('')}</div>
+  <h3 class="cz" style="margin:12px 0 6px">Spells</h3><p class="note" style="margin-top:0">A spell lands anywhere on the board, acts once and leaves nothing behind.</p>
+  <div class="pgplain">${PG_SPELLS.map(row).join('')}</div>
+  ${why?`<p class="note warn">${why}</p>`:''}`;
 }
 function pgDeckBind(){
   const box=$('pgDeck'); if(!box) return;
-  const redraw=()=>{box.innerHTML=pgDeckHtml();paintPics(box);for(const b of document.querySelectorAll('.pgstart'))b.disabled=pgDeckSize(ui.pgDeck)!==PG.deck};
+  const redraw=()=>{box.innerHTML=pgDeckHtml();paintPics(box);for(const b of document.querySelectorAll('.pgstart'))b.disabled=!!pgDeckWhy(ui.pgDeck)};
   box.onclick=e=>{
     const b=e.target.closest('button'); if(!b||b.disabled) return; const d=ui.pgDeck;
     if(b.dataset.h!=null){const s=+b.dataset.h,i=d.heroes.indexOf(s);
@@ -2778,6 +2868,14 @@ function pgHud(){
 function pgOverlay(){
   if(ui.pgSel==null) return;
   const S=G.cards.side[0], c=S.hand[ui.pgSel]; if(!c) return;
+  if(pgSpell(c)){                                          // a spell: its circle where it would land, anywhere on the board
+    const a=ui.pgAim; if(!a||!a.over) return; const d=PG_CARDS[c.k], ok=!pgCanPlace(0,c.k,a.x,a.y)&&d.cost<=S.rally, col=SPELL_RGB[c.k];
+    ctx.fillStyle=`rgba(${col},.22)`;ctx.strokeStyle=ok?`rgb(${col})`:'#e5574d';ctx.lineWidth=3;ctx.setLineDash([10,6]);
+    ctx.beginPath();ctx.arc(a.x,a.y,d.r,0,7);ctx.fill();ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+    ctx.fillText(ok?d.name:'Need '+Math.ceil(d.cost-S.rally)+' more Rally',a.x,a.y-d.r-12);
+    return;
+  }
   const ry=PG.river[0]*T, by=(PG.river[1]+1)*T;
   ctx.fillStyle='rgba(229,87,77,.2)';ctx.fillRect(0,-T*2,WW,by+T*2);                       // the enemy half and the river: not here
   ctx.fillStyle='rgba(156,255,138,.07)';ctx.fillRect(0,by,WW,WH-by);
@@ -2796,7 +2894,7 @@ function pgTry(i,x,y){
   if(ui.paused||G.over) return;
   const c=G.cards.side[0].hand[i], err=pgPlay(0,i,x,y);
   if(err){toast(err);return}
-  ui.pgSel=null;ui.pgAim=null;sfx(c.k==='hero'?'complete':'build',x,y);
+  ui.pgSel=null;ui.pgAim=null;if(!pgSpell(c)) sfx(c.k==='hero'?'complete':'build',x,y);   // a spell sounds when its effect is drawn
 }
 const pgOverBoard=e=>{const hb=$('pgHand').getBoundingClientRect(),tb=$('top').getBoundingClientRect();
   return !(e.clientX>=hb.left&&e.clientX<=hb.right&&e.clientY>=hb.top&&e.clientY<=hb.bottom)&&e.clientY>tb.bottom};
@@ -2977,8 +3075,14 @@ const LADDER=[
   {id:9, name:'The Iron Wall',     opp:'hard',  deck:{heroes:1,plain:['post','post','post','warrior','warrior','marksman','marksman']}, rules:{tough:[1,1.3]}, about:'Watch posts behind tougher walls.'},
   {id:10,name:'First Blood',       opp:'normal',deck:{heroes:1,plain:['goblins','goblins','goblins','marksman','marksman','marksman','warrior']}, rules:{firstBlood:true,tough:[1,0.87]}, about:'Goblins and marksmen.'},
   {id:11,name:'The Champions',     opp:'hard',  deck:{heroes:4,plain:['warrior','marksman','goblins','mage']}, rules:{tough:[1,1.05]}, about:'Four heroes and few plain cards.'},
-  {id:12,name:'The Warden',        opp:'hard',  deck:{heroes:3,plain:PG_MIX}, rules:{warden:true,tough:[1,0.7]}, about:'A mixed deck with three heroes.'}
+  {id:12,name:'The Warden',        opp:'hard',  deck:{heroes:3,plain:PG_MIX}, rules:{warden:true,tough:[1,0.7]}, about:'A mixed deck with three heroes.'},
+  // the spell levels: the opponent carries spells; so may you
+  {id:13,name:'The Burning Field', opp:'normal',deck:{heroes:1,plain:['fire','fire','goblins','goblins','warrior','marksman','mage']}, rules:{tough:[1,0.9]}, about:'Two Fire spells behind goblins and a mixed line. Keep your troops apart.'},
+  {id:14,name:'The Menders',       opp:'hard',  deck:{heroes:1,cls:'WGB',plain:['mend','mend','warrior','warrior','warrior','marksman','goblins']}, rules:{tough:[1,0.65]}, about:'Warriors and a warrior hero, kept on their feet by two Mend spells.'},
+  {id:15,name:'The Frozen Ford',   opp:'normal',deck:{heroes:1,plain:['frost','frost','warrior','marksman','marksman','goblins','mage']}, rules:{oneBridge:1}, about:'Two Frost spells waiting at the one open bridge.'},
+  {id:16,name:'The Arcane Court',  opp:'hard',  deck:{heroes:2,plain:['fire','mend','frost','warrior','marksman','mage']}, rules:{tough:[1,1.7]}, about:'Fire, Mend and Frost, and two heroes.'}
 ];
+const LADDER_FIRST=12;                                     // The Long Night asks for the first twelve levels, before the spells
 // the hidden levels, in the order of this table; found(x) gets the end of an open-level match (see ladderFacts)
 const SECRETS=[
   {id:'king',     name:'The Goblin King',   how:'Won Goblin Tide without losing a building.',
@@ -2997,15 +3101,22 @@ const SECRETS=[
   {id:'quiet',    name:'The Quiet Yard',    how:'Lost the same level three times in a row.',
    found:x=>x.lost&&x.streak>=3,
    quiet:true, opp:'easy', about:'A gentle rematch. Win it and the level you were stuck on counts as won.'},
-  {id:'night',    name:'The Long Night',    how:'Won all twelve open levels.',
-   found:x=>x.won&&LADDER.every(L=>x.p.won.includes(L.id)),
+  {id:'night',    name:'The Long Night',    how:'Won the first twelve levels.',
+   found:x=>x.won&&LADDER.filter(L=>L.id<=LADDER_FIRST).every(L=>x.p.won.includes(L.id)),
    opp:'hard',deck:{heroes:3,plain:PG_MIX}, rules:{fog:true,oneBridge:1,tough:[1,0.6]}, about:'Fog and one bridge together, against three heroes.'},
   {id:'glass',    name:'The Glass Keeps',   how:'Won First Blood with every one of your buildings at full health.',
    found:x=>x.won&&x.id===10&&x.fullHealth,
    opp:'normal',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,halfHp:true}, about:'Keeps only, and every building at half health.'},
   {id:'warden2',  name:'The Last Warden',   how:'Won The Warden with four or more of your own heroes in your deck.',
    found:x=>x.won&&x.id===12&&x.heroes.length>=4,
-   opp:'hard',deck:{heroes:4,plain:PG_MIX}, rules:{warden:true,keepHp:1.5,rally:[0,2],tough:[1,0.45]}, about:'Four heroes behind the Warden, a Keep tougher than its towers, and red starts with more Rally.'}
+   opp:'hard',deck:{heroes:4,plain:PG_MIX}, rules:{warden:true,keepHp:1.5,rally:[0,2],tough:[1,0.45]}, about:'Four heroes behind the Warden, a Keep tougher than its towers, and red starts with more Rally.'},
+  // the two spell secrets
+  {id:'winter',   name:'The Long Winter',   how:'Froze six or more enemy troops with one Frost.',
+   found:x=>x.spells&&x.spells.frozeMax[0]>=6,
+   opp:'hard',deck:{heroes:2,plain:['frost','frost','warrior','warrior','marksman','marksman']}, rules:{fog:true,tough:[1,1]}, about:'Fog over the river, and an opponent that freezes as well as you do.'},
+  {id:'ash',      name:'The Ash Plain',     how:'Won a level with Fire felling ten or more enemy troops.',
+   found:x=>x.won&&x.spells&&x.spells.fireKills[0]>=10,
+   opp:'normal',deck:{heroes:1,plain:['fire','fire','goblins','goblins','mage','mage','marksman']}, rules:{quick:true,bareKeeps:true,tough:[1,1]}, about:'Keeps only, Rally twice as fast, and Fire on both sides.'}
 ];
 const TWIST={quick:['Quick','Rally refills twice as fast from the start.'],
   firstBlood:['First blood','The first building to fall decides the match.'],
@@ -3046,7 +3157,7 @@ function ladderLine(def,p){
 // the facts the hidden levels are found by, from the match's own state at its end
 function ladderFacts(e,id,p){
   const C=G.cards, me=[...C.side[0].hand,...C.side[0].queue].filter(Boolean), start=C.rules&&C.rules.bareKeeps?1:3, mine=pgBuildings(0);
-  return {id,p,won:e.winner===0,lost:e.winner===1,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,
+  return {id,p,won:e.winner===0,lost:e.winner===1,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
     fullHealth:mine.length>=start&&mine.every(b=>b.hp>=b.maxHp),streak:p.streak&&p.streak.id===id?p.streak.n:0};
 }
 // at the end of a ladder match: record the win or the losing streak, and find hidden levels. Returns the names found.
@@ -3109,7 +3220,7 @@ function deckPage(spec){
     <button class="go pgstart" id="dStart" style="margin-top:12px">Start</button>`,'tavern');
   bindBack(); $('pBack').onclick=freePlay;
   const seed=()=>(Math.random()*1e6)|0;
-  $('dStart').onclick=()=>{if(!fixed&&pgDeckSize(pgDeckState())!==PG.deck)return;
+  $('dStart').onclick=()=>{if(!fixed&&pgDeckWhy(pgDeckState()))return;
     if(def) ladderBoot(seed(),def.id); else{ui.pgLadder=null;pgBoot(seed(),spec.quick)}
     ui.started=true;hideCard()};
   if(!fixed) pgDeckBind();

@@ -100,6 +100,46 @@
   ],
   "fp": "d6ded592087a6b35"
  },
+ "ladder 13": {
+  "end": "lost",
+  "how": "keep",
+  "t": 144.17,
+  "units": [
+   2,
+   1
+  ],
+  "fp": "fe5ef4cc5302e2ae"
+ },
+ "ladder 14": {
+  "end": "lost",
+  "how": "keep",
+  "t": 166.33,
+  "units": [
+   6,
+   7
+  ],
+  "fp": "1abe2d8de672dfdb"
+ },
+ "ladder 15": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   1,
+   4
+  ],
+  "fp": "7b76193b0924150c"
+ },
+ "ladder 16": {
+  "end": "won",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   3,
+   2
+  ],
+  "fp": "f4aa81d2e1366865"
+ },
  "ladder 2": {
   "end": "won",
   "how": "keep",
@@ -180,6 +220,16 @@
   ],
   "fp": "753c1a76fc7be94b"
  },
+ "ladder ash": {
+  "end": "lost",
+  "how": "keep",
+  "t": 91.03,
+  "units": [
+   4,
+   3
+  ],
+  "fp": "d621be32f08c8b9f"
+ },
  "ladder commoners": {
   "end": "lost",
   "how": "health",
@@ -259,6 +309,16 @@
    5
   ],
   "fp": "0b3aa063610ab01a"
+ },
+ "ladder winter": {
+  "end": "won",
+  "how": "keep",
+  "t": 167.7,
+  "units": [
+   7,
+   1
+  ],
+  "fp": "3550f41a7512bc98"
  },
  "skirmish crags large easy": {
   "end": "won",
