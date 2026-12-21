@@ -114,9 +114,36 @@ const TDB={
     const m=Math.max(...sp.map(x=>x.cov)); sp=sp.filter(x=>x.cov>=m*0.5).sort((a,b)=>a.d-b.d);
     D().build(0,'tower',sp[0].tx,sp[0].ty,ws.filter(w=>w.order.t==='gather').slice(0,2))}
 };
+// ---------- the Warband player: marches the band on the next camp (or a thing to find close by), heroes behind their
+// escorts, and presses each ability when an enemy is near (unless spec.noAbility). The band: the first hero of each class.
+const WBB={
+  band(id,n){const M=WB_MISSIONS.find(m=>m.id===id), H=DDWC_HEROES, cl=['W','K','M','P'], hs=[1816];
+    for(let i=1;i<Math.min(n,M.heroes);i++) for(let s=0;s<H.num.length;s++) if(H.cls[s]===cl[i]&&!hs.includes(s)){hs.push(s);break}
+    const e={warrior:0,marksman:0,mage:0}, o=['warrior','marksman','warrior','mage'], bud=wbBudget(M,hs.length); let left=bud;
+    for(let i=0;i<100;i++){const k=o[i%o.length]; if(WB_ESCORT[k]<=left){e[k]++;left-=WB_ESCORT[k]} else if(left<2) break}
+    return {heroes:hs,escorts:e}},
+  play(G,S){
+    const W=G.wb, U=D().UNIT, me=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&!e.dead); if(!me.length) return;
+    const avg=l=>[l.reduce((s,e)=>s+e.x,0)/l.length,l.reduce((s,e)=>s+e.y,0)/l.length];
+    const [cx,cy]=avg(me), esc=me.filter(e=>!U[e.type].hero), [ex,ey]=esc.length?avg(esc):[cx,cy];
+    if(!RG.spec.noAbility) for(const h of me.filter(e=>U[e.type].hero)){const cls=U[h.type].cls;
+      if((h.abT||0)<=G.time&&G.ents.some(e=>e.owner===1&&e.kind==='unit'&&Math.hypot(e.x-h.x,e.y-h.y)<(cls==='warrior'?160:260))&&!wbAbility(h.id)) S.used=(S.used||0)+1}
+    let tgt=null;
+    for(const s of W.sites) if(!s.used&&(s.k!=='prisoners'||W.camps[s.camp].cleared)&&(s.k!=='chest'||W.lost.length)&&Math.hypot(s.x-cx,s.y-cy)<32*12){tgt={x:s.x,y:s.y};break}
+    if(!tgt){const c=W.camps.find(c=>!c.cleared&&!c.goal); if(c){let bd=1e9;for(const id of [...c.ids,c.tower]){const e=id&&G.byId.get(id);if(e){const d=Math.hypot(e.x-cx,e.y-cy);if(d<bd){bd=d;tgt={x:e.x,y:e.y}}}}}}
+    const ek=G.ents.find(e=>e.type==='keep'&&e.owner===1);
+    S.t=(S.t||0)+1; if(S.t%3) return;
+    for(const u of me) if(u.order.t==='idle'||u.order.t==='move'||u.order.t==='amove'&&S.t%9===0){
+      const back=U[u.type].hero&&esc.length>=3;
+      if(tgt){if(back){const dx=tgt.x-ex,dy=tgt.y-ey,l=Math.hypot(dx,dy)||1;D().orderMove([u],ex-dx/l*64,ey-dy/l*64)}else D().orderMove([u],tgt.x,tgt.y)}
+      else if(ek){D().orderMove([u],ek.x,ek.y+64); if(Math.hypot(u.x-ek.x,u.y-ek.y)<32*6) D().orderAttack([u],ek)}
+      if(u.order.t==='move') u.order.t='amove';
+    }
+  }
+};
 // ---------- starting a match through the game's own paths (what the menus call) ----------
 // spec: {mode:'skirmish',map,size,level,seed} | {mode:'campaign',n} | {mode:'td',waves,seed} | {mode:'bonus',i,seed}
-//       {mode:'gauntlet',level,seed} | {mode:'ladder',id,seed}
+//       {mode:'gauntlet',level,seed} | {mode:'ladder',id,seed} | {mode:'warband',id,heroes,noAbility}
 const S={};
 function start(spec){
   for(const k in S) delete S[k];
@@ -128,6 +155,7 @@ function start(spec){
   else if(m==='bonus'){bonusStart(spec.i);if(BONUS[spec.i].game==='cards'){pgBoot(spec.seed,BONUS[spec.i].level);RG.blue()}}
   else if(m==='gauntlet'){ui.mode='cards';ui.pgLaunch=null;pgBoot(spec.seed,spec.level);RG.blue()}
   else if(m==='ladder'){ui.mode='cards';ui.pgDeckFor={id:spec.id};ladderBoot(spec.seed,spec.id);RG.blue()}
+  else if(m==='warband'){ui.mode='warband';wbBoot(spec.id,WBB.band(spec.id,spec.heroes||4))}
   else throw new Error('unknown mode '+m);
   ui.started=true;hideCard();ui.paused=true;          // the frame loop draws but does not move the match: only RG.drive does
   return summary();
@@ -138,6 +166,7 @@ function playStep(){
   const G=D().G, m=RG.spec.mode;
   if(m==='skirmish'||m==='campaign') BOT.play(G,S);
   else if(m==='td'||m==='bonus'&&G.td) TDB.play(G,S);
+  else if(m==='warband') WBB.play(G,S);
 }
 // run to time `until` in whole seconds, or the end
 function drive(until){const G=()=>D().G; while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)} return summary()}
@@ -154,5 +183,5 @@ const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[];
   }
   const card=document.getElementById('ovCard'), ov=document.getElementById('ov').style.display!=='none';
   return {small,off,sideways:document.documentElement.scrollWidth>vw+1||ov&&card.scrollWidth>card.clientWidth+1,cardScrolls:ov&&card.scrollHeight>card.clientHeight+1}})()`;
-window.RG={BOT,TDB,start,drive,blue,summary,fingerprint,S,LAYOUT};
+window.RG={BOT,TDB,WBB,start,drive,blue,summary,fingerprint,S,LAYOUT};
 })();

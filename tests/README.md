@@ -32,16 +32,16 @@ From the repository root (the folder with `index.html`):
 
 | Group | What |
 |---|---|
-| golden | 65 seeded matches played to the end (or a time cap) by scripted players: skirmish on every map, size and strength; campaign levels 1, 5 and 10; tower defence at 10, 15 and 20 waves; plain Gauntlet at each strength; every ladder level, open and hidden. Each end state is reduced to a fingerprint of the whole match state (random generator included) and compared with `golden.json`. |
+| golden | 78 seeded matches played to the end (or a time cap) by scripted players: skirmish on every map, size and strength; campaign levels 1, 5 and 10; tower defence at 10, 15 and 20 waves; plain Gauntlet at each strength; every ladder level, open and hidden; every Warband mission with the largest band it allows, and the last with one hero. Each end state is reduced to a fingerprint of the whole match state (random generator included) and compared with `golden.json`. |
 | same seed twice | The same match twice in one page gives the same fingerprint, per mode. |
-| save and resume | Saved at 10%, 50% and 90%, reloaded, resumed through the menu's Resume button: the end equals the unbroken match, result card text included. Skirmish, campaign, tower defence, Gauntlet, a fog ladder level. |
-| every level starts | All 12 campaign levels, 4 bonus levels and 20 ladder levels boot and run 30 seconds. Campaign: army limit, tier, enemy, leader rule. Ladder: opponent, red's hero count, and each twist really applied (bridge closed, no towers, warden and champion, half health, fog hides something, first-blood check, the clock), and the opponent plays a card. |
-| broken storage | Bad values in every `ddwc.*` game key (not the wallet's): the menu draws and the Free play, ladder, deck, level select, Help and Heroes pages open without an error. |
-| layout | Menu, Free play (three modes), deck page, Heroes & shop, Help, level select, two result cards, and the in-match screens of skirmish, tower defence and The Gauntlet, at 1180×820, 820×1180 and 744×1133: no visible button under 44 px, nothing off screen sideways, no sideways scroll; the menu and result cards need no scrolling. |
+| save and resume | Saved at 10%, 50% and 90%, reloaded, resumed through the menu's Resume button: the end equals the unbroken match, result card text included. Skirmish, campaign, tower defence, Gauntlet, a fog ladder level, a ladder level with spells on both sides, a Warband mission. |
+| every level starts | All 12 campaign levels, 4 bonus levels and 20 ladder levels boot and run 30 seconds. Campaign: army limit, tier, enemy, leader rule. Ladder: opponent, red's hero count, and each twist really applied (bridge closed, no towers, warden and champion, half health, fog hides something, first-blood check, the clock), and the opponent plays a card. Warband: each mission with one hero and with four: heroes within the mission's limit, escorts within the budget, the camps, towers and things to find in the table, no blue keep, fog on. |
+| broken storage | Bad values in every `ddwc.*` game key (not the wallet's): the menu draws and the Free play (all four modes), ladder, deck, Warband mission list and band page, level select, Help and Heroes pages open without an error. |
+| layout | Menu, Free play (four modes), deck page, the Warband band page, Heroes & shop, Help, level select, three result cards, and the in-match screens of skirmish, tower defence, The Gauntlet and The Warband (four heroes, portrait row), at 1180×820, 820×1180 and 744×1133: no visible button under 44 px, nothing off screen sideways, no sideways scroll; the menu and result cards need no scrolling. |
 | page errors, outside requests | Collected from every page above. Any is a failure. |
 
 The scripted players are in `harness.js`. They use only the game's own commands; the blue side in The Gauntlet uses the
-Normal opponent's logic. The wallet, the shop and anything needing `net.js` are not tested.
+Normal opponent's logic; the Warband band (`WBB`) marches camp to camp and presses each ability when an enemy is near. The wallet, the shop and anything needing `net.js` are not tested.
 
 ## When to regenerate `golden.json`
 
@@ -54,7 +54,8 @@ Only after a change that is **meant** to change how matches play, and only once 
   golden match fails at once and nothing else does; `golden.json` records the Chromium version it was made with, and
   the run says so when it differs).
 - **Not legitimate:** anything meant to leave matches alone, such as menus, screens, sound, art, a new mode or new
-  ladder levels. If golden matches fail after such a change, the change has leaked into the simulation. Find out why;
+  ladder levels. (A new mode or level adds its own entries with `--update-golden`; check that every existing entry is
+  unchanged first.) If golden matches fail after such a change, the change has leaked into the simulation. Find out why;
   don't regenerate.
 
 With `--quick`, `--update-golden` rewrites only the matches the quick run plays. Commit `golden.json` with the change
