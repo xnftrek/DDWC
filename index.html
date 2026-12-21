@@ -2320,6 +2320,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
+const BUILD='21 Dec 14:38';   // stamped at release; shown on the menu page only
 function startScreen(){
   const LA=ui.pgLaunch, cp=campLoad(), cn=campNext(cp), sv=saveRead();
   showCard(`<h1 class="cz">DDWC</h1>
@@ -2338,6 +2339,7 @@ function startScreen(){
   ${LA?'<button class="go" id="cBackSel" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Level select</button>':''}
   <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
   <h3 class="cz" style="margin:16px 0 6px">How to play</h3>${ui.mode==='cards'||LA?HELP_PG:HELP}
+  <p class="note" id="build" style="opacity:.75">Build ${BUILD}</p>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
@@ -2367,11 +2369,16 @@ const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
 try{const z=localStorage.getItem('ddwc.size');if(SIZES[z])ui.size=z}catch(_){}
 try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;const md=localStorage.getItem('ddwc.mode');if(md==='td'||md==='cards')ui.mode=md}catch(_){}
 const tileCss=(n,size)=>`width:${size}px;height:${size}px;background-image:url(heroes.png);background-size:${HD.cols*size}px auto;background-position:-${(n%HD.cols)*size}px -${((n/HD.cols)|0)*size}px`;
+// The hero picker and Gold shop. It reads the wallet's heroes and purchases and sets ui.leader, ui.heroPool, ui.shop, ui.heroSlots and ui.supplies.
+// It runs with or without its elements on the page (wallet, wLoad, wConn, wMsg, wGrid, wSel, wShop): call it once when the page starts and again whenever those elements are drawn.
 function walletUi(){
+  const NONE={innerHTML:'',textContent:'',value:'',children:[],addEventListener(){}}, $=id=>document.getElementById(id)||NONE;
   const inp=$('wallet'), order='WKMPGB', esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
   const fmt=n=>Math.round(n).toLocaleString('en-US');
   let list=[], shop=null, pick=null, busy=false;      // list: [{slot,addr,play}] (addr is null when it came from the snapshot)
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
+  let want=null; try{const v=localStorage.getItem('ddwc.leader');if(v!=null&&v!=='')want=+v}catch(_){}   // the leader chosen last time, by slot
+  const restore=()=>{if(pick==null&&want!=null){pick=list.find(h=>h.slot===want)||null}};
   const connected=()=>!!(LIVE&&LIVE.address&&LIVE.address===ui.wallet);
   // One house leader is free for everyone. A wallet's own heroes need at least one hero slot from the Gold shop.
   // What a wallet has bought is read from the chain by its address alone, so a pasted address gets its purchases with no connection.
@@ -2439,7 +2446,7 @@ function walletUi(){
       const cnt={};for(const h of list)if(h.addr!==null||h.slot!==HOUSE||n===list.length)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
       msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Warrior #1816 is free; your own heroes need a hero slot from the Gold shop.'+src);
     }
-    showGrid();await refreshShop();
+    restore();showGrid();await refreshShop();
   }
   async function act(fn,done){
     if(busy) return; busy=true;showSel();showShop();msg('Waiting for your wallet…');
@@ -2447,15 +2454,15 @@ function walletUi(){
     busy=false;await refreshShop();
   }
   $('wLoad').onclick=load;inp.addEventListener('keydown',e=>{if(e.key==='Enter')load()});
-  if(LIVE) $('wConn').onclick=async()=>{
+  if(LIVE&&document.getElementById('wConn')) $('wConn').onclick=async()=>{
     if(!LIVE.hasWallet()){msg('No wallet found in this browser. On iPad, open this page inside the Solflare or Phantom app’s own browser. On a computer, use a browser with the wallet extension.');return}
     try{inp.value=await LIVE.connect();$('wConn').textContent='Connected';await load()}catch(e){msg(e.message)}
   };
-  $('wGrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pick=list[+b.dataset.i];
+  $('wGrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pick=list[+b.dataset.i];want=pick.slot;try{localStorage.setItem('ddwc.leader',want)}catch(_){}
     for(const x of $('wGrid').children)x.classList.toggle('on',x===b);showSel()});
   $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const w=b.dataset.w;
     if(w==='slot')act(()=>LIVE.buy('slot'),'Hero slot bought.');else if(w==='towers')act(()=>LIVE.buy('towers'),'Supply towers bought.');else act(()=>LIVE.buy(+w),LIVE.TRACKS[+w].name+' upgraded.')});
-  withHouse();showGrid();showSel(); if(inp.value) load();
+  withHouse();if(!inp.value)restore();showGrid();showSel(); if(inp.value) load();
 }
 function hudArt(){                                  // pixel icons for ore, timber and supply, used in the bar, the costs and the cards
   const r=document.documentElement.style; r.setProperty('--px-ore',`url(${pixURL('ore')})`); r.setProperty('--px-timber',`url(${pixURL('timber')})`);
