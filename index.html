@@ -105,6 +105,44 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #ov .resume .go{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px}
 #ov .resume .go small{font-size:13px;font-weight:600;color:inherit;opacity:.8}
 #ov .resume .reset{flex:0 0 auto;min-width:104px}
+/* the menu pages */
+#ov .menu{display:flex;flex-direction:column;gap:10px;margin:8px 0 0}
+#ov .menu button{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:62px;font-size:18px;font-weight:700}
+#ov .menu small{font-size:13px;font-weight:600;opacity:.8}
+#ov .big{border:8px solid transparent;border-radius:0;border-image:url(dd/tan.png) 10 fill/8px stretch;background:none;color:#3a2410;image-rendering:pixelated}
+#ov .leadln{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin:12px 0 0;padding:4px 10px;background:#0004;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px}
+#ov .leadln .tile{width:36px;height:36px;border-width:1px}
+#ov .foot{text-align:center;margin:12px 0 0}
+#ov .card.page{height:100%}
+#ov .phead{display:grid;grid-template-columns:100px 1fr 100px;align-items:center;gap:4px;margin:0 0 8px}
+#ov .phead h1{margin:0 auto;width:auto;min-width:0;padding:12px 30px 24px;font-size:19px;white-space:nowrap}
+#ov .back{grid-column:1;min-height:44px;width:100px;border:5px solid transparent;border-radius:0;border-image:url(dd/btn.png) 5 fill/5px stretch;background:none;color:#3a2410;font-weight:700;image-rendering:pixelated}
+/* the result card: a trophy on one screen; .loss is the plainer defeat */
+#ov .result{text-align:center}
+#ov .result .rbrand{margin:0 0 4px;font-size:14px;letter-spacing:.3em;color:var(--ore);opacity:.9}
+#ov .result h1{width:330px;font-size:30px}
+#ov .result .rname{margin:2px 0 0;font-size:19px;font-weight:700;color:var(--ink)}
+#ov .result .rwhere{margin:2px 0 10px;font-size:13px;color:var(--dim);line-height:1.35}
+#ov .rtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
+#ov .rtiles.n4{grid-template-columns:repeat(4,1fr)}
+#ov .rt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:72px;padding:6px 4px;border:6px solid transparent;border-image:url(dd/panel.png) 8 fill/6px stretch;image-rendering:pixelated}
+#ov .rt b{font-size:24px;line-height:1;color:#ffd257;text-shadow:0 2px 0 #0008}
+#ov .rt span{font-size:11px;line-height:1.2;color:#d8c8a4}
+#ov .rtiles.n5 .rt:first-child{grid-row:span 2}
+#ov .rtiles.n5 .rt:first-child b{font-size:30px}
+#ov .rlead{display:inline-flex;align-items:center;gap:10px;margin:0 0 8px;padding:6px 14px 6px 6px;border:2px solid #e8a33d;border-radius:6px;background:#0005;text-align:left}
+#ov .rlead small{display:block;font-size:11px;color:var(--dim);text-transform:uppercase;letter-spacing:.12em}
+#ov .rlead b{font-size:17px;color:var(--ink)}
+#ov .rgold{margin:0 0 6px;font-size:13px;color:var(--ore)}
+#ov .rurl{margin:4px 0 0;font-size:12px;letter-spacing:.06em;color:var(--dim)}
+#ov .result.loss h1{filter:grayscale(.7) brightness(.85)}
+#ov .result.loss .rt b{color:var(--ink)}
+#ov .rbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 0}
+#ov .rbtns .go{margin:0;min-height:52px;font-size:16px}
+#ov .rbtns .go:first-child{grid-column:1/-1}
+#ov .rbtns .go:nth-child(even):nth-last-child(2){grid-column:1/-1}
+#ov .rbtns .rhide{grid-column:1/-1;min-height:44px;background:none;border:1px solid var(--line);border-radius:8px;color:var(--dim);font-size:13px}
+#ov.clean .rbtns{display:none}
 </style>
 <div id="place"><button id="pOk">Build here</button><button id="pNo">Cancel</button></div>
 <div id="toast"></div>
@@ -381,7 +419,7 @@ function newGame(seed,level,map,size,maxTier,rules){
   size=MAPS[map].td||!SIZES[size]?'medium':size; setMapSize(SIZES[size].w,SIZES[size].h);
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
-       ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
+       ents:[],byId:new Map(),nextId:1,fx:[],over:null,stats:newStats(),rand:rng(seed+attempt+999),
        players:[0,1].map(()=>({ore:150,timber:80,up:UP0(),alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
        fog:newFog(),fogAI:newFog(),treeVer:0,map,size,maxTier:clamp(maxTier|0||3,1,3),cap:rules&&rules.cap||0,lead:rules&&rules.lead||null};   // maxTier: the highest tier this match allows   // what each side has seen: see updateVision
@@ -788,7 +826,7 @@ function doBuild(u,o,dt){
   if(isAdj(u,b)){
     u.path=null; const d=BLD[b.type];
     b.prog+=dt/d.time; b.hp=Math.min(b.maxHp,b.hp+b.maxHp*0.9*dt/d.time);
-    if(b.prog>=1){b.done=true;b.prog=1;hooks.onEvent('built',b)}
+    if(b.prog>=1){b.done=true;b.prog=1;tally('built',b);hooks.onEvent('built',b)}
     return;
   }
   if(!u.path||u.pi>=u.path.length){const p=findPathAdj(u.x,u.y,b); if(!p){u.order={t:'idle'};return} u.path=p;u.pi=0}
@@ -832,11 +870,20 @@ function hurt(e,amt,src){
   if(e.hp<=0){kill(e);return}
   if(e.kind==='unit'&&!UNIT[e.type].worker&&e.order.t==='idle'&&src.hp>0) e.order={t:'attack',target:src.id,auto:true};
 }
+// The match's numbers for the result card: troops trained and lost, buildings lost, towers built, the hero who fought.
+// Counting only: nothing in the simulation reads G.stats, so a match plays exactly as without it.
+const newStats=()=>({trained:[0,0],lost:[0,0],bldLost:[0,0],towers:[0,0],hero:null});
+function tally(type,e){
+  const s=G.stats, o=e.owner; if(!s||(o!==0&&o!==1)) return;
+  if(type==='trained'){if(!UNIT[e.type].worker)s.trained[o]++; if(o===0&&!s.hero&&e.heroNum!=null)s.hero={slot:e.heroSlot,num:e.heroNum,cls:e.heroCls}}
+  else if(type==='death'){if(e.kind==='unit'){if(!UNIT[e.type].worker)s.lost[o]++}else if(e.kind==='bld')s.bldLost[o]++}
+  else if(type==='built'){if(e.type==='tower')s.towers[o]++}
+}
 function kill(e){
   e.hp=0;e.dead=true;
   if(e.kind==='bld') setOcc(e,0);
   G.fx.push({k:'puff',x:e.x,y:e.y,t:0.5,big:e.kind==='bld'});
-  hooks.onEvent('death',e);
+  tally('death',e);hooks.onEvent('death',e);
 }
 function endAttack(u,o){
   u.path=null;
@@ -903,7 +950,7 @@ function updateBuilding(b,dt){
         else if(b.rally){u.order={t:'move',x:b.rally.x,y:b.rally.y}; if(!goTo(u,b.rally.x,b.rally.y)) gatherOre(u)}
         else gatherOre(u);
       }else if(b.rally){u.order={t:'amove',x:b.rally.x,y:b.rally.y}; if(!goTo(u,b.rally.x,b.rally.y)) u.order={t:'idle'}}
-      hooks.onEvent('trained',u);
+      tally('trained',u);hooks.onEvent('trained',u);
     }
   }
   if(b.research){
@@ -1192,7 +1239,7 @@ function build(o,type,tx,ty,workers){
   const lock=bldLock(o,type); if(lock) return lock;
   if(!canPlace(type,tx,ty)) return 'Cannot build there';
   if(G.td&&(type==='training'||type==='tavern')) return 'Towers only in tower defence';
-  if(G.td&&o===0&&type==='tower'&&G.freeTowers>0){G.freeTowers--;const b=placeBuilding(type,o,tx,ty,true);hooks.onEvent('built',b);return null}   // a free tower stands at once
+  if(G.td&&o===0&&type==='tower'&&G.freeTowers>0){G.freeTowers--;const b=placeBuilding(type,o,tx,ty,true);tally('built',b);hooks.onEvent('built',b);return null}   // a free tower stands at once
   if(!afford(o,d.cost)) return 'Not enough resources';
   pay(o,d.cost);
   const b=placeBuilding(type,o,tx,ty,false);
@@ -1269,7 +1316,7 @@ function pgShuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=(G.rand(
 // by seed. heroes: how many heroes a drawn deck gets.
 function pgNewGame(seed,levels,decks,heroes){
   setMapSize(PG.w,PG.h);
-  G={time:0,seed,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+999),
+  G={time:0,seed,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),ents:[],byId:new Map(),nextId:1,fx:[],over:null,stats:newStats(),rand:rng(seed+999),
      players:[0,1].map(()=>({ore:0,timber:0,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]})),
      ai:{t:0},fog:newFog(),fogAI:newFog(),treeVer:0,map:'proving',size:'medium'};
   for(const y of PG.river) for(let x=0;x<MW;x++) if(!PG.bridges.some(([a,b])=>x>=a&&x<=b)) G.terrain[idx(x,y)]=WATER;
@@ -1314,11 +1361,11 @@ function pgPlay(o,i,x,y){
     const u=spawnUnit(PG_HERO_UNIT[c.cls]||'pg_hero_warrior',o,x,y);
     u.heroSlot=c.slot;u.heroNum=c.num;u.heroCls=c.cls;
     if(c.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.hp=u.maxHp;u.bonus=PLAY_BONUS}   // in play in DeFi Dungeons: +10%, as for leaders
-    pgMarch(u);
+    tally('trained',u);pgMarch(u);
   }else{
     const d=PG_CARDS[c.k], n=d.n||1, offs=[[0,0],[-12,6],[12,6]];
     for(let k=0;k<n;k++){let px=x+offs[k][0],py=y+offs[k][1]; if(blocked((px/T)|0,(py/T)|0)){px=x;py=y}
-      pgMarch(spawnUnit(d.unit,o,px,py))}
+      const u=spawnUnit(d.unit,o,px,py);tally('trained',u);pgMarch(u)}
   }
   S.hand[i]=S.queue.shift(); S.queue.push(c);              // the played card goes to the back of the deck
   hooks.onEvent('card',{o,c,x,y});
@@ -2296,7 +2343,7 @@ function buttons(sel,one,P,used,cap){
   }
   return out;
 }
-function showCard(html,scene){$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
+function showCard(html,scene){$('ov').classList.remove('clean');$('ovCard').classList.remove('page');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
 function hideCard(){$('ov').style.display='none';ui.paused=false;$('bPause').textContent='Pause'}
 const HELP=`<ul>
 <li><b>Goal:</b> destroy the red Keep before the AI destroys yours. On a medium map the first attack comes at about 13 minutes on Easy (three troops), 10 on Normal and 7 on Hard.</li>
@@ -2321,48 +2368,89 @@ function drawMapThumb(c,id){
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
 const BUILD='21 Dec 14:38';   // stamped at release; shown on the menu page only
-function startScreen(){
-  const LA=ui.pgLaunch, cp=campLoad(), cn=campNext(cp), sv=saveRead();
+/* The start screen is three pages and a help page, each doing one thing:
+   the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
+   the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
+   Every page but the menu has a Back button in the same place. The Gauntlet as a campaign bonus (ui.pgLaunch) opens
+   straight on its deck screen, whose Back goes to level select. */
+function startScreen(){ if(ui.pgLaunch) freePlay(); else menuPage() }
+const pageHead=(title,back)=>`<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz">${title}</h1></div>`;
+function bindBack(){$('ovCard').classList.add('page');      // a full-height card, so Back is always in the same place
+  const b=$('pBack');if(b)b.onclick=menuPage;
+  if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()}}
+// the leader line on the menu page: who leads your troops, from walletUi's ui.leader (set when the wallet's heroes arrive)
+function leaderLine(){
+  const L=ui.leader; if(!HD) return '';
+  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span>Leader: <b>#${L.num} · ${CLS_NAME[L.cls]}</b></span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
+}
+function menuPage(){
+  ui.page='menu';
+  const cp=campLoad(), cn=campNext(cp), sv=saveRead();
   showCard(`<h1 class="cz">DDWC</h1>
   ${sv?`<div class="resume"><button class="go" id="rGo">Resume<small>${saveEsc(sv.label)}</small></button><button class="reset" id="rDrop">Discard</button></div>`:''}
-  ${LA?`<h2>${PG_NAME} · bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h3 class="cz" style="margin:4px 0 6px">Campaign</h3><button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Start the campaign'}</button>
-  <p class="note">${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' levels won. Next: '+cn+' · '+CAMPAIGN[cn-1].name+'.':'Twelve levels on four maps, and a bonus after each map.'}</p>
-  <h3 class="cz" style="margin:16px 0 6px">Free play</h3><h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'You are blue, the AI is red'}</h2>`}
-  ${HD?`<div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
-  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
-  ${LA?'':`<h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>`}
+  <div class="menu">
+    <button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Campaign'}<small>${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' won · next: '+cn+' · '+CAMPAIGN[cn-1].name:'Twelve levels on four maps'}</small></button>
+    <button class="big" id="mFree">Free play<small>Skirmish · Tower defence · ${PG_NAME}</small></button>
+    ${HD?`<button class="big" id="mHeroes">Heroes &amp; shop<small>Your leader${LIVE?' and the Gold shop':''}</small></button>`:''}
+    <button class="big" id="mHelp">Help<small>How to play</small></button>
+  </div>
+  ${HD?`<button class="leadln" id="mLeader">${leaderLine()}</button>`:''}
+  <p class="foot"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
+  <p class="note" id="build" style="opacity:.75;text-align:center">Build ${BUILD}</p>`,'training');
+  $('cOpen').onclick=levelSelect; $('mFree').onclick=freePlay; $('mHelp').onclick=helpPage;
+  if(HD){$('mHeroes').onclick=heroesPage; $('mLeader').onclick=heroesPage}
+  if(sv){$('rGo').onclick=saveResume;
+    $('rDrop').onclick=()=>{const b=$('rDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to discard';return} saveClear();menuPage()}}
+  $('sMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
+}
+// keep the leader line in step with the hero list as walletUi loads it (ui.leader is set just after the list is drawn)
+const heroPoolFns={};
+ui.onHeroPool=()=>{for(const k in heroPoolFns) heroPoolFns[k]()};
+heroPoolFns.menu=()=>queueMicrotask(()=>{const b=$('mLeader'); if(b&&ui.page==='menu') b.innerHTML=leaderLine()});
+function heroesPage(){
+  ui.page='heroes';
+  showCard(`${pageHead('Heroes &amp; shop')}
+  <p class="note" style="margin:0 0 10px">Your leader joins your army from the Tavern, and your heroes are cards in ${PG_NAME}.</p>
+  <div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
+  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`,'tavern');
+  bindBack(); walletUi();
+}
+function helpPage(){
+  ui.page='help';
+  showCard(`${pageHead('Help')}
+  <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${HELP}
+  <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${HELP_PG}
+  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
+  bindBack();
+}
+function freePlay(){
+  ui.page='free';
+  const LA=ui.pgLaunch;
+  showCard(`${pageHead(LA?PG_NAME:'Free play',LA?'cBackSel':null)}
+  ${LA?`<h2>Bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'You are blue, the AI is red'}</h2>
+  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>`}
   ${ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Destroy the red Keep, or have more buildings standing at 3:00.</p><div id="pgDeck"></div>
-  ${(ui.pgLaunch?[ui.pgLaunch.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
+  ${(LA?[LA.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
   ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
-  ${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves':'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}`}
-  ${LA?'<button class="go" id="cBackSel" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Level select</button>':''}
-  <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
-  <h3 class="cz" style="margin:16px 0 6px">How to play</h3>${ui.mode==='cards'||LA?HELP_PG:HELP}
-  <p class="note" id="build" style="opacity:.75">Build ${BUILD}</p>
-  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
+  ${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves':'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}`}`,'training');
+  bindBack();
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
   if(ui.mode==='cards'){
     for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckSize(pgDeckState())!==PG.deck)return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
   }else{
   for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()};}
-  if($('cOpen')) $('cOpen').onclick=levelSelect;
-  if(sv){$('rGo').onclick=saveResume;
-    $('rDrop').onclick=()=>{const b=$('rDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to discard';return} saveClear();startScreen()}}
-  if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()};
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
-    const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
+    const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;ui.pgLaunch=null;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
-    const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
+    const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.mapb')){
     drawMapThumb(b.querySelector('canvas'),b.dataset.map);
     if(ui.mode==='td'){b.onclick=null;continue}
     b.onclick=()=>{ui.map=b.dataset.map;try{localStorage.setItem('ddwc.map',ui.map)}catch(_){}
       for(const o of document.querySelectorAll('.mapb')) o.setAttribute('aria-pressed',o===b?'true':'false')};
   }
-  $('sMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
-  if(HD) walletUi();
   if(ui.mode==='cards') pgDeckBind();
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
@@ -2491,7 +2579,10 @@ function bindHud(){
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
     else if(type==='over'&&ui.camp){sfx(e.winner===0?'victory':'defeat');campEnd(e)}
-    else if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${G.td?(e.winner===0?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} ${MAPS[G.map].name} · Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()},$('go2').onclick=mainMenu;
+    else if(type==='over'){const won=e.winner===0;sfx(won?'victory':'defeat');
+      showResult(e,G.td?'Tower defence':'Skirmish',G.td?(won?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):won?'The red Keep has fallen.':'Your Keep has fallen.',
+        `<button class="go" id="go">${won?'Play again':'Try again'}</button><button class="go" id="go2">Main menu</button>`);
+      $('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()};$('go2').onclick=mainMenu}
     else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('complete')}
     else if(type==='break') toast('Wave '+e.n+' beaten. Build before the next one');
     else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));sfx('alarm')}
@@ -2559,7 +2650,7 @@ function pgDeckBind(){
     else if(b.dataset.k){d.plain[b.dataset.k]+=+b.dataset.v}
     pgSaveDeck();redraw();
   };
-  ui.onHeroPool=()=>{if($('pgDeck')){pgDeckState();redraw()}};
+  heroPoolFns.deck=()=>{if($('pgDeck')){pgDeckState();redraw()}};   // one of several listeners on ui.onHeroPool
   redraw();
 }
 // start a card battle against the opponent at this level, with the deck from the deck screen
@@ -2668,9 +2759,8 @@ function pgEndCard(e){
     time:(mine?'You':'Red')+' had more buildings standing at 3:00.',
     extra:(mine?'Red':'You')+' lost the first building in extra time.',
     health:W<0?'Level on buildings and on their health at 4:00.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at 4:00.'}[e.how]||'';
-  const L=ui.pgLaunch, lv=G.cards.side[1].level;
-  showCard(`<h1 class="cz">${W<0?'Draw':mine?'Victory':'Defeat'}</h1><h2>${how} ${PG_NAME} · ${lv[0].toUpperCase()+lv.slice(1)} · ${t}</h2>
-    ${L&&L.onEnd?'<button class="go" id="go3">Continue</button>':''}<button class="go" id="go" style="margin-top:8px">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,mine?'square':W<0?'tavern':'dungeon');
+  const L=ui.pgLaunch, again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`, cont=L&&L.onEnd?'<button class="go" id="go3">Continue</button>':'';
+  showResult(e,PG_NAME+(L&&L.bonus!=null?' · bonus':''),how,(mine?cont+again:again+cont)+'<button class="go" id="go2">Main menu</button>');
   $('go').onclick=()=>{pgBoot((Math.random()*1e6)|0,ui.pgLevel);ui.started=true;hideCard()};
   $('go2').onclick=()=>{if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()};
   if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
@@ -2762,24 +2852,59 @@ function bonusStart(i){
 }
 // the end of a campaign level or tower-defence bonus: record a win, then Next level / Try again, Level select, Main menu
 function campEnd(e){
-  const C=ui.camp, won=e.winner===0, p=campLoad(), t=((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0');
-  let title,sub,next=null;
-  if(C.kind==='level'){const L=CAMPAIGN[C.n-1];
+  const C=ui.camp, won=e.winner===0, p=campLoad();
+  let title,sub,next=null,name;
+  if(C.kind==='level'){const L=CAMPAIGN[C.n-1]; name='Level '+C.n+' · '+L.name;
     if(won&&!p.won.includes(C.n)){p.won.push(C.n);campSave(p)}
     if(won&&C.n===1) hintsOff();                   // the hints are for the first match only
-    title=(won?'Victory':'Defeat')+' · '+L.name; sub=(won?'The red Keep has fallen.':'Your Keep has fallen.')+' Level '+C.n+' · '+t;
+    sub=won?'The red Keep has fallen.':'Your Keep has fallen.';
     if(won&&C.n<CAMPAIGN.length) next=C.n+1;
     if(won&&C.n%3===0) sub+=' Bonus open: '+BONUS[C.n/3-1].name+'.';
-  }else{const B=BONUS[C.i], Lw=TD_LEVEL[B.level];
+  }else{const B=BONUS[C.i], Lw=TD_LEVEL[B.level]; name='Bonus · '+B.name;
     if(won&&!p.bonus.includes(B.after)){p.bonus.push(B.after);campSave(p)}
-    title=(won?'Victory':'Defeat')+' · '+B.name; sub=(won?'You held all '+Lw.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+Lw.waves+'.')+' '+t;
+    sub=won?'You held all '+Lw.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+Lw.waves+'.';
   }
-  showCard(`<h1 class="cz">${title}</h1><h2>${sub}</h2>
-    ${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}
-    <button class="go" id="cSel" style="margin-top:8px">Level select</button><button class="go" id="cMain" style="margin-top:8px">Main menu</button>`,won?'square':'dungeon');
+  showResult(e,name,sub,`${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}
+    <button class="go" id="cSel">Level select</button><button class="go" id="cMain">Main menu</button>`);
   if(next) $('cNext').onclick=()=>levelCard(next);
   if($('cAgain')) $('cAgain').onclick=()=>{C.kind==='level'?campStart(C.n):bonusStart(C.i)};
   $('cSel').onclick=levelSelect;$('cMain').onclick=()=>{ui.camp=null;mainMenu()};
+}
+
+/* ---------- The result card (part of 9) ----------
+   One screen that reads as a picture on its own: the DDWC title, the outcome, what was played and where, the match's
+   numbers from G.stats, the leader, and the game's address, so a screenshot of a win leads back here. A defeat gets a
+   plainer card with the same numbers. "Hide buttons" leaves only the card until the next tap. */
+const GAME_URL='xnftrek.github.io/DDWC';
+function resultHtml(e,name,note){
+  const W=e.winner, won=W===0, s=G.stats||newStats(), t=mmss(G.time);
+  const tile=(v,l)=>`<div class="rt"><b class="cz">${v}</b><span>${l}</span></div>`;
+  let where,tiles,lead=s.hero;
+  if(G.cards){const C=G.cards;
+    where=LEVEL_NAME[C.side[1].level]+' opponent';
+    tiles=[tile({keep:'Keep',time:'At 3:00',extra:'Extra time',health:'Health'}[e.how]||'–','How it ended'),tile(pgCount(0)+' – '+pgCount(1),'Buildings left · you – red'),
+      tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
+    if(!lead){const h=[...C.side[0].hand,...C.side[0].queue].find(c=>c&&c.k==='hero');if(h)lead={slot:h.slot,num:h.num,cls:h.cls}}
+  }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
+    where=MAPS[G.map].name+' · '+L.waves+' waves · '+LEVEL_NAME[G.td.level];
+    tiles=[tile(t,'Match time'),tile(held+' of '+L.waves,'Waves held'),tile(s.towers[0],'Towers built'),tile(s.lost[1],'Enemy troops felled')];
+  }else{const lv=Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===G.ai.L)||ui.level;
+    where=MAPS[G.map].name+' · '+SIZES[G.size].name+' map · '+LEVEL_NAME[lv]+' enemy';
+    tiles=[tile(t,'Match time'),tile(s.trained[0],'Troops trained'),tile(s.lost[0],'Troops lost'),tile(s.lost[1],'Enemy troops felled'),tile(s.bldLost[1],'Enemy buildings destroyed')];
+    if(!lead&&G.lead!=='locked'&&G.players[0].leader) lead=G.players[0].leader;   // the match's chosen leader, summoned or not
+  }
+  const gold=won&&typeof ui.shopTotal==='number'&&Number.isFinite(ui.shopTotal)?`<p class="rgold">Gold burned in DDWC so far: <b>${Math.round(ui.shopTotal).toLocaleString('en-US')}</b></p>`:'';
+  const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
+  return `<div class="result ${won?'win':'loss'}"><p class="rbrand cz">DDWC</p>
+    <h1 class="cz">${W<0?'Draw':won?'Victory':'Defeat'}</h1><p class="rname">${name}</p><p class="rwhere">${where}${note?'<br>'+note:''}</p>
+    <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${ld}${gold}<p class="rurl">${GAME_URL}</p></div>`;
+}
+// the card with this mode's buttons under it, and Hide buttons last
+function showResult(e,name,note,buttons){
+  const won=e.winner===0;
+  showCard(resultHtml(e,name,note)+`<div class="rbtns">${buttons}<button class="rhide" id="rHide">Hide buttons</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
+  $('rHide').onclick=()=>{const ov=$('ov');ov.classList.add('clean');
+    setTimeout(()=>window.addEventListener('pointerdown',ev=>{ov.classList.remove('clean');ev.stopPropagation();ev.preventDefault()},{once:true,capture:true}),0)};
 }
 
 /* ---------- Save and resume (part of 9) ----------
@@ -2995,7 +3120,9 @@ function frame(t){
 if(HAS_DOM){
   cv=$('c');ctx=cv.getContext('2d');mini=$('mini');mctx=mini.getContext('2d');
   window.addEventListener('resize',resize);resize();
-  loadArt();boot(20261219);bindInput();bindHud();pgBindHand();startScreen();
+  loadArt();boot(20261219);bindInput();bindHud();pgBindHand();
+  if(HD) walletUi();         // once at load, with none of its elements on the page: the saved wallet's leader and purchases apply even if Heroes & shop is never opened
+  startScreen();
   requestAnimationFrame(frame);
 }
 // headless and debugging handle
