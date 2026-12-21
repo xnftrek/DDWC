@@ -49,6 +49,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
   <span class="res" title="Timber"><span class="ri" data-px="timber"></span><span id="rTim">0</span></span>
   <span class="res" id="pSup" title="Supply: used / available"><span class="ri" data-px="supply"></span><span id="rSup">0/0</span></span>
   <span class="sp"></span>
+  <span id="pgScore"></span>
   <span class="res" id="rTime">0:00</span>
   <button id="bMute" aria-pressed="false">Sound on</button>
   <button id="bPause">Pause</button>
@@ -98,6 +99,52 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 </style>
 <div id="place"><button id="pOk">Build here</button><button id="pNo">Cancel</button></div>
 <div id="toast"></div>
+<style>
+/* The Proving Ground: the hand along the bottom (portrait) or the right edge (landscape); the skirmish panels are hidden */
+#pgHand,#pgScore{display:none}
+body.pg #side,body.pg #mini,body.pg #panel,body.pg #top .res:not(#rTime){display:none}
+body.pg #pgScore{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+#pgScore span{font-weight:400;font-size:12px;color:var(--mute,#c9b89a)}
+#pgScore i{width:12px;height:12px;display:inline-block;border:2px solid #21170f}#pgScore i.b{background:#4db3ff}#pgScore i.r{background:#e5574d}
+#rTime.hot{color:#ffb08a}
+body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-gradient(#271e16ee,#1a1410fa);border-top:2px solid #8a5a2e;
+  left:0;right:0;bottom:0;padding:8px calc(10px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left));
+  grid-template-columns:repeat(4,1fr) 84px;grid-template-areas:"rally rally rally rally rally" "cards cards cards cards next"}
+#pgRally{grid-area:rally;display:flex;align-items:center;gap:8px}
+#pgRally b{min-width:34px;height:34px;display:flex;align-items:center;justify-content:center;font-size:20px;border:4px solid transparent;border-image:url(dd/tan.png) 10 fill/4px stretch;color:#3a2410}
+#pgRally small{font-size:12px;color:#c9b89a}
+#pgSegs{flex:1;display:flex;gap:3px}
+#pgSegs i{flex:1;height:16px;border:2px solid #21170f;background:linear-gradient(90deg,#7fd4ff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
+#pgRally.fast #pgSegs i{background:linear-gradient(90deg,#b7ecff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
+#pgCards{grid-area:cards;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;touch-action:none}
+.pgc{position:relative;min-height:116px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:8px 4px 6px;
+  border:5px solid transparent;border-radius:0;border-image:url(dd/panel.png) 8 fill/5px stretch;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
+.pgc .pic{width:46px;height:46px;pointer-events:none}
+.pgc b{font-size:14px;line-height:1.1;pointer-events:none}
+.pgc small{font-size:11px;line-height:1.15;color:#c9b89a;text-align:center;pointer-events:none}
+.pgc em{font-style:normal;font-size:11.5px;color:#ffb08a;pointer-events:none}.pgc em:empty{display:none}
+.pgc.hero{border-image:url(dd/tan.png) 10 fill/5px stretch;color:#3a2410}.pgc.hero small{color:#5a3a28}
+.pgc.low .pic,.pgc.low b,.pgc.low small{opacity:.45}.pgc.low .pic{filter:grayscale(.7)}
+.pgc.on{outline:3px solid #ffd257;outline-offset:1px;transform:translateY(-4px)}
+.cost{position:absolute;left:-6px;top:-6px;width:26px;height:26px;border-radius:50%;background:#2f7fc4;border:2px solid #0f3c66;color:#fff;font-weight:700;font-size:14px;display:flex;align-items:center;justify-content:center;pointer-events:none}
+#pgNext{grid-area:next;position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;opacity:.85;border:2px dashed #8a5a2e;padding:4px}
+#pgNext .pic{width:30px;height:30px}#pgNext b{font-size:12px}#pgNext small{font-size:11px;color:#c9b89a}#pgNext .cost{width:20px;height:20px;font-size:12px;left:-4px;top:-4px}
+@media (min-aspect-ratio:1/1){
+  body.pg #pgHand{left:auto;top:calc(57px + env(safe-area-inset-top));width:290px;border-top:0;border-left:2px solid #8a5a2e;align-content:start;
+    padding:10px calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 10px;
+    grid-template-columns:1fr 1fr;grid-template-areas:"rally rally" "cards cards" "next next"}
+  #pgCards{grid-template-columns:1fr 1fr}.pgc{min-height:132px}
+  #pgNext{flex-direction:row;gap:8px;min-height:52px}
+}
+/* the deck screen */
+.pgheroes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.pgplain{display:flex;flex-direction:column;gap:6px}
+.pgrow{display:flex;align-items:center;gap:10px}
+.pgrow .pic{width:40px;height:40px;flex:0 0 40px}.pgrow>span{flex:1}.pgrow i{font-style:normal;color:#7fd4ff;font-size:13px}.pgrow small{color:#c9b89a}
+.pgm{min-width:44px;min-height:44px;font-size:20px;font-weight:700;background:var(--panel2);border:1px solid var(--line);border-radius:8px}
+.pgn{min-width:20px;text-align:center}
+</style>
+<div id="pgHand"><div id="pgRally"><b id="pgRn">5</b><span id="pgSegs"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span><small>Rally</small></div><div id="pgCards"></div><div id="pgNext"></div></div>
 
 <style>
 #ov{position:fixed;inset:0;background:#0b0e09e0;display:flex;align-items:center;justify-content:center;z-index:10;padding:20px}
@@ -833,7 +880,7 @@ function updateBuilding(b,dt){
     b.research.prog+=dt/b.research.time;
     if(b.research.prog>=1){G.players[b.owner].up[b.research.key]++;hooks.onEvent('research',b);b.research=null}
   }
-  const gun=d.dmg?d:G.td&&b.type==='keep'?TD_KEEP:null;   // in tower defence the Keep shoots too: the last line of defence
+  const gun=G.cards?pgGun(b):d.dmg?d:G.td&&b.type==='keep'?TD_KEEP:null;   // in tower defence the Keep shoots too: the last line of defence; the card battle has its own table
   if(gun){
     if(b.cd>0) b.cd-=dt;
     else{const P=G.players[b.owner], tw=b.type==='tower', t=acquire(b,gun.range*(tw&&P.up.fletching?1+FLETCH:1)); if(t){strike(b,t,gun.dmg*(tw&&P.up.ballista?1+BALLISTA:1),0);b.cd=gun.cd}else b.cd=0.25}
@@ -900,12 +947,13 @@ function tick(dt){
   separate();
   if(G.ents.some(e=>e.dead)){
     G.ents=G.ents.filter(e=>{if(e.dead){G.byId.delete(e.id);if(G.td&&e.owner===1&&e.kind==='unit'){const b=BOUNTY[e.type]||[0,0];G.players[0].ore+=b[0];G.players[0].timber+=b[1]}}return !e.dead});
-    for(const o of G.td?[0]:[0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over={winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
+    for(const o of G.td?[0]:[0,1]) if(!G.ents.some(e=>e.type==='keep'&&e.owner===o)){G.over=G.cards?{winner:enemyOf(o),how:'keep'}:{winner:enemyOf(o)};hooks.onEvent('over',G.over);return}
   }
-  G.fog.t-=dt; if(G.fog.t<=0){G.fog.t=0.1;updateVision()}
+  if(!G.cards){G.fog.t-=dt; if(G.fog.t<=0){G.fog.t=0.1;updateVision()}}      // the card battle has no fog
   for(const f of G.fx) f.t-=dt;
   if(G.fx.length) G.fx=G.fx.filter(f=>f.t>0);
   if(G.td) tdTick(dt);
+  else if(G.cards) pgTick(dt);
   else{G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}}
 }
 
@@ -1132,6 +1180,245 @@ function orderMove(units,x,y){
 }
 function orderAttack(units,t){for(const u of units){u.prev=null;u.order={t:'attack',target:t.id};u.path=null;u.repath=0}}
 
+/* ---------- 10. The Proving Ground: a three-minute card battle (bonus game) ----------
+   Each side has a Keep and two towers on a small mirrored board, split by a river with one bridge per lane. Cards cost
+   Rally, which refills over time; a played card puts troops on your own half, and they march down their lane and fight
+   without orders. The same fixed-step, seeded, DOM-free simulation as the rest: it reuses the units, pathfinding, strike and
+   spawnUnit, with its own table of health, damage, speed and range (the pg_ units), so the skirmish numbers are untouched.
+   The board runs bottom (blue) to top (red) in both orientations; only the hand moves, so the picture never turns sideways. */
+const PG_NAME='The Proving Ground';
+const PG={w:19,h:30,river:[14,15],bridges:[[3,5],[13,15]],len:180,extra:60,
+  rally:{start:5,max:10,every:2.8,fastAt:120},
+  keep:{hp:1000,dmg:22,range:230,cd:0.9}, tower:{hp:450,dmg:14,range:215,cd:0.8}, post:{hp:600,dmg:20,range:190,cd:0.8,life:30},
+  hero:{hp:1.6,dmg:1.3}, copies:2, deck:8, hand:4};
+const PG_CARDS={
+  goblins: {name:'Goblins',    cost:2, unit:'pg_goblin', n:3, note:'Three goblins, fast and weak'},
+  warrior: {name:'Warrior',    cost:3, unit:'pg_warrior',     note:'Tough, fights up close'},
+  marksman:{name:'Marksman',   cost:3, unit:'pg_marksman',    note:'Shoots from range'},
+  mage:    {name:'Mage',       cost:4, unit:'pg_mage',        note:'Bolts hit an area'},
+  post:    {name:'Watch post', cost:4, bld:true,              note:'A small tower for 30 s'},
+  hero:    {name:'Hero',       cost:5,                        note:'Your hero, a stronger troop'}
+};
+const PG_PLAIN=['goblins','warrior','marksman','mage','post'];
+// Merchants and Bankers have nothing to trade here, so they fight as Warriors; Priests fight as Mages, as everywhere in DDWC
+const PG_HERO_UNIT={W:'pg_hero_warrior',K:'pg_hero_marksman',M:'pg_hero_mage',P:'pg_hero_mage',G:'pg_hero_warrior',B:'pg_hero_warrior'};
+const WATER=3;
+(()=>{
+  const base={pg_goblin:  {name:'Goblin',  cls:'warrior', hp:70,  dmg:12, range:18,  cd:0.8, speed:92, r:7},
+              pg_warrior: {name:'Warrior', cls:'warrior', hp:340, dmg:28, range:20,  cd:1.0, speed:58, r:10},
+              pg_marksman:{name:'Marksman',cls:'marksman',hp:170, dmg:27, range:150, cd:1.1, speed:62, r:9},
+              pg_mage:    {name:'Mage',    cls:'mage',    hp:150, dmg:40, range:130, cd:1.7, speed:56, r:9, splash:50}};
+  for(const [k,d] of Object.entries(base)){
+    UNIT[k]={...d,supply:0,cost:[0,0],time:0,pg:true};
+    if(k!=='pg_goblin') UNIT['pg_hero_'+d.cls]={...d,name:d.name+' hero',hero:true,hp:Math.round(d.hp*PG.hero.hp),dmg:Math.round(d.dmg*PG.hero.dmg),r:12,supply:0,cost:[0,0],time:0,pg:true};
+  }
+})();
+const pgOwnRow=(o,ty)=>o===0?ty>PG.river[1]&&ty<PG.h:ty>=0&&ty<PG.river[0];
+const pgLane=x=>x<PG.w*T/2?0:1;
+const pgHeroCard=slot=>HD&&slot!=null&&slot<HD.num.length?{k:'hero',slot,num:HD.num[slot],cls:HD.cls[slot],play:HD.play[slot]==='1'}:null;
+
+// decks: arrays of 8 cards, each {k} or a hero card {k:'hero',slot,num,cls,play}
+function pgDeckFrom(heroSlots,plain){
+  const d=[]; for(const s of heroSlots){const h=pgHeroCard(s); if(h&&d.length<PG.deck) d.push(h)}
+  for(const k of PG_PLAIN) for(let i=0;i<Math.min(PG.copies,plain[k]||0)&&d.length<PG.deck;i++) d.push({k});
+  return d;
+}
+// the opponent's deck: heroes drawn by seed from the local hero snapshot, the rest plain cards, at most two of each
+function pgRandomDeck(nHeroes){
+  const d=[];
+  for(let i=0;i<nHeroes&&HD;i++){let s,tries=0; do{s=(G.rand()*HD.num.length)|0}while(d.some(c=>c.slot===s)&&tries++<20); d.push(pgHeroCard(s))}
+  const pool=[]; for(const k of PG_PLAIN) for(let i=0;i<PG.copies;i++) pool.push(k);
+  while(d.length<PG.deck&&pool.length){const i=(G.rand()*pool.length)|0; d.push({k:pool.splice(i,1)[0]})}
+  return d;
+}
+function pgShuffle(a){a=a.slice();for(let i=a.length-1;i>0;i--){const j=(G.rand()*(i+1))|0;[a[i],a[j]]=[a[j],a[i]]}return a}
+
+// levels: [blue, red], each an opponent level ('easy','normal','hard') or null for a person. decks: [blue, red]; a missing deck is drawn
+// by seed. heroes: how many heroes a drawn deck gets.
+function pgNewGame(seed,levels,decks,heroes){
+  setMapSize(PG.w,PG.h);
+  G={time:0,seed,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+999),
+     players:[0,1].map(()=>({ore:0,timber:0,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]})),
+     ai:{t:0},fog:newFog(),fogAI:newFog(),treeVer:0,map:'proving',size:'medium'};
+  for(const y of PG.river) for(let x=0;x<MW;x++) if(!PG.bridges.some(([a,b])=>x>=a&&x<=b)) G.terrain[idx(x,y)]=WATER;
+  for(const o of [0,1]){
+    const put=(type,tx,ty,s)=>{const m=o?mirror(tx,ty,BLD[type].w,BLD[type].h):{tx,ty},b=placeBuilding(type,o,m.tx,m.ty,true);b.pg=s;b.hp=b.maxHp=PG[s].hp;return b};
+    put('keep',8,26,'keep').awake=false;                // the Keep holds its fire until a tower falls or it is hit
+    put('tower',3,22,'tower');put('tower',14,22,'tower');
+  }
+  G.cards={extra:false,base:null,side:[0,1].map(o=>{
+    const deck=pgShuffle(decks&&decks[o]&&decks[o].length===PG.deck?decks[o]:pgRandomDeck(heroes==null?1:heroes));
+    return {level:levels[o]||null,rally:PG.rally.start,hand:deck.slice(0,PG.hand),queue:deck.slice(PG.hand),think:1+G.rand()*1.5,seen:new Set(),backed:new Set(),push:(G.rand()*2)|0,played:0,spent:0,wasted:0};
+  })};
+  return G;
+}
+const pgBuildings=o=>G.ents.filter(e=>e.kind==='bld'&&e.owner===o&&!e.dead&&e.pg!=='post');
+const pgCount=o=>pgBuildings(o).length;
+const pgHealth=o=>pgBuildings(o).reduce((s,b)=>s+Math.max(0,b.hp),0);
+function pgEnd(winner,how){G.over={winner,how};hooks.onEvent('over',G.over)}
+
+// is this spot open for this card? Returns null, or the reason it is not.
+function pgCanPlace(o,key,x,y){
+  if(key==='post'){
+    const tx=Math.round(x/T-1),ty=Math.round(y/T-1);
+    for(let j=ty;j<ty+2;j++) for(let i=tx;i<tx+2;i++){if(!inMap(i,j)||!pgOwnRow(o,j)) return 'Your own half only'; if(blocked(i,j)) return 'Not there'}
+    return null;
+  }
+  const tx=(x/T)|0,ty=(y/T)|0;
+  if(!inMap(tx,ty)||!pgOwnRow(o,ty)) return 'Your own half only';
+  if(blocked(tx,ty)) return 'Not there';
+  return null;
+}
+const pgCostOf=c=>PG_CARDS[c.k].cost;
+// play the card in hand slot i at x,y (world pixels). Returns null, or the reason it could not be played.
+function pgPlay(o,i,x,y){
+  const S=G.cards.side[o], c=S.hand[i]; if(!c||G.over) return 'No card';
+  const cost=pgCostOf(c); if(S.rally<cost) return 'Need '+Math.ceil(cost-S.rally)+' more Rally';
+  const err=pgCanPlace(o,c.k,x,y); if(err) return err;
+  S.rally-=cost; S.played++; S.spent+=cost;
+  if(c.k==='post'){
+    const b=placeBuilding('tower',o,Math.round(x/T-1),Math.round(y/T-1),true); b.pg='post'; b.hp=b.maxHp=PG.post.hp;
+  }else if(c.k==='hero'){
+    const u=spawnUnit(PG_HERO_UNIT[c.cls]||'pg_hero_warrior',o,x,y);
+    u.heroSlot=c.slot;u.heroNum=c.num;u.heroCls=c.cls;
+    if(c.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.hp=u.maxHp;u.bonus=PLAY_BONUS}   // in play in DeFi Dungeons: +10%, as for leaders
+    pgMarch(u);
+  }else{
+    const d=PG_CARDS[c.k], n=d.n||1, offs=[[0,0],[-12,6],[12,6]];
+    for(let k=0;k<n;k++){let px=x+offs[k][0],py=y+offs[k][1]; if(blocked((px/T)|0,(py/T)|0)){px=x;py=y}
+      pgMarch(spawnUnit(d.unit,o,px,py))}
+  }
+  S.hand[i]=S.queue.shift(); S.queue.push(c);              // the played card goes to the back of the deck
+  hooks.onEvent('card',{o,c,x,y});
+  return null;
+}
+// a troop heads for the nearest enemy building in its own lane: the lane's tower, then the Keep (or a watch post on the way)
+function pgMarch(u){
+  const lane=pgLane(u.x); let best=null,bs=1e9;
+  for(const b of G.ents){
+    if(b.kind!=='bld'||b.owner===u.owner||b.dead) continue;
+    const s=Math.hypot(b.x-u.x,b.y-u.y)+(b.pg==='tower'&&pgLane(b.x)!==lane?1e4:0);
+    if(s<bs){bs=s;best=b}
+  }
+  if(!best){u.order={t:'idle'};return}
+  const fx=clamp(u.x,best.tx*T+T*0.5,(best.tx+best.w)*T-T*0.5), fy=u.owner===0?(best.ty+best.h)*T+T*0.5:best.ty*T-T*0.5;   // the side facing the troop
+  u.order={t:'amove',x:fx,y:fy}; if(!goTo(u,fx,fy)) u.order={t:'attack',target:best.id};
+}
+function pgTick(dt){
+  const C=G.cards;
+  for(const S of C.side){
+    const was=S.rally;
+    S.rally=Math.min(PG.rally.max,S.rally+dt/PG.rally.every*(G.time>=PG.rally.fastAt?2:1));
+    if(was>=PG.rally.max) S.wasted+=dt/PG.rally.every*(G.time>=PG.rally.fastAt?2:1);   // Rally that could not be held: a measure of waste
+  }
+  C.t=(C.t||0)-dt;
+  if(C.t<=0){C.t=0.3;
+    for(const e of G.ents) if(e.kind==='unit'&&!e.dead&&e.order.t==='idle'&&UNIT[e.type].pg) pgMarch(e);
+    for(const o of [0,1]){const k=G.ents.find(e=>e.pg==='keep'&&e.owner===o); if(k&&!k.awake&&(k.hp<k.maxHp||G.ents.filter(e=>e.pg==='tower'&&e.owner===o&&!e.dead).length<2)) k.awake=true}
+  }
+  for(const b of G.ents) if(b.pg==='post'&&!b.dead){b.hp-=PG.post.hp/PG.post.life*dt; if(b.hp<=0) kill(b)}   // a watch post wears out
+  for(const o of [0,1]) if(C.side[o].level) pgAI(o,dt);
+  // the clock: at 3:00 more buildings standing wins; if level, extra time where the first building to fall decides; then health
+  if(!C.extra&&G.time>=PG.len){
+    const a=pgCount(0),b=pgCount(1);
+    if(a!==b){pgEnd(a>b?0:1,'time');return}
+    C.extra=true;C.base=[a,b];hooks.onEvent('extra',C);
+  }
+  if(C.extra){
+    const a=pgCount(0),b=pgCount(1),la=a<C.base[0],lb=b<C.base[1];
+    if(la!==lb){pgEnd(la?1:0,'extra');return}
+    if(la&&lb) C.base=[a,b];                              // both fell in the same step: still level
+    if(G.time>=PG.len+PG.extra){const ha=Math.round(pgHealth(0)),hb=Math.round(pgHealth(1));pgEnd(ha===hb?-1:ha>hb?0:1,'health')}
+  }
+}
+// Rally made by time t, ignoring the cap: public, since everyone knows the rate
+const pgRallyMade=t=>Math.min(t,PG.rally.fastAt)/PG.rally.every+Math.max(0,t-PG.rally.fastAt)*2/PG.rally.every;
+const pgGun=b=>b.pg==='keep'?(b.awake?PG.keep:null):b.pg==='tower'?PG.tower:b.pg==='post'?PG.post:null;
+
+/* The opponent. It plays by the same rules with the same meter and sees only the board, never the other hand.
+   Easy is slow, plays the first card it can afford and often sits on its Rally. Normal defends the lane under attack and
+   otherwise saves for a push. Hard answers each new enemy card with a fitting one, pushes the weaker lane, and wastes little. */
+const PG_AI={
+  easy:  {every:4.5,jitter:0.6,skip:0.4},
+  // Normal: slower to look; meets an attack where it is once it is at its tower; sends one card at a time; often changes lane mid-push
+  normal:{every:2.6,jitter:0.3,save:8,minThreat:0,late:2,stray:0.5,atTower:false,combo:false,counter:false,pick:false,punish:0},
+  // Hard: meets an attack at once, pushes with a tough troop and ranged support together in the lane whose enemy tower is
+  // weaker, backs up any counter-attack, and pushes when the other side has just spent (atTower: a variant that defends
+  // beside its tower; it measured worse, so it is off)
+  hard:  {every:0.5,jitter:0.2,save:9,minThreat:0,atTower:false,combo:true,counter:true,pick:true,punish:4}};
+const PG_TOUGH=new Set(['pg_warrior','pg_hero_warrior']);
+function pgAI(o,dt){
+  const S=G.cards.side[o], L=PG_AI[S.level]; S.think-=dt; if(S.think>0) return;
+  S.think=L.every*(1+(G.rand()-0.5)*L.jitter);
+  const foe=1-o, dir=o===0?-1:1;                           // dir: the way toward the enemy, in y
+  const ownHalf=y=>pgOwnRow(o,(y/T)|0), riverY=(o===0?PG.river[1]+1:PG.river[0])*T;
+  const laneX=l=>(l?15:4)*T, towerY=(o===0?23:7)*T, backY=towerY-dir*T*2.5;
+  const ahead=(a,b)=>(a-b)*dir;                            // how far a is ahead of b, toward the enemy
+  const foes=G.ents.filter(e=>e.kind==='unit'&&e.owner===foe&&!e.dead);
+  const threat=[0,0], near=[[],[]];                        // a threat: enemy troops over the river on our half
+  for(const e of foes) if(ownHalf(e.y)){const l=pgLane(e.x);threat[l]+=e.hp;near[l].push(e)}
+  const hand=S.hand.map((c,i)=>({c,i,cost:pgCostOf(c)})), can=hand.filter(h=>h.cost<=S.rally);
+  const play=(h,x,y)=>{
+    x=clamp(x,T*0.6,PG.w*T-T*0.6); y=clamp(y,(o===0?PG.river[1]+1.5:0.6)*T,(o===0?PG.h-0.6:PG.river[0]-0.5)*T);
+    for(let k=0;k<6;k++){const px=x+(k%3-1)*T*k*0.4,py=y+dir*-T*(k>>1)*0.6; if(!pgPlay(o,h.i,px,py)){h.used=true;return true}}
+    return false;
+  };
+  const unitOf=c=>c.k==='hero'?PG_HERO_UNIT[c.cls]:PG_CARDS[c.k].unit;
+  const tough=c=>c.k==='warrior'||c.k==='hero'&&PG_TOUGH.has(unitOf(c));
+  const ranged=c=>c.k==='marksman'||c.k==='mage'||c.k==='hero'&&!PG_TOUGH.has(unitOf(c));
+  if(S.level==='easy'){
+    if(G.rand()<L.skip&&S.rally<PG.rally.max) return;    // often leaves its Rally unspent
+    const h=can[0]; if(!h) return;
+    const l=threat[0]||threat[1]?(threat[0]>=threat[1]?0:1):(G.rand()*2)|0, t=near[l][0];
+    play(h,laneX(l),t?t.y-dir*T*3:backY);
+    return;
+  }
+  const lt=threat[0]>=threat[1]?0:1;
+  const close=near[lt].some(e=>ahead(towerY,e.y)>-(L.late||99)*T);    // Normal waits until attackers are this close to its tower
+  if(threat[lt]>L.minThreat&&close){                              // defend the lane under attack
+    const grp=near[lt], pack=grp.filter(e=>e.type==='pg_goblin').length>=2, t=nearest(grp,laneX(lt),towerY)||grp[0];
+    let pick=null;
+    if(L.atTower){                                         // Hard: area damage against a pack, otherwise the cheapest troop
+      if(pack) pick=can.find(h=>h.c.k==='mage')||can.find(h=>h.c.k==='post');
+      if(!pick) pick=can.filter(h=>h.c.k!=='hero'&&h.c.k!=='post').sort((a,b)=>a.cost-b.cost)[0];
+      if(!pick&&threat[lt]>500) pick=can.find(h=>h.c.k==='hero');
+    }else pick=can.filter(h=>h.c.k!=='hero'||threat[lt]>500).sort((a,b)=>a.cost-b.cost)[0];
+    if(pick){
+      let x=t.x, y=t.y-dir*T*1.5;                          // Normal: right in the attackers' way
+      if(L.atTower){const r=ranged(pick.c)||pick.c.k==='post';          // Hard: beside the tower, so it shoots too
+        x=pick.c.k==='post'?laneX(lt)+(lt?-T*2:T*2):laneX(lt)+(lt?-T*1.5:T*1.5); y=r?towerY-dir*T*1.5:ahead(t.y,towerY)>0?towerY+dir*T*1.5:t.y-dir*T}
+      if(play(pick,x,o===0?Math.max(y,riverY+T):Math.min(y,riverY-T))&&L.overmatch){
+        // Hard: enough to win the fight outright, so the survivors can go on and attack
+        const ours=()=>G.ents.filter(e=>e.kind==='unit'&&e.owner===o&&!e.dead&&pgLane(e.x)===lt&&ownHalf(e.y)).reduce((s,e)=>s+e.hp,0);
+        if(ours()<threat[lt]*L.overmatch){const p2=hand.filter(x=>!x.used&&x.c.k!=='post'&&x.cost<=S.rally).sort((a,b)=>a.cost-b.cost)[0]; if(p2) play(p2,x,o===0?Math.max(y+T,riverY+T):Math.min(y-T,riverY-T))}
+      }
+    }
+    return;
+  }
+  // our own troops on the move: support the front of the push lane (and, for Hard, of any counter-attack), once per leader
+  const mine=G.ents.filter(e=>e.kind==='unit'&&e.owner===o&&!e.dead);
+  if(!mine.some(e=>pgLane(e.x)===S.push)&&L.pick){          // Hard starts each new push in the lane whose enemy tower is weaker
+    const tw=l=>{const b=G.ents.find(e=>e.pg==='tower'&&e.owner===foe&&!e.dead&&pgLane(e.x)===l);return b?b.hp:-1};
+    S.push=tw(0)<=tw(1)?0:1;
+  }
+  for(const l of L.counter?[S.push,1-S.push]:[S.push]){
+    const grp=mine.filter(e=>pgLane(e.x)===l), lead=grp.filter(e=>PG_TOUGH.has(e.type)).sort((a,b)=>ahead(b.y,a.y))[0]||grp.sort((a,b)=>ahead(b.y,a.y))[0];
+    if(!lead||S.backed.has(lead.id)||ahead(lead.y,towerY)<-T*2||!ownHalf(lead.y)) continue;
+    const h=can.find(h=>ranged(h.c))||can.find(h=>h.c.k==='goblins');
+    if(h&&(L.combo||S.rally>=6)&&play(h,lead.x,lead.y-dir*T*2.5)){S.backed.add(lead.id);return}
+  }
+  // start a push: when saved up, or (Hard) when the other side has just spent most of its Rally. Hard counts that from
+  // the cards it has seen played (every card is played in the open) and the known refill rate; it never sees the hand.
+  const F=G.cards.side[foe], foeRally=L.punish?Math.min(PG.rally.max,PG.rally.start+pgRallyMade(G.time)-F.spent):99;
+  if(!(S.rally>=L.save||L.punish&&S.rally>=6&&foeRally<=L.punish)) return;
+  const h=can.filter(h=>h.c.k!=='post').sort((a,b)=>(tough(b.c)-tough(a.c))||(b.cost-a.cost))[0];
+  if(L.stray&&G.rand()<L.stray) S.push=1-S.push;          // Normal now and then switches lane mid-push
+  if(!h||!play(h,laneX(S.push),backY)) return;
+  if(L.combo&&tough(h.c)){                                  // Hard: ranged support straight behind it
+    const r=hand.filter(x=>!x.used&&ranged(x.c)&&x.cost<=S.rally)[0]; if(r) play(r,laneX(S.push),backY-dir*T*1.5);
+  }
+}
+
 /* ---------- 7. Rendering ---------- */
 const HAS_DOM=typeof document!=='undefined';
 let cv,ctx,mini,mctx,vw=1,vh=1,dpr=1,terrainCv=null;
@@ -1139,7 +1426,7 @@ const cam={x:0,y:0,z:1};
 const ui={maxTier:3,sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',size:'medium',lastTap:null,idleI:0,touch:false,keys:new Set()};
 const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
 // Fog of war on screen and in input. DDWC.ui.fog=false shows the whole map, for testing.
-const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog&&!G.td;     // tower defence shows the whole road
+const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog&&!G.td&&!G.cards;     // tower defence shows the whole road, the card battle the whole board
 const tileVis=(tx,ty)=>inMap(tx,ty)&&G.fog.vis[idx(tx,ty)]===1;
 const seeAt=(x,y)=>!fogOn()||tileVis((x/T)|0,(y/T)|0);
 const seenTile=(tx,ty)=>!fogOn()||(inMap(tx,ty)&&G.fog.seen[idx(tx,ty)]===1);
@@ -1320,6 +1607,15 @@ function buildTerrain(){
         if(lx===0&&!rk(-1,0)||lx===15&&!rk(1,0)||ly===0&&!rk(0,-1)) c=[21,16,15];     // outline
       }else if(ty>0&&rk(0,-1)&&ly<4) c=[c[0]*0.62|0,c[1]*0.62|0,c[2]*0.62|0];          // shadow cast on the grass below a ridge
     }
+    if(G.cards){                                    // the card board's river, with a plank bridge in each lane
+      const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15;
+      if(G.terrain[idx(tx,ty)]===WATER){const m=vnoise(x/9+G.time,y/4)*0.6+hash(x,y)*0.15;
+        c=m>0.62?[110,178,210]:m>0.45?[62,128,170]:[44,100,146];
+        if(ty===PG.river[0]&&ly<2||ty===PG.river[1]&&ly>13) c=[33,62,82]}
+      else if(ty>=PG.river[0]&&ty<=PG.river[1]){
+        const ex=PG.bridges.find(([a,b])=>tx>=a&&tx<=b), x0=ex[0]*16, x1=(ex[1]+1)*16-1;
+        c=(y%6===0)?[74,47,36]:(x===x0||x===x1||x===x0+1||x===x1-1)?[58,35,28]:hash(x>>1,y)>0.5?[158,99,75]:[185,119,90]}
+    }
     const i=(y*AW+x)*4;px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=255;
   }
   g.putImageData(img,0,0);
@@ -1339,6 +1635,7 @@ function resize(){
   cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr);clampCam();
 }
 function clampCam(){
+  if(G&&G.cards) return;                            // the card battle's camera is fixed: pgFit
   const vx=vw/cam.z, vy=vh/cam.z, m=70/cam.z;
   cam.x=vx>=WW+2*m?(WW-vx)/2:clamp(cam.x,-m,WW-vx+m);
   cam.y=vy>=WH+4*m?(WH-vy)/2:clamp(cam.y,-m,WH-vy+m*3);
@@ -1598,11 +1895,13 @@ function render(){
     ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(d.name,(p.tx+d.w/2)*T,(p.ty+d.h/2)*T-(p.ok||!seen?8:0));
     if(p.ok||!seen){ctx.font='600 11px sans-serif';ctx.fillText(p.ok?'Tap again to build':'Not explored',(p.tx+d.w/2)*T,(p.ty+d.h/2)*T+9)}
   }
+  if(G.cards) pgOverlay();
   ctx.restore();
   if(ui.box){const b=ui.box;ctx.strokeStyle='#9cff8a';ctx.fillStyle='rgba(156,255,138,.12)';ctx.lineWidth=1.5;ctx.fillRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);ctx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0)}
 }
 let miniT=0;
 function renderMini(){
+  if(G&&G.cards) return;
   const W=mini.width,H=mini.height,sx=W/MW,sy=H/MH;
   mctx.fillStyle='#25331f';mctx.fillRect(0,0,W,H);
   const fog=fogOn();
@@ -1779,6 +2078,7 @@ function bindInput(){
   cv.addEventListener('pointerdown',e=>{
     if(!ui.started||G.over) return;
     const P=pt(e);
+    if(G.cards){ptrs.set(e.pointerId,{x:P.x,y:P.y,cards:true});return}     // the card battle: no selecting, panning or zooming
     try{cv.setPointerCapture(e.pointerId)}catch(_){}
     ui.touch=e.pointerType!=='mouse';
     ptrs.set(e.pointerId,{x:P.x,y:P.y});
@@ -1793,6 +2093,7 @@ function bindInput(){
     }
   });
   cv.addEventListener('pointermove',e=>{
+    if(G&&G.cards&&ui.started&&e.pointerType==='mouse'){pgCanvas('move',e,pt(e));return}
     const p=ptrs.get(e.pointerId); if(!p) return;
     const P=pt(e);
     const px=p.x,py=p.y; p.x=P.x;p.y=P.y;
@@ -1809,6 +2110,8 @@ function bindInput(){
     else if(drag.moved&&drag.btn===0) ui.box={x0:drag.sx,y0:drag.sy,x1:drag.x,y1:drag.y};
   });
   const up=e=>{
+    const pp=ptrs.get(e.pointerId);
+    if(pp&&pp.cards){ptrs.delete(e.pointerId);if(e.type==='pointerup'&&G.cards&&!G.over)pgCanvas('up',e,pt(e));return}
     ptrs.delete(e.pointerId);
     if(ptrs.size<2) gest=null;
     if(!drag||e.pointerId!==drag.id) return;
@@ -1822,7 +2125,7 @@ function bindInput(){
   };
   cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
   cv.addEventListener('contextmenu',e=>e.preventDefault());
-  cv.addEventListener('wheel',e=>{e.preventDefault();const P=pt(e);const w=s2w(P.x,P.y);cam.z=clamp(cam.z*(e.deltaY<0?1.1:0.9),minZ(),1.8);cam.x=w.x-P.x/cam.z;cam.y=w.y-P.y/cam.z;clampCam()},{passive:false});
+  cv.addEventListener('wheel',e=>{e.preventDefault();if(G&&G.cards)return;const P=pt(e);const w=s2w(P.x,P.y);cam.z=clamp(cam.z*(e.deltaY<0?1.1:0.9),minZ(),1.8);cam.x=w.x-P.x/cam.z;cam.y=w.y-P.y/cam.z;clampCam()},{passive:false});
   document.addEventListener('gesturestart',e=>e.preventDefault());
   window.addEventListener('keydown',e=>{
     ui.keys.add(e.key.toLowerCase());
@@ -1878,6 +2181,7 @@ let toastT=0,cmdSig='',infoSig='',acts=[];
 function toast(msg){if(!HAS_DOM)return;const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
 function say(err){if(err)toast(err)}
 function hud(){
+  if(G.cards){pgHud();return}
   const P=G.players[0];
   $('rOre').textContent=Math.floor(P.ore);$('rTim').textContent=Math.floor(P.timber);
   const used=supplyUsed(0),cap=supplyCap(0);$('rSup').textContent=used+'/'+cap;$('pSup').classList.toggle('full',used>=cap);
@@ -1981,25 +2285,30 @@ function drawMapThumb(c,id){
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
   G=keep; setMapSize(kw,kh);
 }
-function mainMenu(){ui.started=false;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
+function mainMenu(){ui.started=false;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
 function startScreen(){
-  showCard(`<h1 class="cz">DDWC</h1><h2>Skirmish prototype · you are blue, the AI is red</h2>${HELP}
+  showCard(`<h1 class="cz">DDWC</h1><h2>${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'Skirmish prototype · you are blue, the AI is red'}</h2>${ui.mode==='cards'?HELP_PG:HELP}
   ${HD?`<div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
   <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
-  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button></div>
+  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>
+  ${ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Destroy the red Keep, or have more buildings standing at 3:00.</p><div id="pgDeck"></div>
+  ${(ui.pgLaunch?[ui.pgLaunch.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
   ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
   <button class="go" id="go" style="margin-top:12px">${ui.mode==='td'?'Start · Easy · '+TD_LEVEL.easy.waves+' waves':'Start · Easy AI'}</button>
-  <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">${ui.mode==='td'?'Start · Normal · '+TD_LEVEL.normal.waves+' waves':'Start · Normal AI'}</button>
+  <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">${ui.mode==='td'?'Start · Normal · '+TD_LEVEL.normal.waves+' waves':'Start · Normal AI'}</button>`}
   <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
+  if(ui.mode==='cards'){
+    for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckSize(pgDeckState())!==PG.deck)return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
+  }else{
   $('go').onclick=()=>{boot(seed(),'easy',pick());ui.started=true;hideCard()};
-  $('go2').onclick=()=>{boot(seed(),'normal',pick());ui.started=true;hideCard()};
+  $('go2').onclick=()=>{boot(seed(),'normal',pick());ui.started=true;hideCard()};}
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
     const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
-  for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
+  for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;ui.pgLaunch=null;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
     const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.mapb')){
     drawMapThumb(b.querySelector('canvas'),b.dataset.map);
@@ -2009,10 +2318,11 @@ function startScreen(){
   }
   $('sMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
   if(HD) walletUi();
+  if(ui.mode==='cards') pgDeckBind();
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
 try{const z=localStorage.getItem('ddwc.size');if(SIZES[z])ui.size=z}catch(_){}
-try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;if(localStorage.getItem('ddwc.mode')==='td')ui.mode='td'}catch(_){}
+try{const m=localStorage.getItem('ddwc.map');if(MAPS[m]&&!MAPS[m].td)ui.map=m;const md=localStorage.getItem('ddwc.mode');if(md==='td'||md==='cards')ui.mode=md}catch(_){}
 const tileCss=(n,size)=>`width:${size}px;height:${size}px;background-image:url(heroes.png);background-size:${HD.cols*size}px auto;background-position:-${(n%HD.cols)*size}px -${((n/HD.cols)|0)*size}px`;
 function walletUi(){
   const inp=$('wallet'), order='WKMPGB', esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -2037,6 +2347,7 @@ function walletUi(){
   }
   function showGrid(){
     $('wGrid').innerHTML=list.map((h,i)=>`<button class="tile${h.play?' play':''}${usable(h)?'':' lock'}${pick&&pick.slot===h.slot?' on':''}" data-i="${i}" title="#${HD.num[h.slot]} ${CLS_NAME[HD.cls[h.slot]]}" style="${tileCss(h.slot,52)}"></button>`).join('');
+    ui.heroPool=list.filter(usable).map(h=>({slot:h.slot,play:!!h.play})); if(ui.onHeroPool) ui.onHeroPool();   // for the card battle's deck screen
   }
   function showShop(){
     if(!LIVE||!shop){$('wShop').innerHTML='';return}
@@ -2104,14 +2415,18 @@ function bindHud(){
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
   $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
   $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;$('bPause').textContent=ui.paused?'Resume':'Pause'};
-  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${HELP}<button class="go" id="go">Back to the fight</button><button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
+  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?HELP_PG:HELP}<button class="go" id="go">Back to the fight</button><button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
     $('go2').onclick=()=>{const b=$('go2'); if(b.dataset.sure) mainMenu(); else{b.dataset.sure=1;b.textContent='Tap again to leave this match'}}};
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
-    if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${G.td?(e.winner===0?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} ${MAPS[G.map].name} · Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()},$('go2').onclick=mainMenu;
+    if(type==='over'&&G.cards){sfx(e.winner===0?'victory':'defeat');pgEndCard(e)}
+    else if(type==='extra') toast('Level at 3:00. Extra time: the first building to fall decides');
+    else if(type==='card'){}
+    else if(type==='death'&&G.cards&&e.pg==='post'){}
+    else if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${G.td?(e.winner===0?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} ${MAPS[G.map].name} · Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()},$('go2').onclick=mainMenu;
     else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('complete')}
     else if(type==='break') toast('Wave '+e.n+' beaten. Build before the next one');
     else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));sfx('alarm')}
@@ -2123,6 +2438,186 @@ function bindHud(){
 let alarmSeen=0;
 function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+12){alarmSeen=a.time;toast('Your base is under attack');sfx('alarm')}}
 
+/* ---------- The Proving Ground on screen (part of 9): the hand, the Rally meter, placing a card, the deck screen, the end card ---------- */
+Object.assign(UNIT_CLASS,{pg_goblin:'Merchant',pg_warrior:'Warrior',pg_marksman:'Marksman',pg_mage:'Mage',pg_hero_warrior:'Warrior',pg_hero_marksman:'Marksman',pg_hero_mage:'Mage'});
+ui.heroSlots=1;                     // how many hero cards a deck may hold: one number, kept here (the Gold shop will set it later)
+ui.pgSel=null;ui.pgAim=null;ui.pgLevel='easy';
+const PG_DEFAULT={goblins:1,warrior:2,marksman:2,mage:1,post:1};
+const pgSlots=()=>ui.pgLaunch&&ui.pgLaunch.heroSlots!=null?ui.pgLaunch.heroSlots:ui.heroSlots;
+const pgPool=()=>ui.heroPool||[];   // the player's usable heroes, from the wallet picker's own list and test
+function pgDeckState(){
+  let d=ui.pgDeck;
+  if(!d){try{d=JSON.parse(localStorage.getItem('ddwc.pgdeck')||'null')}catch(_){d=null}}
+  if(!d||!d.plain) d={heroes:null,plain:{...PG_DEFAULT}};
+  const pool=pgPool(), slots=pgSlots();
+  if(d.heroes==null) d.heroes=pool.slice(0,slots).map(h=>h.slot);        // first time: the first usable hero
+  if(ui.heroPool) d.heroes=d.heroes.filter(s=>pool.some(h=>h.slot===s));   // drop heroes no longer usable
+  d.heroes=d.heroes.slice(0,slots);
+  for(const k of PG_PLAIN) d.plain[k]=clamp(d.plain[k]|0,0,PG.copies);
+  let n=d.heroes.length+PG_PLAIN.reduce((s,k)=>s+d.plain[k],0);
+  for(const k of PG_PLAIN) while(n>PG.deck&&d.plain[k]>0){d.plain[k]--;n--}
+  ui.pgDeck=d; return d;
+}
+const pgDeckSize=d=>d.heroes.length+PG_PLAIN.reduce((s,k)=>s+d.plain[k],0);
+function pgDeckCards(){
+  const d=pgDeckState(), pool=pgPool(), out=[];
+  for(const s of d.heroes){const h=pool.find(x=>x.slot===s); const c=pgHeroCard(s); if(c){if(h)c.play=!!h.play; out.push(c)}}
+  for(const k of PG_PLAIN) for(let i=0;i<d.plain[k];i++) out.push({k});
+  return out;
+}
+function pgSaveDeck(){try{localStorage.setItem('ddwc.pgdeck',JSON.stringify(ui.pgDeck))}catch(_){}}
+const pgIcon=c=>c.k==='hero'?'h:'+c.slot:c.k==='post'?'b:tower':'u:'+PG_CARDS[c.k].unit+':0';
+const pgName=c=>c.k==='hero'?'#'+c.num:PG_CARDS[c.k].name;
+const pgSub=c=>c.k==='hero'?CLS_NAME[c.cls]+(c.cls==='P'?' · as a Mage':c.cls==='G'||c.cls==='B'?' · as a Warrior':''):PG_CARDS[c.k].note;
+
+// the deck screen, inside the start card
+function pgDeckHtml(){
+  const d=pgDeckState(), pool=pgPool(), slots=pgSlots(), n=pgDeckSize(d);
+  const heroes=pool.length?pool.map(h=>`<button class="tile${h.play?' play':''}${d.heroes.includes(h.slot)?' on':''}" data-h="${h.slot}" title="#${HD.num[h.slot]} ${CLS_NAME[HD.cls[h.slot]]}" style="${tileCss(h.slot,52)}"></button>`).join(''):'<p class="note">No heroes to pick.</p>';
+  const rows=PG_PLAIN.map(k=>{const c=PG_CARDS[k];return `<div class="pgrow">${pic(pgIcon({k}))}<span><b>${c.name}</b> <i>${c.cost} Rally</i><br><small>${c.note}</small></span>
+    <button class="pgm" data-k="${k}" data-v="-1" ${d.plain[k]<=0?'disabled':''}>−</button><b class="pgn">${d.plain[k]}</b><button class="pgm" data-k="${k}" data-v="1" ${d.plain[k]>=PG.copies||n>=PG.deck?'disabled':''}>+</button></div>`}).join('');
+  return `<h3 class="cz" style="margin:12px 0 6px">Your deck · ${n} of ${PG.deck}</h3>
+  <p class="note">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs 5 Rally. The rest of the deck is plain cards, at most ${PG.copies} of each.</p>
+  <div class="pgheroes">${heroes}</div><div class="pgplain">${rows}</div>
+  ${n<PG.deck?`<p class="note warn">Add ${PG.deck-n} more card${PG.deck-n>1?'s':''} to play.</p>`:''}`;
+}
+function pgDeckBind(){
+  const box=$('pgDeck'); if(!box) return;
+  const redraw=()=>{box.innerHTML=pgDeckHtml();paintPics(box);for(const b of document.querySelectorAll('.pgstart'))b.disabled=pgDeckSize(ui.pgDeck)!==PG.deck};
+  box.onclick=e=>{
+    const b=e.target.closest('button'); if(!b||b.disabled) return; const d=ui.pgDeck;
+    if(b.dataset.h!=null){const s=+b.dataset.h,i=d.heroes.indexOf(s);
+      if(i>=0) d.heroes.splice(i,1);
+      else if(d.heroes.length<pgSlots()&&pgDeckSize(d)<PG.deck) d.heroes.push(s);
+      else if(pgSlots()===1){d.heroes=[s]}                       // one slot: tapping another hero swaps it
+      else{toast(d.heroes.length>=pgSlots()?'Hero slots full: remove one first':'Deck full: remove a card first');return}}
+    else if(b.dataset.k){d.plain[b.dataset.k]+=+b.dataset.v}
+    pgSaveDeck();redraw();
+  };
+  ui.onHeroPool=()=>{if($('pgDeck')){pgDeckState();redraw()}};
+  redraw();
+}
+// start a card battle against the opponent at this level, with the deck from the deck screen
+function pgBoot(seed,level){
+  ui.pgLevel=level;ui.pgSeed=seed;
+  pgNewGame(seed,[null,level],[pgDeckCards(),null],Math.min(pgSlots(),Math.max(1,ui.pgDeck?ui.pgDeck.heroes.length:1)));
+  if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();   // the shop's levels apply to your troops through spawnUnit and strike, as in a skirmish
+    if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
+  ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;pgSig='';
+  if(HAS_DOM){document.body.classList.add('pg');$('place').style.display='none';buildTerrain();pgFit()}
+}
+// For the campaign: open the deck screen for one card battle at a given level and hero-slot count. onEnd(result) is called
+// from the end card's Continue button, with {winner, how, time} (winner 0 is the player, 1 the opponent, -1 a draw).
+function pgLaunch(opts){ui.pgLaunch=Object.assign({level:'normal'},opts||{});ui.mode='cards';ui.pgDeck=null;ui.started=false;startScreen()}
+
+// the board fills the space the top bar and the hand leave free, with no scrolling
+function pgFit(){
+  if(!HAS_DOM||!G||!G.cards) return;
+  const top=$('top').getBoundingClientRect().bottom, hb=$('pgHand').getBoundingClientRect(), land=vw>vh;
+  const ax=0, ay=top, aw=land?hb.left:vw, ah=(land?vh:hb.top)-top;
+  const wx0=-T*0.3, wy0=-T*1.9, ww=WW+T*0.6, wh=WH+T*2.2;       // the roofs on the top row reach above the board
+  cam.z=Math.min(aw/ww,ah/wh);
+  cam.x=wx0-(aw/cam.z-ww)/2-ax/cam.z; cam.y=wy0-(ah/cam.z-wh)/2-ay/cam.z;
+}
+let pgSig='',pgHandTop=-1;
+function pgHud(){
+  const C=G.cards,S=C.side[0];
+  const left=C.extra?PG.len+PG.extra-G.time:PG.len-G.time, s=Math.max(0,Math.ceil(left));
+  $('rTime').textContent=(C.extra?'Extra ':'')+((s/60)|0)+':'+String(s%60).padStart(2,'0');
+  $('rTime').classList.toggle('hot',C.extra||G.time>=PG.rally.fastAt);
+  $('pgScore').innerHTML=`<i class="b"></i>${pgCount(0)} <span>buildings</span> ${pgCount(1)}<i class="r"></i>`;
+  $('pgRn').textContent=Math.floor(S.rally);
+  const segs=$('pgSegs').children; for(let i=0;i<segs.length;i++) segs[i].style.setProperty('--f',clamp(S.rally-i,0,1));
+  $('pgRally').classList.toggle('fast',G.time>=PG.rally.fastAt);
+  const key=c=>c?c.k+(c.slot!=null?c.slot:''):'';
+  const sig=S.hand.map(key).join(',')+'|'+key(S.queue[0]);
+  if(sig!==pgSig){
+    pgSig=sig;
+    $('pgCards').innerHTML=S.hand.map((c,i)=>`<button class="pgc${c.k==='hero'?' hero':''}" data-i="${i}"><span class="cost">${pgCostOf(c)}</span>${pic(pgIcon(c))}<b>${pgName(c)}</b><small>${c.k==='hero'?CLS_NAME[c.cls]:PG_CARDS[c.k].note}</small><em></em></button>`).join('');
+    const nx=S.queue[0]; $('pgNext').innerHTML=nx?`<small>Next</small>${pic(pgIcon(nx))}<b>${pgName(nx)}</b><span class="cost">${pgCostOf(nx)}</span>`:'';
+    const hb=$('pgHand').getBoundingClientRect(); if(hb.top!==pgHandTop){pgHandTop=hb.top;pgFit()}   // the hand's height settles once its cards are in
+  }
+  const els=$('pgCards').children;
+  for(let i=0;i<els.length;i++){const c=S.hand[i],el=els[i],low=pgCostOf(c)>S.rally,why=low?'Need '+Math.ceil(pgCostOf(c)-S.rally)+' more':'';
+    el.classList.toggle('low',low);el.classList.toggle('on',ui.pgSel===i);
+    const em=el.lastElementChild; if(em.textContent!==why) em.textContent=why}
+  paintPics($('pgHand'));
+}
+// shading and the landing mark while a card is picked or dragged (drawn in world space, inside render)
+function pgOverlay(){
+  if(ui.pgSel==null) return;
+  const S=G.cards.side[0], c=S.hand[ui.pgSel]; if(!c) return;
+  const ry=PG.river[0]*T, by=(PG.river[1]+1)*T;
+  ctx.fillStyle='rgba(229,87,77,.2)';ctx.fillRect(0,-T*2,WW,by+T*2);                       // the enemy half and the river: not here
+  ctx.fillStyle='rgba(156,255,138,.07)';ctx.fillRect(0,by,WW,WH-by);
+  ctx.strokeStyle='rgba(156,255,138,.6)';ctx.lineWidth=2;ctx.setLineDash([8,6]);ctx.strokeRect(1,by+1,WW-2,WH-by-2);ctx.setLineDash([]);
+  for(const b of G.ents) if(b.kind==='bld'&&b.owner===0&&!b.dead){ctx.fillStyle='rgba(229,87,77,.25)';ctx.fillRect(b.tx*T,b.ty*T,b.w*T,b.h*T)}
+  const a=ui.pgAim; if(!a||!a.over) return;
+  const err=pgCanPlace(0,c.k,a.x,a.y), ok=!err&&pgCostOf(c)<=S.rally, col=ok?'123,214,107':'229,87,77';
+  ctx.fillStyle=`rgba(${col},.35)`;ctx.strokeStyle=`rgb(${col})`;ctx.lineWidth=2.5;
+  if(c.k==='post'){const tx=Math.round(a.x/T-1),ty=Math.round(a.y/T-1);ctx.fillRect(tx*T,ty*T,2*T,2*T);ctx.strokeRect(tx*T,ty*T,2*T,2*T)}
+  else{const n=c.k==='goblins'?3:1,offs=[[0,0],[-12,6],[12,6]],r=c.k==='hero'?16:12;
+    for(let k=0;k<n;k++){ctx.beginPath();ctx.arc(a.x+offs[k][0],a.y+offs[k][1],n>1?9:r,0,7);ctx.fill();ctx.stroke()}}
+  ctx.fillStyle='#fff';ctx.font='700 13px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';
+  ctx.fillText(err||(ok?pgName(c):'Need '+Math.ceil(pgCostOf(c)-S.rally)+' more Rally'),a.x,a.y-30);
+}
+function pgTry(i,x,y){
+  if(ui.paused||G.over) return;
+  const c=G.cards.side[0].hand[i], err=pgPlay(0,i,x,y);
+  if(err){toast(err);return}
+  ui.pgSel=null;ui.pgAim=null;sfx(c.k==='hero'?'complete':'build',x,y);
+}
+const pgOverBoard=e=>{const hb=$('pgHand').getBoundingClientRect(),tb=$('top').getBoundingClientRect();
+  return !(e.clientX>=hb.left&&e.clientX<=hb.right&&e.clientY>=hb.top&&e.clientY<=hb.bottom)&&e.clientY>tb.bottom};
+function pgBindHand(){
+  const box=$('pgCards'); let d=null;
+  box.addEventListener('pointerdown',e=>{
+    const b=e.target.closest('.pgc'); if(!b||!ui.started||!G.cards||G.over) return;
+    audioUnlock(); d={i:+b.dataset.i,id:e.pointerId,sx:e.clientX,sy:e.clientY,moved:false,touch:e.pointerType!=='mouse'};
+    try{b.setPointerCapture(e.pointerId)}catch(_){} e.preventDefault();
+  });
+  box.addEventListener('pointermove',e=>{
+    if(!d||e.pointerId!==d.id) return;
+    if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)>12){d.moved=true;ui.pgSel=d.i}
+    if(d.moved){const P=pt(e),w=s2w(P.x,P.y-(d.touch?44:0));ui.pgAim={x:w.x,y:w.y,over:pgOverBoard(e)}}   // lifted above the finger
+  });
+  const up=e=>{
+    if(!d||e.pointerId!==d.id) return; const dd=d; d=null;
+    if(dd.moved){const a=ui.pgAim;ui.pgAim=null; if(a&&a.over&&e.type!=='pointercancel') pgTry(dd.i,a.x,a.y); else ui.pgSel=null; return}
+    if(e.type==='pointercancel') return;
+    ui.pgSel=ui.pgSel===dd.i?null:dd.i;                   // a tap picks the card; then tap the board
+    if(ui.pgSel!=null){const c=G.cards.side[0].hand[dd.i],m=pgCostOf(c)-G.cards.side[0].rally; if(m>0) toast('Need '+Math.ceil(m)+' more Rally')}
+  };
+  box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
+}
+// a tap on the board plays the picked card there; with a mouse, the mark follows the pointer
+function pgCanvas(type,e,P){
+  if(ui.pgSel==null) return;
+  const w=s2w(P.x,P.y);
+  if(type==='move'){ui.pgAim={x:w.x,y:w.y,over:true};return}
+  if(type==='up') pgTry(ui.pgSel,w.x,w.y);
+}
+function pgEndCard(e){
+  const W=e.winner, mine=W===0, t=((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0');
+  const how={keep:mine?'The red Keep has fallen.':'Your Keep has fallen.',
+    time:(mine?'You':'Red')+' had more buildings standing at 3:00.',
+    extra:(mine?'Red':'You')+' lost the first building in extra time.',
+    health:W<0?'Level on buildings and on their health at 4:00.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at 4:00.'}[e.how]||'';
+  const L=ui.pgLaunch, lv=G.cards.side[1].level;
+  showCard(`<h1 class="cz">${W<0?'Draw':mine?'Victory':'Defeat'}</h1><h2>${how} ${PG_NAME} · ${lv[0].toUpperCase()+lv.slice(1)} · ${t}</h2>
+    ${L&&L.onEnd?'<button class="go" id="go3">Continue</button>':''}<button class="go" id="go" style="margin-top:8px">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,mine?'square':W<0?'tavern':'dungeon');
+  $('go').onclick=()=>{pgBoot((Math.random()*1e6)|0,ui.pgLevel);ui.started=true;hideCard()};
+  $('go2').onclick=()=>{ui.pgLaunch=null;mainMenu()};
+  if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
+}
+const HELP_PG=`<ul>
+<li><b>Goal:</b> destroy the red Keep. At 3:00 the side with more buildings standing wins; if level, extra time, and the first building to fall decides.</li>
+<li><b>Rally:</b> the meter under your cards fills by itself, up to 10, twice as fast in the last minute. Each card costs Rally.</li>
+<li><b>Play a card:</b> tap it, then tap your half of the board (below the river); or drag it onto the board. Troops march down their lane and fight on their own.</li>
+<li><b>Towers:</b> each side has two towers and a Keep. The Keep only starts shooting once one of its towers falls or it is hit.</li>
+<li><b>Deck:</b> eight cards: your heroes plus plain troops and watch posts. You hold four; the next card is shown, and a played card goes to the back.</li>
+</ul>`;
+
 /* ---------- boot and main loop ---------- */
 function boot(seed,level,map,size){
   ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size;newGame(seed,ui.level,map,ui.size,ui.maxTier);G.players[0].leader=ui.leader||null;
@@ -2130,19 +2625,19 @@ function boot(seed,level,map,size){
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
 ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;
-  if(HAS_DOM){buildTerrain();cam.z=vw<700?0.7:1;const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);centreOn(k.x,k.y-40);$('place').style.display='none'}
+  if(HAS_DOM){document.body.classList.remove('pg');buildTerrain();cam.z=vw<700?0.7:1;const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);centreOn(k.x,k.y-40);$('place').style.display='none'}
 }
 const STEP=1/30; let acc=0,last=0;
 function frame(t){
   const dt=Math.min(0.1,(t-last)/1000||0);last=t;
   // some hosts resize the view without a resize event; a stale canvas size stretches the picture and shifts every touch
-  if(cv.clientWidth!==vw||cv.clientHeight!==vh||Math.min(2,window.devicePixelRatio||1)!==dpr){resize();cam.z=Math.max(cam.z,minZ());clampCam()}
+  if(cv.clientWidth!==vw||cv.clientHeight!==vh||Math.min(2,window.devicePixelRatio||1)!==dpr){resize();if(G&&G.cards)pgFit();else{cam.z=Math.max(cam.z,minZ());clampCam()}}
   if(ui.started&&!ui.paused&&!G.over){
     acc+=dt;let n=0;while(acc>=STEP&&n++<4){tick(STEP);acc-=STEP}
-    const k=ui.keys,sp=520*dt/cam.z;
+    if(!G.cards){const k=ui.keys,sp=520*dt/cam.z;
     if(k.has('arrowleft')||k.has('a'))cam.x-=sp;if(k.has('arrowright')||k.has('d'))cam.x+=sp;
     if(k.has('arrowup')||k.has('w'))cam.y-=sp;if(k.has('arrowdown')||k.has('s'))cam.y+=sp;clampCam();
-    alarmCheck();
+    alarmCheck()}
   }
   render();hud();
   miniT-=dt;if(miniT<=0){miniT=0.25;renderMini()}
@@ -2151,13 +2646,14 @@ function frame(t){
 if(HAS_DOM){
   cv=$('c');ctx=cv.getContext('2d');mini=$('mini');mctx=mini.getContext('2d');
   window.addEventListener('resize',resize);resize();
-  loadArt();boot(20261219);bindInput();bindHud();startScreen();
+  loadArt();boot(20261219);bindInput();bindHud();pgBindHand();startScreen();
   requestAnimationFrame(frame);
 }
 // headless and debugging handle
 globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.round(sec/STEP);for(let i=0;i<n&&!G.over;i++)tick(STEP)},
   train,research,build,RESEARCH,tierOf,unitLock,bldLock,researchLock,supplyMax,gatherOre,gatherTimberNear,sendWave,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
-  sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted},findPathAdj};
+  sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted},findPathAdj,
+  pg:{PG,PG_CARDS,PG_AI,newGame:pgNewGame,play:pgPlay,deckFrom:pgDeckFrom,canPlace:pgCanPlace,count:pgCount,health:pgHealth}};
 </script>
 </body>
 </html>
