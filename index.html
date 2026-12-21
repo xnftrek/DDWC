@@ -136,6 +136,14 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
   #pgCards{grid-template-columns:1fr 1fr}.pgc{min-height:132px}
   #pgNext{flex-direction:row;gap:8px;min-height:52px}
 }
+/* the campaign's level select */
+.lvls{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+.lvl{min-height:76px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:2px;text-align:left;padding:8px 10px;background:var(--panel2);border:2px solid var(--line);border-radius:8px}
+.lvl b{font-size:14px;line-height:1.15}.lvl span{font-size:12px;color:#c9b89a}.lvl i{font-style:normal;font-size:12px;font-weight:700}
+.lvl.open{border-color:#e8a33d}.lvl.open i{color:#ffd257}.lvl.won i{color:#7bd66b}.lvl.won{border-color:#4e7a3e}
+.lvl.locked{opacity:.55}.lvl.locked i{color:#c9b89a;font-weight:400}
+.lvl.bonus{border-style:dashed}
+.reset{min-height:44px;padding:6px 14px;background:none;border:1px solid var(--line);border-radius:8px;color:#c9b89a;font-size:13px}
 /* the deck screen */
 .pgheroes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
 .pgplain{display:flex;flex-direction:column;gap:6px}
@@ -329,13 +337,18 @@ const MAPS={wildwood:{name:'Wildwood',note:'Open ground and scattered woods. Bas
             deepwood:{name:'Deepwood',note:'Forest everywhere. Nobody can reach anybody until a way is chopped through.',sealed:true}};   // sealed: no open way between the bases at the start   // cliffs: rock is painted as raised ridges
 // Tower defence: waves of red troops march from the gate to your Keep. first: seconds before wave 1; gap: the building break
 // after each wave is beaten; size(n): troops in wave n; hp: extra health per wave.
-const TD_LEVEL={easy:{waves:10,first:75,gap:30,size:n=>2+n,hp:0.07},normal:{waves:15,first:75,gap:25,size:n=>3+Math.round(n*1.4),hp:0.09}};
+const TD_LEVEL={easy:{waves:10,first:75,gap:30,size:n=>2+n,hp:0.07},normal:{waves:15,first:75,gap:25,size:n=>3+Math.round(n*1.4),hp:0.09},
+                hard:{waves:20,first:75,gap:25,size:n=>3+Math.round(n*1.6),hp:0.12}};
+const TD_TOWER={dmg:14,range:190,cd:1.1};    // a tower's bow in tower defence, where towers are all you have
 const BOUNTY={worker:[5,3],warrior:[8,6],marksman:[8,6],mage:[10,8],hero_warrior:[50,40],hero_marksman:[50,40],hero_mage:[50,40],hero_merchant:[50,40]};   // [ore, timber] paid for each enemy killed
 const TD_GATE={tx:62,ty:6};
 const TD_KEEP={dmg:20,range:210,cd:1.0}, TD_HERO_HP=0.7;   // the Keep's own bow in tower defence; wave heroes have 70% of their usual health
-// behind: how many tiers behind the allowed tier the AI researches; hallAt: earliest time for each Keep upgrade; armyUp: extra army per tier
-const AI_LEVEL={easy:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:250,timber:0.5,hero:false,towers:1,gap:22,rest:150,behind:1,hallAt:[840,1680],armyUp:0},
-                normal:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:300,timber:0.5,hero:true,towers:2,gap:9,rest:75,behind:0,hallAt:[480,960],armyUp:4}};
+// behind: how many tiers behind the allowed tier the AI researches; hallAt: earliest time for each Keep upgrade; armyUp: extra army per tier.
+// Normal and Hard are the two levels that were called Easy and Normal before 2026-12-21, unchanged. Easy is new and gentler:
+// a later first attack with three troops, a slow rebuild between attacks, and its science a tier behind.
+const AI_LEVEL={easy:{army:4,workers:5,first:780,wave:3,grow:1,queue:1,grounds:1,researchOre:300,timber:0.5,hero:false,towers:1,gap:34,rest:260,behind:1,hallAt:[1080,2100],armyUp:0},
+                normal:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:250,timber:0.5,hero:false,towers:1,gap:22,rest:150,behind:1,hallAt:[840,1680],armyUp:0},
+                hard:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:300,timber:0.5,hero:true,towers:2,gap:9,rest:75,behind:0,hallAt:[480,960],armyUp:4}};
 
 /* ---------- 2. State and map ---------- */
 let G=null;
@@ -349,21 +362,23 @@ function blocked(x,y){return !inMap(x,y)||G.terrain[idx(x,y)]!==GRASS||G.occ[idx
 const mirror=(tx,ty,w,h)=>({tx:MW-tx-w,ty:MH-ty-h});
 
 const newFog=()=>({vis:new Uint8Array(N),seen:new Uint8Array(N),when:new Float32Array(N).fill(-1),mem:new Map(),t:0,ver:0});
-function newGame(seed,level,map,size,maxTier){
-  const L=AI_LEVEL[level]||AI_LEVEL.easy; map=MAPS[map]?map:'wildwood';
+// rules (optional): {cap} the army limit's ceiling for this match, {lead:'open'|'locked'} the leader regardless of tier (campaign),
+// {freeTowers} towers the player may place free and at once in tower defence
+function newGame(seed,level,map,size,maxTier,rules){
+  const L=AI_LEVEL[level]||AI_LEVEL.normal; map=MAPS[map]?map:'wildwood';
   size=MAPS[map].td||!SIZES[size]?'medium':size; setMapSize(SIZES[size].w,SIZES[size].h);
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
        ents:[],byId:new Map(),nextId:1,fx:[],over:null,rand:rng(seed+attempt+999),
        players:[0,1].map(()=>({ore:150,timber:80,up:UP0(),alarm:null,leader:null,shop:[0,0,0,0]})),
        ai:{t:0,wave:L.wave,attacking:false,L},
-       fog:newFog(),fogAI:newFog(),treeVer:0,map,size,maxTier:clamp(maxTier|0||3,1,3)};   // maxTier: the highest tier this match allows   // what each side has seen: see updateVision
+       fog:newFog(),fogAI:newFog(),treeVer:0,map,size,maxTier:clamp(maxTier|0||3,1,3),cap:rules&&rules.cap||0,lead:rules&&rules.lead||null};   // maxTier: the highest tier this match allows   // what each side has seen: see updateVision
     ({divide:genDivide,crags:genCrags,deepwood:genDeepwood,road:genRoad}[map]||genMap)(G.seed);
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(MAPS[map].sealed||MAPS[map].td||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
   }
   {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
-  if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;G.td={level:level==='normal'?'normal':'easy',wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[level==='normal'?'normal':'easy'].first}}
+  if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;const tl=TD_LEVEL[level]?level:'easy';G.td={level:tl,wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[tl].first};G.freeTowers=rules&&rules.freeTowers|0}
   for(const owner of [0,1]){
     const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner); if(!k) continue;            // tower defence: the red side has no Keep
     const n0=G.td?5:1;                              // a skirmish starts with a single goblin
@@ -536,7 +551,8 @@ function genRoad(seed){
     const i=idx(x,y);
     let onRoad=false; for(let k=0;k<road.length-1;k++) if(segD(x,y,road[k],road[k+1])<=1.5){onRoad=true;break}
     const base=Math.hypot(x-5.5,y-21.5)<9.2;
-    if(onRoad){G.terrain[i]=GRASS; if(!base) G.noBuild[i]=1}
+    const lane=y>=20&&y<=22&&x>=7&&x<=11;              // the last stretch from the road's end to the Keep's door
+    if(onRoad||lane){G.terrain[i]=GRASS; G.noBuild[i]=1}   // the whole road stays open, so towers can never wall off the Keep
     else if(base) G.terrain[i]=GRASS;
     else for(const [x0,y0,x1,y1] of pads) if(x>=x0&&x<=x1&&y>=y0&&y<=y1){G.terrain[i]=GRASS;break}
     for(const [x0,y0,x1,y1] of woods) if(!onRoad&&!base&&x>=x0&&x<=x1&&y>=y0&&y<=y1){G.terrain[i]=R()<0.12?GRASS:TREE;if(G.terrain[i]===TREE)G.treeAmt[i]=40}
@@ -638,13 +654,15 @@ function freeSpotNear(b,skip=0){
 const enemyOf=o=>1-o;
 const afford=(o,c)=>G.players[o].ore>=c[0]&&G.players[o].timber>=c[1];
 const pay=(o,c)=>{G.players[o].ore-=c[0];G.players[o].timber-=c[1]};
-const supplyMax=o=>SUPPLY_MAX+HALL_STEP*(G.players[o].up.hall||0);      // the army limit rises with each Keep upgrade
+const supplyMax=o=>Math.min(G.cap||1e9,SUPPLY_MAX+HALL_STEP*(G.players[o].up.hall||0));      // the army limit rises with each Keep upgrade, up to a campaign level's own limit
 const maxTier=()=>G.maxTier||3;
 const tierOf=o=>1+Math.min(G.players[o].up.hall||0,maxTier()-1);
 // why something of the given tier is locked for side o, or null when it is open. Tower defence keeps its own rules: no locks.
 const lockWhy=(o,t)=>G.td||!t||t<=tierOf(o)?null:t>maxTier()?'Not in this match':'Needs Keep upgrade '+ROMAN[t-1];
-const unitLock=(o,type)=>lockWhy(o,UNIT[type].tier);
-const bldLock=(o,type)=>lockWhy(o,BLD[type].tier);
+// in the campaign the leader comes with level 2, whatever the tier (G.lead)
+const leadWhy=()=>G.lead==='locked'?'Your leader joins at level 2':null;
+const unitLock=(o,type)=>G.lead&&UNIT[type].hero?leadWhy():lockWhy(o,UNIT[type].tier);
+const bldLock=(o,type)=>G.lead&&type==='tavern'?leadWhy():lockWhy(o,BLD[type].tier);
 const rLevel=(o,key)=>G.players[o].up[key]||0;
 function researchLock(o,key){
   const r=RESEARCH[key], l=rLevel(o,key); if(l>=r.max) return null;
@@ -880,7 +898,7 @@ function updateBuilding(b,dt){
     b.research.prog+=dt/b.research.time;
     if(b.research.prog>=1){G.players[b.owner].up[b.research.key]++;hooks.onEvent('research',b);b.research=null}
   }
-  const gun=G.cards?pgGun(b):d.dmg?d:G.td&&b.type==='keep'?TD_KEEP:null;   // in tower defence the Keep shoots too: the last line of defence; the card battle has its own table
+  const gun=G.cards?pgGun(b):G.td&&b.type==='tower'?TD_TOWER:d.dmg?d:G.td&&b.type==='keep'?TD_KEEP:null;   // in tower defence the Keep shoots too: the last line of defence; the card battle has its own table
   if(gun){
     if(b.cd>0) b.cd-=dt;
     else{const P=G.players[b.owner], tw=b.type==='tower', t=acquire(b,gun.range*(tw&&P.up.fletching?1+FLETCH:1)); if(t){strike(b,t,gun.dmg*(tw&&P.up.ballista?1+BALLISTA:1),0);b.cd=gun.cd}else b.cd=0.25}
@@ -1161,6 +1179,8 @@ function build(o,type,tx,ty,workers){
   const d=BLD[type];
   const lock=bldLock(o,type); if(lock) return lock;
   if(!canPlace(type,tx,ty)) return 'Cannot build there';
+  if(G.td&&(type==='training'||type==='tavern')) return 'Towers only in tower defence';
+  if(G.td&&o===0&&type==='tower'&&G.freeTowers>0){G.freeTowers--;const b=placeBuilding(type,o,tx,ty,true);hooks.onEvent('built',b);return null}   // a free tower stands at once
   if(!afford(o,d.cost)) return 'Not enough resources';
   pay(o,d.cost);
   const b=placeBuilding(type,o,tx,ty,false);
@@ -2053,7 +2073,7 @@ function boxSelect(b){
 }
 function startPlace(type){
   const lock=bldLock(0,type); if(lock){toast(lock);return}
-  if(!afford(0,BLD[type].cost)){toast('Not enough resources');return}
+  if(!afford(0,BLD[type].cost)&&!(G.td&&type==='tower'&&G.freeTowers>0)){toast('Not enough resources');return}
   const w=s2w(vw/2,vh/2-40),d=BLD[type];
   ui.placing={type,tx:Math.round(w.x/T-d.w/2),ty:Math.round(w.y/T-d.h/2),ok:false};
   document.getElementById('place').style.display='flex';
@@ -2242,7 +2262,8 @@ function buttons(sel,one,P,used,cap){
   const out=[], mine=sel.filter(e=>e.owner===0);
   if(mine.length) out.push({k:'x',label:'&#10005;',sub:'Deselect',cls:'x',act:()=>select([])});
   if(mine.some(e=>e.type==='worker')){
-    for(const t of BUILD_MENU){const d=BLD[t],why=bldLock(0,t)||(afford(0,d.cost)?'':need(d.cost,P));out.push({k:'b'+t,icon:bldIcon(t),label:d.name,sub:cost(d.cost),why,off:!!why,act:()=>startPlace(t)})}
+    for(const t of G.td?BUILD_MENU.filter(t=>t!=='training'&&t!=='tavern'):BUILD_MENU){const d=BLD[t],free=G.td&&t==='tower'&&G.freeTowers>0,why=free?'':bldLock(0,t)||(afford(0,d.cost)?'':need(d.cost,P));   // tower defence: towers only
+      out.push({k:'b'+t+(free?'f'+G.freeTowers:''),icon:bldIcon(t),label:d.name,sub:free?'Free · '+G.freeTowers+' left':cost(d.cost),why,off:!!why,act:()=>startPlace(t)})}
   }
   if(one&&one.kind==='bld'&&one.owner===0&&one.done){
     const d=BLD[one.type];
@@ -2265,11 +2286,11 @@ function buttons(sel,one,P,used,cap){
 function showCard(html,scene){$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
 function hideCard(){$('ov').style.display='none';ui.paused=false;$('bPause').textContent='Pause'}
 const HELP=`<ul>
-<li><b>Goal:</b> destroy the red Keep before the AI destroys yours. The first attack comes at about 10 minutes on Easy and 7 on Normal.</li>
+<li><b>Goal:</b> destroy the red Keep before the AI destroys yours. On a medium map the first attack comes at about 13 minutes on Easy (three troops), 10 on Normal and 7 on Hard.</li>
 <li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen.</li>
 <li><b>Order:</b> with units selected, tap ground to move, an enemy to attack, a mine or trees to gather.</li>
 <li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the minimap.</li>
-<li><b>Tower defence:</b> pick it under Mode on the start screen. Waves march down the road to your Keep; build towers in the grass alcoves beside it, never on the road. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
+<li><b>Tower defence:</b> pick it under Mode on the start screen: 10, 15 or 20 waves. Waves march down the road to your Keep; you have towers only (no troops), built in the grass alcoves beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
 <li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
@@ -2285,27 +2306,33 @@ function drawMapThumb(c,id){
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
   G=keep; setMapSize(kw,kh);
 }
-function mainMenu(){ui.started=false;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
+function mainMenu(){ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
 function startScreen(){
-  showCard(`<h1 class="cz">DDWC</h1><h2>${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'Skirmish prototype · you are blue, the AI is red'}</h2>${ui.mode==='cards'?HELP_PG:HELP}
+  const LA=ui.pgLaunch, cp=campLoad(), cn=campNext(cp);
+  showCard(`<h1 class="cz">DDWC</h1>
+  ${LA?`<h2>${PG_NAME} · bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h3 class="cz" style="margin:4px 0 6px">Campaign</h3><button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Start the campaign'}</button>
+  <p class="note">${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' levels won. Next: '+cn+' · '+CAMPAIGN[cn-1].name+'.':'Twelve levels on four maps, and a bonus after each map.'}</p>
+  <h3 class="cz" style="margin:16px 0 6px">Free play</h3><h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'You are blue, the AI is red'}</h2>`}
   ${HD?`<div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
   <p class="note" id="wMsg">${LIVE?'Optional and read-only. Connect a wallet to use the Gold shop (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`:''}
-  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>
+  ${LA?'':`<h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button></div>`}
   ${ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Destroy the red Keep, or have more buildings standing at 3:00.</p><div id="pgDeck"></div>
   ${(ui.pgLaunch?[ui.pgLaunch.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
   ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
-  <button class="go" id="go" style="margin-top:12px">${ui.mode==='td'?'Start · Easy · '+TD_LEVEL.easy.waves+' waves':'Start · Easy AI'}</button>
-  <button class="go" id="go2" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">${ui.mode==='td'?'Start · Normal · '+TD_LEVEL.normal.waves+' waves':'Start · Normal AI'}</button>`}
+  ${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves':'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}`}
+  ${LA?'<button class="go" id="cBackSel" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Level select</button>':''}
   <p style="text-align:center;margin:12px 0 0"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
+  <h3 class="cz" style="margin:16px 0 6px">How to play</h3>${ui.mode==='cards'||LA?HELP_PG:HELP}
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'training');
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
   if(ui.mode==='cards'){
     for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckSize(pgDeckState())!==PG.deck)return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
   }else{
-  $('go').onclick=()=>{boot(seed(),'easy',pick());ui.started=true;hideCard()};
-  $('go2').onclick=()=>{boot(seed(),'normal',pick());ui.started=true;hideCard()};}
+  for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()};}
+  if($('cOpen')) $('cOpen').onclick=levelSelect;
+  if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()};
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
     const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;ui.pgLaunch=null;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
@@ -2426,6 +2453,7 @@ function bindHud(){
     else if(type==='extra') toast('Level at 3:00. Extra time: the first building to fall decides');
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
+    else if(type==='over'&&ui.camp){sfx(e.winner===0?'victory':'defeat');campEnd(e)}
     else if(type==='over') sfx(e.winner===0?'victory':'defeat'), showCard(`<h1 class="cz">${e.winner===0?'Victory':'Defeat'}</h1><h2>${G.td?(e.winner===0?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):e.winner===0?'The red Keep has fallen.':'Your Keep has fallen.'} ${MAPS[G.map].name} · Time ${((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0')}</h2><button class="go" id="go">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,e.winner===0?'square':'dungeon'),$('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()},$('go2').onclick=mainMenu;
     else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('complete')}
     else if(type==='break') toast('Wave '+e.n+' beaten. Build before the next one');
@@ -2508,7 +2536,7 @@ function pgBoot(seed,level){
 }
 // For the campaign: open the deck screen for one card battle at a given level and hero-slot count. onEnd(result) is called
 // from the end card's Continue button, with {winner, how, time} (winner 0 is the player, 1 the opponent, -1 a draw).
-function pgLaunch(opts){ui.pgLaunch=Object.assign({level:'normal'},opts||{});ui.mode='cards';ui.pgDeck=null;ui.started=false;startScreen()}
+function pgLaunch(opts){ui.pgPrevMode=ui.mode;ui.pgLaunch=Object.assign({level:'normal'},opts||{});ui.mode='cards';ui.pgDeck=null;ui.started=false;startScreen()}
 
 // the board fills the space the top bar and the hand leave free, with no scrolling
 function pgFit(){
@@ -2607,8 +2635,8 @@ function pgEndCard(e){
   showCard(`<h1 class="cz">${W<0?'Draw':mine?'Victory':'Defeat'}</h1><h2>${how} ${PG_NAME} · ${lv[0].toUpperCase()+lv.slice(1)} · ${t}</h2>
     ${L&&L.onEnd?'<button class="go" id="go3">Continue</button>':''}<button class="go" id="go" style="margin-top:8px">Play again</button><button class="go" id="go2" style="margin-top:8px">Main menu</button>`,mine?'square':W<0?'tavern':'dungeon');
   $('go').onclick=()=>{pgBoot((Math.random()*1e6)|0,ui.pgLevel);ui.started=true;hideCard()};
-  $('go2').onclick=()=>{ui.pgLaunch=null;mainMenu()};
-  if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
+  $('go2').onclick=()=>{if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()};
+  if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
 }
 const HELP_PG=`<ul>
 <li><b>Goal:</b> destroy the red Keep. At 3:00 the side with more buildings standing wins; if level, extra time, and the first building to fall decides.</li>
@@ -2618,9 +2646,109 @@ const HELP_PG=`<ul>
 <li><b>Deck:</b> eight cards: your heroes plus plain troops and watch posts. You hold four; the next card is shown, and a played card goes to the back.</li>
 </ul>`;
 
+/* ---------- The campaign (part of 9) ----------
+   Twelve levels, three per map, each "destroy the enemy Keep"; a bonus level opens after each map. One row per level, so a
+   name or a number can be changed here without touching the logic. limit: the army limit's ceiling; tier: the highest
+   science tier; enemy: Easy, Normal or Hard; seed: the same map every time; news: what the card before the level says is new.
+   The leader (Tavern) is allowed from level 2 whatever the tier. Progress is kept on the device under one key. */
+const CAMPAIGN=[
+  {name:'First Camp',            map:'wildwood',size:'small', limit:25,tier:1,enemy:'easy',  seed:1101,news:'Goblins, Farms, the Training Ground, Warriors and Marksmen, and the Forge. An army limit of 25.'},
+  {name:'The Red Keep',          map:'wildwood',size:'medium',limit:40,tier:1,enemy:'easy',  seed:1202,news:'Your leader: build a Tavern and summon your hero. The army limit is 40.'},
+  {name:'The Secret',            map:'wildwood',size:'large', limit:40,tier:1,enemy:'normal',seed:1303,news:'A large map, and a Normal enemy.'},
+  {name:'Three Passes',          map:'divide',  size:'small', limit:40,tier:1,enemy:'normal',seed:2104,news:'Divide: a forest wall with three passes and a rich mine in the middle.'},
+  {name:'Across the Wall',       map:'divide',  size:'medium',limit:60,tier:2,enemy:'normal',seed:2205,news:'Keep upgrade I: Towers, Mages, and Fletching, Masonry and Forestry at the Forge. The army limit rises to 60.'},
+  {name:'The Long March',        map:'divide',  size:'large', limit:60,tier:2,enemy:'normal',seed:2306,news:'A large Divide: the enemy is far away.'},
+  {name:'Stone and Little Wood', map:'crags',   size:'small', limit:60,tier:2,enemy:'normal',seed:3107,news:'Crags: ridges that can never be cut, plenty of ore and very little timber.'},
+  {name:'The Ridge Keep',        map:'crags',   size:'medium',limit:60,tier:2,enemy:'hard',  seed:3208,news:'A Hard enemy: it attacks early and keeps coming.'},
+  {name:'Lords of the Crags',    map:'crags',   size:'large', limit:60,tier:2,enemy:'hard',  seed:3309,news:'A large Crags against a Hard enemy.'},
+  {name:'The Quiet Wood',        map:'deepwood',size:'small', limit:60,tier:2,enemy:'hard',  seed:4110,news:'Deepwood: forest everywhere. Chop your way to the enemy.'},
+  {name:'Two Axes',              map:'deepwood',size:'medium',limit:80,tier:3,enemy:'hard',  seed:4211,news:'Keep upgrade II: Arcane focus, Ballista, Goblin carts and the third level of weapons and armour. The army limit rises to 80.'},
+  {name:'The Hidden Court',      map:'deepwood',size:'large', limit:80,tier:3,enemy:'hard',  seed:4312,news:'A large Deepwood. The last battle.'}
+];
+// one bonus level after each map: tower defence on The Road (by its level: 10, 15 or 20 waves) or The Gauntlet
+const BONUS=[
+  {after:3, name:'The Gate Road',  game:'td',   level:'easy',  seed:5101},
+  {after:6, name:PG_NAME,          game:'cards',level:'normal'},
+  {after:9, name:'The Long Siege', game:'td',   level:'normal',seed:5303},
+  {after:12,name:'Last Stand',     game:'td',   level:'hard',  seed:5404}
+];
+ui.supplies={towers:0,heroSlots:1};   // what a bonus level gives you to spend: free towers in tower defence, hero slots in The Gauntlet (the Gold side comes later)
+const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard'};
+const campKey='ddwc.campaign';
+function campLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(campKey)||'null')}catch(_){p=null}
+  if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(n=>Number.isInteger(n)&&n>=1&&n<=CAMPAIGN.length):[]; p.bonus=Array.isArray(p.bonus)?p.bonus.filter(n=>Number.isInteger(n)):[]; return p}
+function campSave(p){try{localStorage.setItem(campKey,JSON.stringify({won:p.won,bonus:p.bonus}))}catch(_){}}
+const campOpen=(p,n)=>n===1||p.won.includes(n-1);
+const bonusOpen=(p,b)=>p.won.includes(b.after);
+const campNext=p=>{for(let n=1;n<=CAMPAIGN.length;n++) if(!p.won.includes(n)&&campOpen(p,n)) return n; return CAMPAIGN.length};
+const tierText=t=>t===1?'Tier 1 only':t===2?'Up to Keep upgrade I':'Up to Keep upgrade II';
+const tdText=l=>'Tower defence · '+TD_LEVEL[l].waves+' waves';
+
+function levelSelect(){
+  ui.camp=null;ui.started=false;
+  const p=campLoad();
+  const groups=['wildwood','divide','crags','deepwood'].map((m,gi)=>{
+    const lv=[1,2,3].map(k=>{const n=gi*3+k, L=CAMPAIGN[n-1], st=p.won.includes(n)?'won':campOpen(p,n)?'open':'locked';
+      return `<button class="lvl ${st}" data-n="${n}" ${st==='locked'?'disabled':''}><b>${n} · ${L.name}</b><span>${SIZES[L.size].name} · ${LEVEL_NAME[L.enemy]} enemy</span><i>${st==='won'?'Won':st==='open'?'Open':'Win level '+(n-1)+' first'}</i></button>`}).join('');
+    const B=BONUS[gi], bo=bonusOpen(p,B), bw=p.bonus.includes(B.after);
+    const bon=`<button class="lvl bonus ${bw?'won':bo?'open':'locked'}" data-b="${gi}" ${bo?'':'disabled'}><b>Bonus · ${B.name}</b><span>${B.game==='td'?tdText(B.level):'Card battle · '+LEVEL_NAME[B.level]+' opponent'}</span><i>${bw?'Won':bo?'Open':'Win level '+B.after+' first'}</i></button>`;
+    return `<h3 class="cz" style="margin:14px 0 6px">${MAPS[m].name}</h3><div class="lvls">${lv}${bon}</div>`}).join('');
+  showCard(`<h1 class="cz">Campaign</h1><h2>Destroy the enemy Keep. Each win opens the next level; a bonus opens after each map.</h2>${groups}
+    <button class="go" id="cBack" style="margin-top:14px;background:var(--panel2);border-color:var(--line)">Main menu</button>
+    <p style="text-align:center;margin:14px 0 0"><button class="reset" id="cReset">Reset campaign progress</button></p>`,'tavern');
+  for(const b of document.querySelectorAll('.lvl[data-n]')) b.onclick=()=>levelCard(+b.dataset.n);
+  for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>bonusStart(+b.dataset.b);
+  $('cBack').onclick=mainMenu;
+  $('cReset').onclick=()=>{const b=$('cReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all campaign progress';return}
+    try{localStorage.removeItem(campKey)}catch(_){} levelSelect();toast('Campaign progress reset')};
+}
+// the card before a level
+function levelCard(n){
+  const L=CAMPAIGN[n-1];
+  showCard(`<h1 class="cz">${n} · ${L.name}</h1><h2>${MAPS[L.map].name} · ${SIZES[L.size].name} map · ${LEVEL_NAME[L.enemy]} enemy</h2>
+    <ul><li><b>Goal:</b> destroy the enemy Keep.</li><li><b>Army limit:</b> ${L.limit}. <b>Science:</b> ${tierText(L.tier)}.</li><li><b>New here:</b> ${L.news}</li></ul>
+    <button class="go" id="cGo">Start</button><button class="go" id="cSel" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Level select</button>`,'training');
+  $('cGo').onclick=()=>campStart(n);$('cSel').onclick=levelSelect;
+}
+function campStart(n){
+  const L=CAMPAIGN[n-1]; ui.camp={kind:'level',n};
+  boot(L.seed,L.enemy,L.map,L.size,{cap:L.limit,lead:n===1?'locked':'open'},L.tier);
+  ui.started=true;hideCard();
+}
+function bonusStart(i){
+  const B=BONUS[i];
+  if(B.game==='cards'){ui.camp=null;pgLaunch({level:B.level,heroSlots:ui.supplies.heroSlots,onEnd:r=>{if(r.winner===0){const p=campLoad();if(!p.bonus.includes(B.after))p.bonus.push(B.after);campSave(p)}levelSelect()}});return}
+  ui.camp={kind:'bonus',i};
+  boot(B.seed,B.level,'road');ui.started=true;hideCard();
+}
+// the end of a campaign level or tower-defence bonus: record a win, then Next level / Try again, Level select, Main menu
+function campEnd(e){
+  const C=ui.camp, won=e.winner===0, p=campLoad(), t=((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0');
+  let title,sub,next=null;
+  if(C.kind==='level'){const L=CAMPAIGN[C.n-1];
+    if(won&&!p.won.includes(C.n)){p.won.push(C.n);campSave(p)}
+    title=(won?'Victory':'Defeat')+' · '+L.name; sub=(won?'The red Keep has fallen.':'Your Keep has fallen.')+' Level '+C.n+' · '+t;
+    if(won&&C.n<CAMPAIGN.length) next=C.n+1;
+    if(won&&C.n%3===0) sub+=' Bonus open: '+BONUS[C.n/3-1].name+'.';
+  }else{const B=BONUS[C.i], Lw=TD_LEVEL[B.level];
+    if(won&&!p.bonus.includes(B.after)){p.bonus.push(B.after);campSave(p)}
+    title=(won?'Victory':'Defeat')+' · '+B.name; sub=(won?'You held all '+Lw.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+Lw.waves+'.')+' '+t;
+  }
+  showCard(`<h1 class="cz">${title}</h1><h2>${sub}</h2>
+    ${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}
+    <button class="go" id="cSel" style="margin-top:8px">Level select</button><button class="go" id="cMain" style="margin-top:8px">Main menu</button>`,won?'square':'dungeon');
+  if(next) $('cNext').onclick=()=>levelCard(next);
+  if($('cAgain')) $('cAgain').onclick=()=>{C.kind==='level'?campStart(C.n):bonusStart(C.i)};
+  $('cSel').onclick=levelSelect;$('cMain').onclick=()=>{ui.camp=null;mainMenu()};
+}
+
 /* ---------- boot and main loop ---------- */
-function boot(seed,level,map,size){
-  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size;newGame(seed,ui.level,map,ui.size,ui.maxTier);G.players[0].leader=ui.leader||null;
+// rules and maxTier come from a campaign level; free play leaves them out (and remembers its own map and size)
+function boot(seed,level,map,size,rules,maxTier){
+  ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';
+  if(!rules){if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size}
+  rules=Object.assign({},rules,MAPS[map]&&MAPS[map].td?{freeTowers:ui.supplies.towers}:null);
+  newGame(seed,ui.level,map,rules.cap?size:ui.size,maxTier||ui.maxTier,rules);G.players[0].leader=ui.leader||null;
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from chain for the connected wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
