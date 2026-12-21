@@ -96,9 +96,19 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #place #pOk{border-color:var(--ok);color:var(--ok)}
 #toast{position:fixed;left:50%;top:calc(72px + env(safe-area-inset-top));transform:translateX(-50%);background:#000c;border:1px solid var(--line);border-radius:8px;padding:7px 14px;z-index:7;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
 #toast.on{opacity:1}
+#hint{position:fixed;left:calc(84px + env(safe-area-inset-left));top:calc(66px + env(safe-area-inset-top));max-width:min(470px,calc(100vw - 290px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  display:none;align-items:center;gap:12px;min-height:52px;padding:6px 8px 6px 12px;text-align:left;font-size:15px;line-height:1.3;color:var(--ink);z-index:6;
+  border:5px solid transparent;border-image:url(dd/panel.png) 8 fill/5px stretch;background:none}
+#hint b{flex:0 0 auto;width:30px;height:30px;display:flex;align-items:center;justify-content:center;font-size:15px;color:var(--dim);border-left:1px solid var(--line)}
+@media (max-width:640px){#hint{max-width:calc(100vw - 232px)}}
+#ov .resume{display:flex;gap:10px;align-items:stretch;margin:8px 0 6px}
+#ov .resume .go{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:60px}
+#ov .resume .go small{font-size:13px;font-weight:600;color:inherit;opacity:.8}
+#ov .resume .reset{flex:0 0 auto;min-width:104px}
 </style>
 <div id="place"><button id="pOk">Build here</button><button id="pNo">Cancel</button></div>
 <div id="toast"></div>
+<button id="hint" type="button" aria-live="polite"><span></span><b aria-hidden="true">✕</b></button>
 <style>
 /* The Proving Ground: the hand along the bottom (portrait) or the right edge (landscape); the skirmish panels are hidden */
 #pgHand,#pgScore{display:none}
@@ -354,7 +364,9 @@ const AI_LEVEL={easy:{army:4,workers:5,first:780,wave:3,grow:1,queue:1,grounds:1
 let G=null;
 const hooks={onEvent(){}};           // the UI subscribes; the sim stays DOM-free
 
-function rng(seed){let s=seed>>>0;return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+// get() and set() read and restore the generator's position, so a saved match carries on with the same numbers
+function rng(seed){let s=seed>>>0;const r=()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+  r.get=()=>s;r.set=v=>{s=v};return r}
 const clamp=(v,a,b)=>v<a?a:v>b?b:v;
 const idx=(x,y)=>y*MW+x;
 const inMap=(x,y)=>x>=0&&y>=0&&x<MW&&y<MH;
@@ -2198,7 +2210,8 @@ function paintPics(root){
 // what is missing to pay for something, in words
 function need(c,P){const o=Math.ceil(c[0]-P.ore),t=Math.ceil((c[1]||0)-P.timber);return 'Need '+[o>0?o+' ore':'',t>0?t+' timber':''].filter(Boolean).join(', ')}
 let toastT=0,cmdSig='',infoSig='',acts=[];
-function toast(msg){if(!HAS_DOM)return;const t=$('toast');t.textContent=msg;t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
+function toast(msg){if(!HAS_DOM)return;const t=$('toast'),hp=$('hint');t.textContent=msg;t.style.top=hp&&hp.style.display==='flex'?(hp.getBoundingClientRect().bottom+8)+'px':'';   // below a hint plate
+  t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
 function say(err){if(err)toast(err)}
 function hud(){
   if(G.cards){pgHud();return}
@@ -2306,10 +2319,11 @@ function drawMapThumb(c,id){
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
   G=keep; setMapSize(kw,kh);
 }
-function mainMenu(){ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
+function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
 function startScreen(){
-  const LA=ui.pgLaunch, cp=campLoad(), cn=campNext(cp);
+  const LA=ui.pgLaunch, cp=campLoad(), cn=campNext(cp), sv=saveRead();
   showCard(`<h1 class="cz">DDWC</h1>
+  ${sv?`<div class="resume"><button class="go" id="rGo">Resume<small>${saveEsc(sv.label)}</small></button><button class="reset" id="rDrop">Discard</button></div>`:''}
   ${LA?`<h2>${PG_NAME} · bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h3 class="cz" style="margin:4px 0 6px">Campaign</h3><button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Start the campaign'}</button>
   <p class="note">${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' levels won. Next: '+cn+' · '+CAMPAIGN[cn-1].name+'.':'Twelve levels on four maps, and a bonus after each map.'}</p>
   <h3 class="cz" style="margin:16px 0 6px">Free play</h3><h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':'You are blue, the AI is red'}</h2>`}
@@ -2332,6 +2346,8 @@ function startScreen(){
   }else{
   for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()};}
   if($('cOpen')) $('cOpen').onclick=levelSelect;
+  if(sv){$('rGo').onclick=saveResume;
+    $('rDrop').onclick=()=>{const b=$('rDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to discard';return} saveClear();startScreen()}}
   if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()};
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
     const sc=$('ovCard').scrollTop;startScreen();$('ovCard').scrollTop=sc};
@@ -2449,15 +2465,19 @@ function bindHud(){
   hudArt();
   $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||G.over)return;const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
+  $('hint').onclick=()=>{const id=$('hint').dataset.id;if(id&&ui.hint)ui.hint.done[id]=1;hintShow(null)};     // one tap puts a hint away
   $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
   $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;$('bPause').textContent=ui.paused?'Resume':'Pause'};
-  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?HELP_PG:HELP}<button class="go" id="go">Back to the fight</button><button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
+  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;const hh=hintLevel()&&!ui.hintsOff;
+    showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?HELP_PG:HELP}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
+    if(hh) $('hHide').onclick=()=>{hintsOff();const b=$('hHide');b.textContent='Hints hidden';b.disabled=true};
     $('go2').onclick=()=>{const b=$('go2'); if(b.dataset.sure) mainMenu(); else{b.dataset.sure=1;b.textContent='Tap again to leave this match'}}};
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
+    if(type==='over') saveClear();                 // a finished match is not resumed
     if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
     if(type==='over'&&G.cards){sfx(e.winner===0?'victory':'defeat');pgEndCard(e)}
     else if(type==='extra') toast('Level at 3:00. Extra time: the first building to fall decides');
@@ -2541,7 +2561,7 @@ function pgBoot(seed,level){
   pgNewGame(seed,[null,level],[pgDeckCards(),null],Math.min(pgSlots(),Math.max(1,ui.pgDeck?ui.pgDeck.heroes.length:1)));
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();   // the shop's levels apply to your troops through spawnUnit and strike, as in a skirmish
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
-  ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;pgSig='';
+  ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;pgSig='';ui.saveAt=-1e9;
   if(HAS_DOM){document.body.classList.add('pg');$('place').style.display='none';buildTerrain();pgFit()}
 }
 // For the campaign: open the deck screen for one card battle at a given level and hero-slot count. onEnd(result) is called
@@ -2710,7 +2730,7 @@ function levelSelect(){
   for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>bonusStart(+b.dataset.b);
   $('cBack').onclick=mainMenu;
   $('cReset').onclick=()=>{const b=$('cReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all campaign progress';return}
-    try{localStorage.removeItem(campKey)}catch(_){} levelSelect();toast('Campaign progress reset')};
+    try{localStorage.removeItem(campKey)}catch(_){} hintsBack(); levelSelect();toast('Campaign progress reset')};
 }
 // the card before a level
 function levelCard(n){
@@ -2725,9 +2745,11 @@ function campStart(n){
   boot(L.seed,L.enemy,L.map,L.size,{cap:L.limit,lead:n===1?'locked':'open'},L.tier);
   ui.started=true;hideCard();
 }
+// what the card-battle bonus does at its end; a function of the bonus, so a resumed match can rebuild it
+const bonusEnd=i=>r=>{const B=BONUS[i];if(r.winner===0){const p=campLoad();if(!p.bonus.includes(B.after))p.bonus.push(B.after);campSave(p)}levelSelect()};
 function bonusStart(i){
   const B=BONUS[i];
-  if(B.game==='cards'){ui.camp=null;pgLaunch({level:B.level,heroSlots:ui.supplies.heroSlots,onEnd:r=>{if(r.winner===0){const p=campLoad();if(!p.bonus.includes(B.after))p.bonus.push(B.after);campSave(p)}levelSelect()}});return}
+  if(B.game==='cards'){ui.camp=null;pgLaunch({level:B.level,heroSlots:ui.supplies.heroSlots,bonus:i,onEnd:bonusEnd(i)});return}
   ui.camp={kind:'bonus',i};
   boot(B.seed,B.level,'road');ui.started=true;hideCard();
 }
@@ -2737,6 +2759,7 @@ function campEnd(e){
   let title,sub,next=null;
   if(C.kind==='level'){const L=CAMPAIGN[C.n-1];
     if(won&&!p.won.includes(C.n)){p.won.push(C.n);campSave(p)}
+    if(won&&C.n===1) hintsOff();                   // the hints are for the first match only
     title=(won?'Victory':'Defeat')+' · '+L.name; sub=(won?'The red Keep has fallen.':'Your Keep has fallen.')+' Level '+C.n+' · '+t;
     if(won&&C.n<CAMPAIGN.length) next=C.n+1;
     if(won&&C.n%3===0) sub+=' Bonus open: '+BONUS[C.n/3-1].name+'.';
@@ -2752,6 +2775,185 @@ function campEnd(e){
   $('cSel').onclick=levelSelect;$('cMain').onclick=()=>{ui.camp=null;mainMenu()};
 }
 
+/* ---------- Save and resume (part of 9) ----------
+   One match is kept on the device under one key, so a Home Screen app that iOS throws away comes back where it was.
+   The whole match state G is written as JSON: typed arrays as base64, Maps and Sets as lists, objects that appear twice
+   (the entities in G.byId) as references, the AI's level as its name, paths as flat lists of numbers, and the random
+   generator's position. Each entity's sight cache is left out: the game rebuilds the same list the next time it looks.
+   With the same inputs a resumed match then plays out exactly as one that was never broken off.
+   Saved when the page is hidden or closed and every 30 seconds of play; cleared when the match ends or is left, and
+   replaced when a new one starts. A save from another build of this script, or in another format, is discarded unread. */
+const SAVE_KEY='ddwc.save', SAVE_FORMAT=1, SAVE_EVERY=30;
+const SAVE_BUILD=(()=>{const t=HAS_DOM&&document.currentScript?document.currentScript.text:'';let h=0x811c9dc5;
+  for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return (h>>>0).toString(36)+'.'+t.length})();   // any change to the game's code is a new build
+const SAVE_SKIP=new Set(['sight']);                 // caches the game rebuilds by itself, written as empty
+const SAVE_TYPED={Int8Array,Uint8Array,Uint8ClampedArray,Int16Array,Uint16Array,Int32Array,Uint32Array,Float32Array,Float64Array};
+const mmss=t=>((t/60)|0)+':'+String(Math.floor(t%60)).padStart(2,'0');
+function saveConsts(){                               // rule tables the state points into: saved by name, restored as the same object
+  const m=new Map();
+  for(const [n,t] of Object.entries({AI_LEVEL,TD_LEVEL,UNIT,BLD,RESEARCH,PG_CARDS,PG_AI,MAPS,SIZES})) for(const k in t) if(t[k]&&typeof t[k]==='object') m.set(t[k],n+'.'+k);
+  return m;
+}
+function b64(u8){let s='';for(let i=0;i<u8.length;i+=0x8000)s+=String.fromCharCode.apply(null,u8.subarray(i,i+0x8000));return btoa(s)}
+function unb64(b){const s=atob(b),u=new Uint8Array(s.length);for(let i=0;i<s.length;i++)u[i]=s.charCodeAt(i);return u}
+function saveEncode(root){
+  const C=saveConsts(), cnt=new Map(), ids=new Map(); let next=0;
+  const count=v=>{if(!v||typeof v!=='object'||C.has(v))return; const n=cnt.get(v)||0; cnt.set(v,n+1); if(n||ArrayBuffer.isView(v))return;
+    if(v instanceof Map){for(const [k,x] of v){count(k);count(x)}} else if(v instanceof Set){for(const x of v)count(x)}
+    else if(Array.isArray(v)){for(let i=0;i<v.length;i++)if(v[i]&&typeof v[i]==='object')count(v[i])} else for(const k of Object.keys(v))if(!SAVE_SKIP.has(k))count(v[k])};
+  count(root);
+  const pt=p=>{if(!p||p.constructor!==Object||cnt.get(p)!==1)return false;let n=0;for(const k in p){if(n===0?k!=='x':k!=='y')return false;n++}
+    return n===2&&Number.isFinite(p.x)&&Number.isFinite(p.y)&&!Object.is(p.x,-0)&&!Object.is(p.y,-0)};
+  const points=a=>{if(!a.length)return false;for(let i=0;i<a.length;i++)if(!pt(a[i]))return false;return true};   // a path: [{x,y},...]
+  const enc=v=>{
+    if(v===undefined) return {$:'u'};
+    if(typeof v==='number') return Number.isFinite(v)&&!Object.is(v,-0)?v:{$:'n',v:Object.is(v,-0)?'-0':String(v)};
+    if(typeof v==='function'){if(v===root.rand&&v.get)return {$:'r',s:v.get()}; throw new Error('function in match state')}
+    if(v===null||typeof v!=='object') return v;
+    if(C.has(v)) return {$:'c',p:C.get(v)};
+    if(ids.has(v)) return {$:'ref',i:ids.get(v)};
+    const sh=cnt.get(v)>1; let o;
+    if(sh) ids.set(v,next);
+    const id=sh?next++:0;
+    if(ArrayBuffer.isView(v)) o={$:'t',k:v.constructor.name,b:b64(new Uint8Array(v.buffer,v.byteOffset,v.byteLength))};
+    else if(v instanceof Map){o={$:'m',e:[]};for(const [k,x] of v)o.e.push([enc(k),enc(x)])}
+    else if(v instanceof Set){o={$:'s',e:[]};for(const x of v)o.e.push(enc(x))}
+    else if(Array.isArray(v)){
+      if(!sh&&points(v)){const f=new Array(v.length*2);for(let i=0;i<v.length;i++){f[2*i]=v[i].x;f[2*i+1]=v[i].y}return {$:'p',f}}
+      const a=new Array(v.length);for(let i=0;i<v.length;i++)a[i]=enc(v[i]);if(!sh)return a;o={$:'a',e:a}}
+    else{const p={};let tag=false;for(const k of Object.keys(v)){if(k==='$')tag=true;p[k]=SAVE_SKIP.has(k)?{$:'u'}:enc(v[k])} if(!sh&&!tag)return p; o={$:'o',o:p}}
+    if(sh) o.id=id;
+    return o;
+  };
+  return enc(root);
+}
+function saveDecode(t){
+  const C=new Map([...saveConsts()].map(([o,p])=>[p,o])), refs=[];
+  const keep=(v,x)=>{if(v.id!=null)refs[v.id]=x;return x};
+  const dec=v=>{
+    if(v===null||typeof v!=='object') return v;
+    if(Array.isArray(v)) return v.map(dec);
+    switch(v.$){
+      case undefined:{const o={};for(const k of Object.keys(v))o[k]=dec(v[k]);return o}
+      case 'u': return undefined;
+      case 'n': return v.v==='-0'?-0:Number(v.v);
+      case 'r':{const r=rng(0);r.set(v.s);return r}
+      case 'c': if(!C.has(v.p)) throw new Error('unknown table '+v.p); return C.get(v.p);
+      case 'ref': if(!(v.i in refs)) throw new Error('bad reference'); return refs[v.i];
+      case 't':{const T=SAVE_TYPED[v.k]; if(!T) throw new Error('bad array'); return keep(v,new T(unb64(v.b).buffer))}
+      case 'm':{const m=keep(v,new Map());for(const [k,x] of v.e)m.set(dec(k),dec(x));return m}
+      case 's':{const s=keep(v,new Set());for(const x of v.e)s.add(dec(x));return s}
+      case 'p':{const a=[];for(let i=0;i<v.f.length;i+=2)a.push({x:v.f[i],y:v.f[i+1]});return a}
+      case 'a':{const a=keep(v,[]);for(const x of v.e)a.push(dec(x));return a}
+      case 'o':{const o=keep(v,{});for(const k of Object.keys(v.o))o[k]=dec(v.o[k]);return o}
+    }
+    throw new Error('bad save');
+  };
+  return dec(t);
+}
+// what the Resume button says: "The Red Keep · 12:40", "Skirmish · Crags · Large · 8:15"
+function saveLabel(){
+  const t=mmss(G.time);
+  if(G.cards) return PG_NAME+(ui.pgLaunch&&ui.pgLaunch.bonus!=null?' · bonus':'')+' · '+(LEVEL_NAME[G.cards.side[1].level]||'')+' opponent · '+t;
+  if(ui.camp&&ui.camp.kind==='level') return ui.camp.n+' · '+CAMPAIGN[ui.camp.n-1].name+' · '+t;
+  if(G.td){const L=TD_LEVEL[G.td.level];return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+L.waves+' waves')+' · wave '+G.td.wave+' of '+L.waves+' · '+t}
+  return 'Skirmish · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' · '+LEVEL_NAME[ui.level]+' AI · '+t;
+}
+function saveNow(){
+  if(!HAS_DOM||!G||G.over||!ui.started) return false;
+  ui.saveAt=G.time; const t0=performance.now();
+  try{
+    const L=ui.pgLaunch, s=JSON.stringify({v:SAVE_FORMAT,build:SAVE_BUILD,label:saveLabel(),mw:MW,mh:MH,
+      ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,pgBonus:L&&L.bonus!=null?L.bonus:null,heroSlots:L?L.heroSlots:null,
+          pgPrevMode:ui.pgPrevMode||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null},
+      G:saveEncode(G)});
+    localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; return true;
+  }catch(_){saveClear();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
+}
+function saveClear(){try{localStorage.removeItem(SAVE_KEY)}catch(_){}}
+// the save, if there is a usable one; anything else in the key is removed quietly
+function saveRead(){
+  let raw=null; try{raw=localStorage.getItem(SAVE_KEY)}catch(_){return null}
+  if(raw==null) return null;
+  let s=null; try{s=JSON.parse(raw)}catch(_){s=null}
+  if(!s||typeof s!=='object'||s.v!==SAVE_FORMAT||s.build!==SAVE_BUILD||typeof s.label!=='string'||!s.G||typeof s.G!=='object'||!s.ui||!(s.mw>0&&s.mh>0)){saveClear();return null}
+  return s;
+}
+function saveResume(){
+  const s=saveRead(); let g=null;
+  if(s) try{g=saveDecode(s.G); if(!g||!Array.isArray(g.ents)||!(g.byId instanceof Map)||!g.players||typeof g.rand!=='function') g=null}catch(_){g=null}
+  if(!g){saveClear();startScreen();return}
+  const u=s.ui;
+  setMapSize(s.mw,s.mh); G=g;
+  if(u.mode) ui.mode=u.mode; if(u.level) ui.level=u.level; if(u.pgLevel) ui.pgLevel=u.pgLevel;
+  ui.camp=u.camp||null; ui.pgPrevMode=u.pgPrevMode||null; ui.hint=u.hint||null;
+  ui.pgLaunch=u.pgBonus!=null&&BONUS[u.pgBonus]?{level:BONUS[u.pgBonus].level,heroSlots:u.heroSlots,bonus:u.pgBonus,onEnd:bonusEnd(u.pgBonus)}:null;
+  ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;cmdSig=infoSig='';pgSig='';
+  alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.saveAt=G.time;
+  fogCv=null;fogSrc=null;fogVer=-1;PFX.length=0;SWING.clear();SHAKE.clear();acc=0;
+  $('place').style.display='none'; buildTerrain();
+  if(G.cards){document.body.classList.add('pg');pgFit()}
+  else{document.body.classList.remove('pg');const c=u.cam||{};
+    if(c.z>0){cam.x=c.x;cam.y=c.y;cam.z=c.z}else{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0)||G.ents[0];cam.z=vw<700?0.7:1;if(k)centreOn(k.x,k.y-40)}
+    cam.z=Math.max(cam.z,minZ());clampCam()}
+  ui.started=true;
+  showCard(`<h1 class="cz">Paused</h1><h2>${saveEsc(s.label)}</h2><button class="go" id="go">Tap to continue</button>`);      // no painted scene: the match shows dimly behind
+  $('go').onclick=hideCard;
+}
+const saveEsc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+if(HAS_DOM){document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});window.addEventListener('pagehide',()=>saveNow())}
+
+/* ---------- Hints on the first campaign level (part of 9) ----------
+   One small plate at a time under the top bar, on campaign level 1 only. A hint shows while its condition holds and goes
+   for good once the player has done what it asks, or taps it away; a hint already done when its turn comes is skipped.
+   The words are all in HINTS, so they can be changed in one place; the conditions are in hintRule. "Hide hints" on the Help
+   card turns them off on this device, and so does winning level 1; "Reset campaign progress" brings them back.
+   Display only: the match itself is untouched. */
+const HINTS=[
+  {id:'goblin', text:'Tap your Keep and train a Goblin.'},
+  {id:'gather', text:'Tap a goblin, then tap the mine or a tree to gather.'},
+  {id:'farm',   text:'Build a Farm to raise your army limit.'},
+  {id:'grounds',text:'Build a Training Ground, then train Warriors.'},
+  {id:'enemy',  text:'The enemy attacks at about {time}. Have four Warriors ready.'},   // {time}: the enemy's own first-attack time
+  {id:'forge',  text:'Build a Forge to sharpen weapons and thicken armour.'},
+  {id:'attack', text:'When you are ready, select your army and tap the enemy Keep.'}
+];
+const hintKey='ddwc.hints';
+try{ui.hintsOff=localStorage.getItem(hintKey)==='off'}catch(_){ui.hintsOff=false}
+function hintsOff(){ui.hintsOff=true;try{localStorage.setItem(hintKey,'off')}catch(_){}hintShow(null)}
+function hintsBack(){ui.hintsOff=false;try{localStorage.removeItem(hintKey)}catch(_){}}
+const hintLevel=()=>!!(ui.camp&&ui.camp.kind==='level'&&ui.camp.n===1&&G&&!G.cards&&!G.td);
+// [shows now, done] for one hint; h is what the hints have seen so far in this match
+function hintRule(id,h){
+  const P=G.players[0], has=t=>G.ents.some(e=>e.owner===0&&e.kind==='bld'&&e.type===t);
+  let gob=0,army=0; for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){if(e.type==='worker')gob++;else army++}
+  switch(id){
+    case 'goblin': return [true,gob>=2];
+    case 'gather': return [gob>=2,h.ore&&h.timber];
+    case 'farm':{const cap=supplyCap(0);return [supplyUsed(0)>=cap-2&&cap<supplyMax(0),has('farm')]}
+    case 'grounds':{const c=BLD.training.cost;return [!!h.done.gather&&P.ore>=c[0]&&P.timber>=c[1],has('training')]}   // after the economy hints
+    case 'enemy': return [G.ents.some(e=>e.owner===0&&e.type==='training'&&e.done),army>=4];
+    case 'forge': return [army>=4,has('forge')];
+    case 'attack':{const k=G.ents.find(e=>e.type==='keep'&&e.owner===1);
+      return [!!(G.ai.launched&&!G.ai.attacking),!k||k.hp<k.maxHp||G.ents.some(e=>e.owner===0&&e.kind==='unit'&&e.order&&e.order.target===k.id)]}
+  }
+  return [false,true];
+}
+function hintTick(){
+  if(!HAS_DOM) return;
+  if(!(ui.started&&G&&!G.over&&!ui.hintsOff&&hintLevel())){hintShow(null);return}
+  const P=G.players[0]; let h=ui.hint;
+  if(!h) h=ui.hint={done:{},ore:false,timber:false,lo:P.ore,lt:P.timber};
+  if(P.ore>h.lo) h.ore=true; if(P.timber>h.lt) h.timber=true; h.lo=P.ore; h.lt=P.timber;     // a delivery came in
+  let show=null;
+  for(const H of HINTS){if(h.done[H.id])continue; const [when,done]=hintRule(H.id,h); if(done){h.done[H.id]=1;continue} if(when&&!show)show=H}
+  hintShow(show);
+}
+function hintShow(H){
+  const el=$('hint'), id=H?H.id:''; if(el.dataset.id===id) return; el.dataset.id=id;
+  if(!H){el.style.display='none';return}
+  el.firstChild.textContent=H.text.replace('{time}',mmss(G.ai.L.first)); el.style.display='flex';
+}
 /* ---------- boot and main loop ---------- */
 // rules and maxTier come from a campaign level; free play leaves them out (and remembers its own map and size)
 function boot(seed,level,map,size,rules,maxTier){
@@ -2762,7 +2964,7 @@ function boot(seed,level,map,size,rules,maxTier){
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from the chain for the loaded wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
-ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;
+ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;ui.hint=null;ui.saveAt=-1e9;     // a new match replaces the saved one at its first frame
   if(HAS_DOM){document.body.classList.remove('pg');buildTerrain();cam.z=vw<700?0.7:1;const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);centreOn(k.x,k.y-40);$('place').style.display='none'}
 }
 const STEP=1/30; let acc=0,last=0;
@@ -2776,7 +2978,9 @@ function frame(t){
     if(k.has('arrowleft')||k.has('a'))cam.x-=sp;if(k.has('arrowright')||k.has('d'))cam.x+=sp;
     if(k.has('arrowup')||k.has('w'))cam.y-=sp;if(k.has('arrowdown')||k.has('s'))cam.y+=sp;clampCam();
     alarmCheck()}
+    if(!G.over&&G.time-ui.saveAt>=SAVE_EVERY) saveNow();
   }
+  hintTick();
   render();hud();
   miniT-=dt;if(miniT<=0){miniT=0.25;renderMini()}
   requestAnimationFrame(frame);
