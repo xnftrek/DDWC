@@ -1,0 +1,157 @@
+// DDWC regression harness. Loaded into the game page by tests/run.py; it uses only the game's own functions and commands.
+// Scripted players: BOT (skirmish and campaign economy plus attacks), TDB (towers-only tower defence),
+// the Gauntlet opponent's own logic for the blue side. Everything here is deterministic for a given seed.
+(function(){
+const D=()=>DDWC;
+// ---------- fingerprint: every field of the match state, the random generator's position included ----------
+function fingerprint(root){
+  let h=0x811c9dc5, h2=0x12345678; const seen=new Set();
+  const mix=s=>{for(let i=0;i<s.length;i++){const c=s.charCodeAt(i);h=Math.imul(h^c,16777619);h2=Math.imul(h2^c,2246822519)^(h2>>>13)}};
+  const w=v=>{
+    if(v===undefined){mix('u');return} if(v===null){mix('n');return}
+    const t=typeof v;
+    if(t==='number'){mix(Object.is(v,-0)?'-0':String(v));mix(',');return}
+    if(t==='string'){mix('"'+v+'"');return} if(t==='boolean'){mix(v?'T':'F');return}
+    if(t==='function'){mix(v.get?'r'+v.get():'f');return}
+    if(seen.has(v)){mix('@');return} seen.add(v);
+    if(ArrayBuffer.isView(v)){mix(v.constructor.name);const u=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);for(let i=0;i<u.length;i++){h=Math.imul(h^u[i],16777619);h2=Math.imul(h2^u[i],2246822519)}return}
+    if(v instanceof Map){mix('M');for(const [k,x] of v){w(k);w(x)}return}
+    if(v instanceof Set){mix('S');for(const x of v)w(x);return}
+    if(Array.isArray(v)){mix('[');for(const x of v)w(x);mix(']');return}
+    for(const k of Object.keys(v)){if(k==='sight')continue;mix(k+':');w(v[k])}   // sight: a cache the game rebuilds
+  };
+  w(root); return (h>>>0).toString(16).padStart(8,'0')+(h2>>>0).toString(16).padStart(8,'0');
+}
+function summary(){
+  const G=D().G, o=G.over;
+  return {end:o?(o.winner===0?'won':o.winner===1?'lost':'draw'):'cap', how:o&&o.how||null, t:+G.time.toFixed(2), units:[0,1].map(p=>G.ents.filter(e=>e.owner===p&&e.kind==='unit').length), fp:fingerprint(G)};
+}
+// ---------- the skirmish and campaign player ----------
+const BOT=(function(){
+  const cnt=(G,t)=>G.ents.filter(e=>e.owner===0&&e.kind==='bld'&&e.type===t).length;
+  const doneB=(G,t)=>G.ents.filter(e=>e.owner===0&&e.kind==='bld'&&e.type===t&&e.done);
+  function placeBld(G,type){
+    const d=D().BLD[type], P=G.players[0];
+    if(P.ore<d.cost[0]||P.timber<d.cost[1]) return false;
+    const s=D().findSpot(0,d.w,d.h); if(!s) return false;
+    const ws=G.ents.filter(e=>e.owner===0&&e.type==='worker'&&e.order.t==='gather'); if(!ws.length) return false;
+    let w=ws[0],bd=1e9; for(const x of ws){const dd=Math.hypot(x.x-(s.tx+d.w/2)*32,x.y-(s.ty+d.h/2)*32); if(dd<bd){bd=dd;w=x}}
+    return D().build(0,type,s.tx,s.ty,[w])===null;
+  }
+  function step(G,S){
+    const P=G.players[0], used=D().supplyUsed(0), cap=D().supplyCap(0), smax=supplyMax(0);
+    const keep=doneB(G,'keep')[0]; if(!keep) return;
+    const workers=G.ents.filter(e=>e.owner===0&&e.type==='worker'), army=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&e.type!=='worker');
+    if(!S.attacking) for(const u of army) if(Math.hypot(u.x-keep.x,u.y-keep.y)>32*14&&u.order.t!=='move') D().orderMove([u],keep.x+96,keep.y+96);
+    for(const w of workers) if(w.order.t==='idle'){
+      const tim=workers.filter(x=>x.order.t==='gather'&&x.order.res==='timber').length;
+      if(tim<workers.length*0.4) D().gatherTimberNear(w); else D().gatherOre(w);
+      if(w.order.t==='idle') D().gatherOre(w);
+    }
+    { const g=workers.filter(x=>x.order.t==='gather'), tim=g.filter(x=>x.order.res==='timber'); let share=0.45;
+      if(S.saving){const c=RESEARCH.hall.cost(P.up.hall);share=c[1]-P.timber>c[0]-P.ore?0.7:0.3}
+      else if(P.timber>P.ore+500) share=0.15; else if(P.ore>P.timber+500) share=0.7;
+      if(tim.length<Math.round(g.length*share)){const w=g.find(x=>x.order.res==='ore'&&!x.carry); if(w) D().gatherTimberNear(w)}
+      else if(tim.length>Math.round(g.length*share)+1){const w=tim.find(x=>!x.carry); if(w) D().gatherOre(w)} }
+    if(workers.length+keep.queue.length<(S.workers||18)&&keep.queue.length<2&&!keep.research) D().train(0,keep,'worker');
+    const pendingFarm=G.ents.some(e=>e.owner===0&&e.type==='farm'&&!e.done);
+    if(cap<smax&&cap-used<=5&&!pendingFarm) placeBld(G,'farm');
+    else if(!cnt(G,'training')&&workers.length>=4) placeBld(G,'training');
+    else if(cnt(G,'training')&&!cnt(G,'forge')&&army.length>=3) placeBld(G,'forge');
+    else if(cnt(G,'training')<2&&used>=25) placeBld(G,'training');
+    S.saving=false;
+    if((P.up.hall||0)<RESEARCH.hall.max&&used>=smax-2&&!D().researchLock(0,'hall')&&!keep.research&&D().research(0,keep,'hall')!==null) S.saving=true;
+    const forge=doneB(G,'forge')[0];
+    if(forge&&!forge.research&&!S.saving){let best=null,bc=1e9;
+      for(const key of D().BLD.forge.research){const r=RESEARCH[key],l=P.up[key]||0; if(l>=r.max||D().researchLock(0,key)) continue; const c=r.cost(l); if(c[0]+c[1]<bc){bc=c[0]+c[1];best=key}}
+      if(best) D().research(0,forge,best)}
+    for(const tg of doneB(G,'training')) if(tg.queue.length<2){
+      const opts=['warrior','marksman','mage'].filter(t=>!D().unitLock(0,t)&&D().BLD.training.trains.includes(t));
+      if(opts.length) D().train(0,tg,opts[(S.n=(S.n||0)+1)%opts.length]);
+    }
+  }
+  // the shortest way to chop through to the enemy Keep (Deepwood): the first tree on it
+  function tunnel(k,ek){const g={tx:ek.tx,ty:ek.ty,w:ek.w,h:ek.h},N=G.terrain.length,W=MW;
+    const sx=(k.x/32)|0, sy=((k.y/32)|0)+2, dist=new Float32Array(N).fill(1e9), from=new Int32Array(N).fill(-1), q=[[0,sy*W+sx]]; dist[sy*W+sx]=0; let end=-1;
+    while(q.length){q.sort((a,b)=>a[0]-b[0]);const [d,c]=q.shift(); if(d>dist[c]) continue; const cx=c%W, cy=(c/W)|0; if(rectDist(cx,cy,g)===1){end=c;break}
+      for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=cx+dx,ny=cy+dy; if(nx<0||ny<0||nx>=W||ny>=N/W) continue; const n=ny*W+nx; if(G.occ[n]||G.terrain[n]===2) continue; const nd=d+(G.terrain[n]===1?4:1); if(nd<dist[n]){dist[n]=nd;from[n]=c;q.push([nd,n])}}}
+    if(end<0) return -1; const path=[]; for(let n=end;n>=0;n=from[n]) path.push(n); path.reverse(); for(const i of path) if(G.terrain[i]===1) return i; return -1}
+  // economy every second; every 5 seconds, attack the enemy Keep once the army is big enough
+  function play(G,S){
+    step(G,S);
+    S.t5=(S.t5||0)+1; if(S.t5<5) return; S.t5=0;
+    const army=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&e.type!=='worker'), ek=G.ents.find(e=>e.type==='keep'&&e.owner===1); if(!ek) return;
+    const mine=G.ents.find(e=>e.type==='keep'&&e.owner===0), open=mine&&D().findPathAdj(mine.x,mine.y+64,ek);
+    if(!open&&mine){const tip=tunnel(mine,ek); if(tip>=0){const tx=tip%MW,ty=(tip/MW)|0, ws=G.ents.filter(e=>e.owner===0&&e.type==='worker'&&e.order.t==='gather');
+      const cut=ws.filter(w=>w.order.res==='timber'&&w.order.tx===tx&&w.order.ty===ty); for(const w of ws){if(cut.length>=3)break; if(!cut.includes(w)){gatherTimber(w,tx,ty);cut.push(w)}}}}
+    if(!S.attacking&&army.length>=S.thresh&&open) S.attacking=true;
+    if(S.attacking){
+      if(army.length<3){S.attacking=false;S.thresh=Math.min(S.thresh+3,Math.round(S.limit*0.6));return}
+      for(const u of army) if(u.order.t==='idle'||u.order.t==='move'){D().orderMove([u],ek.x,ek.y+80); if(u.order.t==='idle') D().orderAttack([u],ek)}
+    }
+  }
+  return {step,play};
+})();
+// ---------- the tower defence player: towers only, a Forge and weapons research ----------
+const TDB={
+  spots(){const G=D().G, R=D().BLD.tower.range+16, T=32, out=[], road=[];
+    for(let i=0;i<MW*MH;i++) if(G.noBuild&&G.noBuild[i]) road.push([(i%MW+0.5)*T,((i/MW)|0)*T+T/2]);
+    for(let ty=0;ty<MH-1;ty++) for(let tx=0;tx<MW-1;tx++){
+      let ok=true; for(let y=ty;y<ty+2&&ok;y++) for(let x=tx;x<tx+2;x++){const i=y*MW+x; if(G.terrain[i]!==0||G.occ[i]||G.noBuild[i]){ok=false;break}}
+      if(!ok) continue; const cx=(tx+1)*T, cy=(ty+1)*T; let cov=0; for(const [x,y] of road) if(Math.hypot(x-cx,y-cy)<=R) cov++;
+      if(cov>0) out.push({tx,ty,cov,d:Math.hypot(cx-5.5*T,cy-21.5*T)})}
+    return out},
+  play(G,S){const P=G.players[0], keep=G.ents.find(e=>e.type==='keep'&&e.owner===0); if(!keep) return;
+    const ws=G.ents.filter(e=>e.owner===0&&e.type==='worker');
+    for(const w of ws) if(w.order.t==='idle'){const t=ws.filter(x=>x.order.t==='gather'&&x.order.res==='timber').length; if(t<ws.length*0.4) D().gatherTimberNear(w); else D().gatherOre(w)}
+    if(ws.length+keep.queue.length<9&&keep.queue.length<1) D().train(0,keep,'worker');
+    const f=G.ents.find(e=>e.type==='forge'&&e.owner===0), towers=G.ents.filter(e=>e.type==='tower'&&e.owner===0).length;
+    if(!f&&towers>=5){const sp=TDB.spots().sort((a,b)=>a.cov-b.cov)[0]; if(sp&&P.ore>=90&&P.timber>=90) D().build(0,'forge',sp.tx,sp.ty,ws.slice(0,1))}
+    if(f&&f.done&&!f.research&&towers>=7){const k=P.up.weapons<=P.up.armor+1?'weapons':'armor'; if(P.up[k]<3) D().research(0,f,k)}
+    if(!f&&towers>=5) return;
+    if(P.ore<D().BLD.tower.cost[0]||P.timber<D().BLD.tower.cost[1]) return;
+    let sp=TDB.spots(); if(!sp.length) return;
+    const m=Math.max(...sp.map(x=>x.cov)); sp=sp.filter(x=>x.cov>=m*0.5).sort((a,b)=>a.d-b.d);
+    D().build(0,'tower',sp[0].tx,sp[0].ty,ws.filter(w=>w.order.t==='gather').slice(0,2))}
+};
+// ---------- starting a match through the game's own paths (what the menus call) ----------
+// spec: {mode:'skirmish',map,size,level,seed} | {mode:'campaign',n} | {mode:'td',waves,seed} | {mode:'bonus',i,seed}
+//       {mode:'gauntlet',level,seed} | {mode:'ladder',id,seed}
+const S={};
+function start(spec){
+  for(const k in S) delete S[k];
+  const m=spec.mode; RG.spec=spec;
+  if(m==='skirmish'){ui.camp=null;ui.mode='skirmish';boot(spec.seed,spec.level,spec.map,spec.size);Object.assign(S,{workers:15,thresh:16,limit:40})}
+  else if(m==='campaign'){campStart(spec.n);const L=CAMPAIGN[spec.n-1];Object.assign(S,{workers:Math.min(18,Math.round(L.limit*0.38)),thresh:Math.round(Math.min(18,L.limit*0.4)),limit:L.limit})}
+  else if(m==='td'){ui.camp=null;ui.mode='td';boot(spec.seed,{10:'easy',15:'normal',20:'hard'}[spec.waves],'road')}
+  else if(m==='bonus'){bonusStart(spec.i);if(BONUS[spec.i].game==='cards'){pgBoot(spec.seed,BONUS[spec.i].level);RG.blue()}}
+  else if(m==='gauntlet'){ui.mode='cards';ui.pgLaunch=null;pgBoot(spec.seed,spec.level);RG.blue()}
+  else if(m==='ladder'){ui.mode='cards';ui.pgDeckFor={id:spec.id};ladderBoot(spec.seed,spec.id);RG.blue()}
+  else throw new Error('unknown mode '+m);
+  ui.started=true;hideCard();ui.paused=true;          // the frame loop draws but does not move the match: only RG.drive does
+  return summary();
+}
+// blue plays the Gauntlet with the Normal opponent's own logic
+function blue(){const s=D().G.cards.side[0];s.level='normal';s.think=0}
+function playStep(){
+  const G=D().G, m=RG.spec.mode;
+  if(m==='skirmish'||m==='campaign') BOT.play(G,S);
+  else if(m==='td'||m==='bonus'&&G.td) TDB.play(G,S);
+}
+// run to time `until` in whole seconds, or the end
+function drive(until){const G=()=>D().G; while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)} return summary()}
+// ---------- checks used by run.py ----------
+const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[];
+  for(const b of document.querySelectorAll('button')){
+    const s=getComputedStyle(b); if(s.display==='none'||s.visibility==='hidden'||b.disabled&&false) continue;
+    if(b.closest('#ov')&&document.getElementById('ov').style.display==='none') continue;
+    const r=b.getBoundingClientRect(); if(!r.width||!r.height) continue;
+    let p=b.parentElement,hidden=false; while(p){const ps=getComputedStyle(p);if(ps.display==='none'||ps.visibility==='hidden'){hidden=true;break}p=p.parentElement} if(hidden) continue;
+    const name=(b.id||b.textContent.trim().slice(0,24)||b.className);
+    if(r.width<44||r.height<44) small.push(name+' '+Math.round(r.width)+'x'+Math.round(r.height));
+    if(r.left<-1||r.right>vw+1) off.push(name);
+  }
+  const card=document.getElementById('ovCard'), ov=document.getElementById('ov').style.display!=='none';
+  return {small,off,sideways:document.documentElement.scrollWidth>vw+1||ov&&card.scrollWidth>card.clientWidth+1,cardScrolls:ov&&card.scrollHeight>card.clientHeight+1}})()`;
+window.RG={BOT,TDB,start,drive,blue,summary,fingerprint,S,LAYOUT};
+})();

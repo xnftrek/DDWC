@@ -1,0 +1,61 @@
+# DDWC regression tests
+
+One command loads the game from disk in a headless browser, plays a fixed set of seeded matches and walks every page,
+then prints a pass/fail table. It exits with status 1 if anything failed.
+
+## Install once
+
+- Python 3.9 or newer
+- Playwright for Python and its Chromium:
+
+      pip install playwright
+      python -m playwright install chromium
+
+  To use a Chrome you already have instead, set `DDWC_CHROME=/path/to/chrome`.
+
+Nothing else. No server, no network: the page is opened as a file, and the suite fails if it asks for anything outside
+the folder.
+
+## Run
+
+From the repository root (the folder with `index.html`):
+
+    python3 tests/run.py               # everything: about 4 minutes on 2 cores, less with more
+    python3 tests/run.py --quick       # a smaller set: about 1 minute
+    python3 tests/run.py --only golden,layout
+    python3 tests/run.py --shots /tmp/ddwc-shots     # also save a screenshot of every page checked for layout
+    python3 tests/run.py -v            # list every check, not only failures
+
+`--jobs N` sets how many browsers run side by side (default: up to 4). `--page path/to/index.html` tests another copy.
+
+## What it checks
+
+| Group | What |
+|---|---|
+| golden | 65 seeded matches played to the end (or a time cap) by scripted players: skirmish on every map, size and strength; campaign levels 1, 5 and 10; tower defence at 10, 15 and 20 waves; plain Gauntlet at each strength; every ladder level, open and hidden. Each end state is reduced to a fingerprint of the whole match state (random generator included) and compared with `golden.json`. |
+| same seed twice | The same match twice in one page gives the same fingerprint, per mode. |
+| save and resume | Saved at 10%, 50% and 90%, reloaded, resumed through the menu's Resume button: the end equals the unbroken match, result card text included. Skirmish, campaign, tower defence, Gauntlet, a fog ladder level. |
+| every level starts | All 12 campaign levels, 4 bonus levels and 20 ladder levels boot and run 30 seconds. Campaign: army limit, tier, enemy, leader rule. Ladder: opponent, red's hero count, and each twist really applied (bridge closed, no towers, warden and champion, half health, fog hides something, first-blood check, the clock), and the opponent plays a card. |
+| broken storage | Bad values in every `ddwc.*` game key (not the wallet's): the menu draws and the Free play, ladder, deck, level select, Help and Heroes pages open without an error. |
+| layout | Menu, Free play (three modes), deck page, Heroes & shop, Help, level select, two result cards, and the in-match screens of skirmish, tower defence and The Gauntlet, at 1180×820, 820×1180 and 744×1133: no visible button under 44 px, nothing off screen sideways, no sideways scroll; the menu and result cards need no scrolling. |
+| page errors, outside requests | Collected from every page above. Any is a failure. |
+
+The scripted players are in `harness.js`. They use only the game's own commands; the blue side in The Gauntlet uses the
+Normal opponent's logic. The wallet, the shop and anything needing `net.js` are not tested.
+
+## When to regenerate `golden.json`
+
+    python3 tests/run.py --update-golden
+
+Only after a change that is **meant** to change how matches play, and only once the rest of the suite passes:
+
+- **Legitimate:** a deliberate balance or rules change (unit numbers, AI behaviour, a twist), a new field in the match
+  state of a mode you meant to change, or a new browser version that changes the result of maths functions (then every
+  golden match fails at once and nothing else does; `golden.json` records the Chromium version it was made with, and
+  the run says so when it differs).
+- **Not legitimate:** anything meant to leave matches alone, such as menus, screens, sound, art, a new mode or new
+  ladder levels. If golden matches fail after such a change, the change has leaked into the simulation. Find out why;
+  don't regenerate.
+
+With `--quick`, `--update-golden` rewrites only the matches the quick run plays. Commit `golden.json` with the change
+that made it, and say in the commit why it changed.
