@@ -197,6 +197,7 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 #pgSegs i{flex:1;height:16px;border:2px solid #21170f;background:linear-gradient(90deg,#7fd4ff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
 #pgRally.fast #pgSegs i{background:linear-gradient(90deg,#b7ecff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
 #pgCards{grid-area:cards;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;touch-action:none}
+.only-narrow{display:none}
 .pgc{position:relative;min-height:116px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:8px 4px 6px;
   border:5px solid transparent;border-radius:0;border-image:url(dd/panel.png) 8 fill/5px stretch;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
 .pgc .pic{width:46px;height:46px;pointer-events:none}
@@ -431,6 +432,9 @@ button.tile.lock{opacity:.4}
   /* pages */
   #ov .modes.four{display:grid;grid-template-columns:1fr 1fr}
   .wal{flex-wrap:wrap}.wal input{flex:1 1 100%}.wal input::placeholder{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}.wal button{flex:1}
+  /* The Gauntlet on a phone: a card is its picture, name and cost; what it does is on the deck page. Shorter cards leave more of the screen to the board. */
+  .pgc:not(.hero) small{display:none}.pgc{min-height:84px;justify-content:center}
+  .only-wide{display:none}.only-narrow{display:inline}
 }
 </style>
 <div id="ov"><div class="card" id="ovCard"></div></div>
@@ -2810,7 +2814,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 12:12';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 12:23';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3101,7 +3105,7 @@ function pgDeckHtml(){
     <button class="pgm" data-k="${k}" data-v="-1" ${d.plain[k]<=0?'disabled':''}>−</button><b class="pgn">${d.plain[k]}</b><button class="pgm" data-k="${k}" data-v="1" ${d.plain[k]>=PG.copies||n>=PG.deck?'disabled':''}>+</button></div>`};
   const why=pgDeckWhy(d);
   return `<h3 class="cz" style="margin:12px 0 6px">Your deck · ${n} of ${PG.deck}</h3>
-  <p class="note">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs 5 Rally. The rest of the deck is plain cards and spells, at most ${PG.copies} of each, with at least ${PG_MIN_TROOPS} troop cards in all (heroes count; a watch post and spells do not).</p>
+  <p class="note"><span class="only-wide">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs 5 Rally. The rest of the deck is plain cards and spells, at most ${PG.copies} of each, with at least ${PG_MIN_TROOPS} troop cards in all (heroes count; a watch post and spells do not).</span><span class="only-narrow">Up to ${slots} ${slots===1?'hero':'heroes'} (${d.heroes.length} picked), 5 Rally each. At most ${PG.copies} of any other card, and at least ${PG_MIN_TROOPS} troop cards.</span></p>
   <div class="pgheroes">${heroes}</div><div class="pgplain">${PG_PLAIN.map(row).join('')}</div>
   <h3 class="cz" style="margin:12px 0 6px">Spells</h3><p class="note" style="margin-top:0">A spell lands anywhere on the board, acts once and leaves nothing behind.</p>
   <div class="pgplain">${PG_SPELLS.map(row).join('')}</div>
