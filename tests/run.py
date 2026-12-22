@@ -71,9 +71,10 @@ class Page:
     def ev(self, js, arg=None): return self.p.evaluate(js, arg) if arg is not None else self.p.evaluate(js)
     def close(self): self.ctx.close()
 
+ARGS = ['--no-sandbox', '--allow-file-access-from-files']          # the second lets a test read back the pixels it drew
 def launch(pw):
     exe = os.environ.get('DDWC_CHROME')
-    return pw.chromium.launch(executable_path=exe, args=['--no-sandbox']) if exe else pw.chromium.launch()
+    return pw.chromium.launch(executable_path=exe, args=ARGS) if exe else pw.chromium.launch(args=ARGS[1:])
 
 # ---------- the checks: each returns a list of (group, name, ok, detail) ----------
 def t_golden(b, url, name, spec, cap, golden):
@@ -347,6 +348,45 @@ def t_leave(b, url, size_name, quick):
         rows.append(('help and leave', f'{size_name} · {name}', not bad, '; '.join(bad)))
     rows += extra_rows(pg, 'help and leave ' + size_name); pg.close(); return rows, None
 
+SCENERY_JS = r"""(quick)=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G;
+ const px=()=>{const d=terrainCv.getContext('2d').getImageData(0,0,terrainCv.width,terrainCv.height).data;let h=0x811c9dc5;const u=new Uint32Array(d.buffer);for(let i=0;i<u.length;i++)h=Math.imul(h^u[i],16777619);return h>>>0};
+ const M=[['skirmish wildwood',{mode:'skirmish',map:'wildwood',size:'medium',level:'normal',seed:4242},330],['skirmish divide',{mode:'skirmish',map:'divide',size:'small',level:'normal',seed:12},240],['skirmish crags',{mode:'skirmish',map:'crags',size:'large',level:'normal',seed:5},240],
+   ['skirmish deepwood',{mode:'skirmish',map:'deepwood',size:'small',level:'normal',seed:9},300],['tower defence',{mode:'td',waves:10,seed:777},260],['gauntlet, fog',{mode:'ladder',id:8,seed:81},70],['gauntlet, one bridge',{mode:'ladder',id:6,seed:7},70],['warband 3',{mode:'warband',id:3,heroes:4},40]];
+ for(const [name,spec,t] of quick?[M[0],M[5]]:M){
+   RG.start(spec);const made=firstTerrain();render();fieldTick(1e9);
+   // drawing takes nothing from the match and changes nothing in it
+   RG.drive(Math.round(t/2));fieldTick(1e9);render();const f=RG.fingerprint(G()),r0=G().rand.get();for(let i=0;i<20;i++)render();buildTerrain();render();
+   chk('the match is untouched by its scenery · '+name,RG.fingerprint(G())===f&&G().rand.get()===r0,'the state or the random stream moved');
+   // the ground kept up to date as the match went on is the ground painted afresh
+   RG.drive(t);fieldTick(1e9);const live=px();let felled=0,odd=0;for(let i=0;i<made.length;i++)if(made[i]!==G().terrain[i]){if(made[i]===1&&G().terrain[i]===0)felled++;else odd++}
+   buildTerrain();chk('painted as it goes = painted afresh · '+name,px()===live&&!odd,odd?odd+' tiles are not as the map was made':'pixels differ');
+   // and it is the same after a save and a resume
+   ui.started=true;const ok=saveNow(),keep=G();ui.started=false;mainMenu();saveResume();chk('the same ground after a resume · '+name,ok&&G()!==keep&&px()===live,'pixels differ');ui.paused=true;ui.started=false;saveClear();
+   if(name==='skirmish wildwood') chk('felled trees leave stumps',felled>0&&made.length===G().terrain.length,felled+' felled');
+ }
+ // a red building the player has not seen leaves no mark on the ground
+ RG.start(M[0][1]);RG.drive(20);fieldTick(1e9);const a=px(),k=G().ents.find(e=>e.type==='keep'&&e.owner===1),s=DDWC.findSpot(1,3,3);placeBuilding('training',1,s.tx,s.ty,true);fieldTick(1e9);chk('an unseen red building leaves no path or shadow',px()===a,'the ground changed');
+ ui.fog=false;fieldTick(1e9);chk('a seen one does',px()!==a,'no change');ui.fog=true;
+ // nothing decorative stands as tall as a tree or carries its dark outline
+ const tall=Object.entries(DEC).filter(([k,V])=>V.some(d=>d.length>8||d[0].length>11));chk('small scenery is small',!tall.length,tall.map(t=>t[0]).join(','));
+ for(const [k,V] of Object.entries(DEC)) for(const d of V) if(d.some(l=>l.length!==d[0].length)||[...d.join('')].some(c=>c!=='.'&&!'lmdf'.includes(c)&&!DEC_PAL[c])) chk('scenery picture '+k,false,'uneven rows or an unknown colour');
+ // no unit is lost behind a building: one standing behind each kind is drawn through the roof
+ for(const type of Object.keys(BLD)){RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'easy',seed:5});ui.fog=false;const d=BLD[type],q=type==='keep'?G().ents.find(e=>e.type==='keep'&&e.owner===0):(()=>{const f=DDWC.findSpot(0,d.w,d.h);return placeBuilding(type,0,f.tx,f.ty,true)})();
+   const u=spawnUnit('warrior',1,q.x,q.ty*32-3);cam.z=1;centreOn(q.x,q.y);const real=drawUnit,faint=drawFaint;let n=0,seen=0;drawUnit=(x,y)=>{if(x===u)n++;return real(x,y)};drawFaint=(x,y)=>{if(x===u)seen++;return faint(x,y)};render();drawUnit=real;drawFaint=faint;const hid=BLD_TOP[type]*2+5>COVER;
+   chk('a unit behind a '+BLD[type].name+' shows through',n>=1&&(!hid||seen===1),n+' '+seen)}
+ // and with real pixels: a soldier stood on open tiles just behind trees, rocks, ridges and buildings always shows a good part of itself
+ for(const map of ['wildwood','divide','crags','deepwood']){RG.start({mode:'skirmish',map,size:'small',level:'easy',seed:5});RG.drive(3);ui.fog=false;cam.z=1;const seen=[];let least=[9,''];
+  const grab=(x,y)=>{render();return ctx.getImageData((x-24-cam.x)*dpr,(y-40-cam.y)*dpr,48*dpr,52*dpr).data}, count=(x,y)=>{centreOn(x,y);const a=grab(x,y),u=spawnUnit('warrior',0,x,y);u.look=[.3,.3,.3];const b=grab(x,y);G().ents.pop();G().byId.delete(u.id);let n=0;for(let i=0;i<a.length;i+=4)if(Math.abs(a[i]-b[i])+Math.abs(a[i+1]-b[i+1])+Math.abs(a[i+2]-b[i+2])>24)n++;return n};
+  const free=(x,y)=>inMap(x,y)&&!blocked(x,y), cover=(x,y)=>inMap(x,y)&&blocked(x,y);let open=0;
+  for(let y=4;y<MH-4&&!open;y++)for(let x=4;x<MW-4;x++){let k=true;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++)if(!free(x+i,y+j))k=false;if(k){open=count(x*32+16,y*32+16);break}}
+  for(let y=2;y<MH-2;y++)for(let x=2;x<MW-2;x++)if(free(x,y)&&cover(x,y+1)&&(quickPick(x,y)||G().occ[(y+1)*MW+x])){const s=count(x*32+16,y*32+31)/open;seen.push(s);if(s<least[0])least=[s,x+','+y]}
+  chk('behind cover on '+map+', at least a third of a unit shows ('+seen.length+' places, least '+Math.round(least[0]*100)+'%)',seen.length>20&&least[0]>=.33,'least '+least[0].toFixed(2)+' at '+least[1])}
+ function quickPick(x,y){return (x*7+y*13)%(quick?9:4)===0}
+ ui.fog=true;mainMenu();return out}"""
+def t_scenery(b, url, quick):
+    pg = Page(b, url); pg.load(); rows = [('scenery', n, ok, d) for n, ok, d in pg.ev(SCENERY_JS, quick)]
+    rows += extra_rows(pg, 'scenery'); pg.close(); return rows, None
+
 CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,hint=()=>{hintTick();const h=document.getElementById('hint');return h.style.display==='none'?'':h.dataset.id};
  // hints on level 1: timber when nobody is on the trees; the attack with enough troops, long before red comes
  ui.hintsOff=false; RG.start({mode:'campaign',n:1}); let k=G().ents.find(e=>e.type==='keep'&&e.owner===0), seen=[];
@@ -398,7 +438,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'clarity': 'clarity'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -409,7 +449,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -445,9 +485,10 @@ def main():
     if want('leave'): jobs += [('leave', (s, o.quick)) for s in SIZES]
     if want('quit'): jobs += [('quit', (*s, ('mid-fight',) if o.quick else None)) for s in QUIT_SPECS if not o.quick or s[0] in ('skirmish', 'campaign 1', 'tower defence', 'gauntlet · ladder 16', 'warband 5')]
     if want('pause'): jobs.append(('pause', (o.quick,)))
+    if want('scenery'): jobs.append(('scenery', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'clarity': 4}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 4}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -466,7 +507,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'scenery', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
