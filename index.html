@@ -2917,7 +2917,7 @@ function walletUi(){
   let list=[], shop=null, pick=null, busy=false;      // list: [{slot,addr,play}] (addr is null when it came from the snapshot)
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
   let want=null; try{const v=localStorage.getItem('ddwc.leader');if(v!=null&&v!=='')want=+v}catch(_){}   // the leader chosen last time, by slot
-  const restore=()=>{if(pick==null&&want!=null){pick=list.find(h=>h.slot===want)||null}};
+  const restore=()=>{if(pick==null){const w=want==null?HOUSE:want;pick=list.find(h=>h.slot===w)||null}};   // the free leader until the player picks one
   const connected=()=>!!(LIVE&&LIVE.address&&LIVE.address===ui.wallet);
   // One house leader is free for everyone. A wallet's own heroes need at least one hero slot from the Gold shop.
   // What a wallet has bought is read from the chain by its address alone, so a pasted address gets its purchases with no connection.
