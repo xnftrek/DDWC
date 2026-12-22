@@ -173,6 +173,7 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov.clean .rbtns{display:none}
 /* the Gauntlet ladder */
 #ov .secrets{margin:0 0 8px;text-align:center;font-size:14px;color:var(--ink)}#ov .secrets b{color:var(--ore)}
+#ov .tale{color:var(--ore);font-weight:700}
 #ov .lline{margin:0 0 8px;text-align:center;font-size:14px;line-height:1.4;color:var(--ink)}
 #ov .pgfixed{display:flex;flex-wrap:wrap;gap:6px}#ov .pgfixed span{padding:6px 10px;border:1px solid var(--line);border-radius:6px;background:#0005;font-size:13px}
 #ov .rfound{margin:0 0 8px;display:flex;flex-wrap:wrap;justify-content:center;gap:6px}
@@ -199,7 +200,7 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 #pgSegs{flex:1;display:flex;gap:3px}
 #pgSegs i{flex:1;height:16px;border:2px solid #21170f;background:linear-gradient(90deg,#7fd4ff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
 #pgRally.fast #pgSegs i{background:linear-gradient(90deg,#b7ecff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
-#pgCards{grid-area:cards;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;touch-action:none}
+#pgCards{grid-area:cards;display:grid;grid-template-columns:repeat(4,1fr);gap:8px;touch-action:none}#pgCards.three{grid-template-columns:repeat(3,minmax(0,1fr))}
 .only-narrow{display:none}
 .pgc{position:relative;min-height:116px;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:2px;padding:8px 4px 6px;
   border:5px solid transparent;border-radius:0;border-image:url(dd/panel.png) 8 fill/5px stretch;color:var(--ink);touch-action:none;user-select:none;-webkit-user-select:none}
@@ -225,7 +226,7 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
   #pgSegs{flex-direction:column-reverse;gap:4px}
   #pgSegs i{height:auto;min-height:14px;background:linear-gradient(0deg,#7fd4ff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
   #pgRally.fast #pgSegs i{background:linear-gradient(0deg,#b7ecff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
-  #pgCards{grid-template-columns:1fr 1fr}.pgc{min-height:132px}
+  #pgCards,#pgCards.three{grid-template-columns:1fr 1fr}.pgc{min-height:132px}
   #pgNext{flex-direction:row;gap:8px;min-height:52px}
 }
 /* the campaign's level select */
@@ -235,6 +236,10 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 .lvl.open{border-color:#e8a33d}.lvl.open i{color:#ffd257}.lvl.won i{color:#7bd66b}.lvl.won{border-color:#4e7a3e}
 .lvl.locked{opacity:.55}.lvl.locked i{color:#c9b89a;font-weight:400}
 .lvl.bonus{border-style:dashed}
+.lvl.nextup{width:100%;margin:0 0 10px;background:#3a2c12}.lvl.nextup b{font-size:16px}.lvl.nextup em{font-style:normal;font-size:14px;line-height:1.35;color:var(--ink)}
+.lvl.climb,.lvl.won[data-floor]{width:100%;margin:0 0 10px}.stepper{display:flex;align-items:center;gap:8px;margin:0 0 8px}.stepper b{flex:1;text-align:center;font-size:16px}.stepper .pgm{min-width:50px;min-height:48px;padding:0}.stepper .pgm:disabled{opacity:.35}
+.fold{width:100%;min-height:48px;margin:0 0 8px;padding:6px 12px;display:flex;align-items:center;gap:10px;text-align:left;background:#0006;border:2px solid var(--line);border-radius:8px;color:var(--ink)}
+.fold b{font-size:15px}.fold span{flex:1;font-size:12px;color:#c9b89a;text-align:right}.fold::after{content:'▸';color:var(--ore);font-size:16px}.fold[aria-expanded=true]::after{content:'▾'}
 .reset{min-height:44px;padding:6px 14px;background:none;border:1px solid var(--line);border-radius:8px;color:#c9b89a;font-size:13px}
 /* the deck screen */
 .pgheroes{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
@@ -1028,6 +1033,7 @@ function hurt(e,amt,src){
   if(e.hp<=0) return;
   e.hp-=amt*(1-0.1*G.players[e.owner].up.armor)*(e.kind==='bld'&&G.players[e.owner].up.masonry?1-MASONRY:1); e.lastHit=G.time;
   G.players[e.owner].alarm={x:e.x,y:e.y,time:G.time,bld:e.kind==='bld'};
+  if(e.owner===2) e.by=src.owner;                           // The Gauntlet's beast: who struck it last
   if(e.hp<=0){kill(e);return}
   if(e.kind==='unit'&&!UNIT[e.type].worker&&e.order.t==='idle'&&src.hp>0) e.order={t:'attack',target:src.id,auto:true};
 }
@@ -1044,6 +1050,7 @@ function kill(e){
   e.hp=0;e.dead=true;
   if(e.kind==='bld') setOcc(e,0);
   G.fx.push({k:'puff',x:e.x,y:e.y,t:0.5,big:e.kind==='bld'});
+  if(G.cards&&G.cards.rules) pgFell(e);
   tally('death',e);hooks.onEvent('death',e);
 }
 function endAttack(u,o){
@@ -1607,6 +1614,24 @@ const WATER=3;
   UNIT.pg_goblin_king={...base.pg_goblin,name:'Goblin King',hero:true,hp:560,dmg:30,r:12,speed:80,supply:0,cost:[0,0],time:0,pg:true};
 })();
 PG_HERO_UNIT.KING='pg_goblin_king';
+/* The numbers of the second tier's twists and bosses (levels 17 on, and the Endless Climb); a level's own row says which it uses.
+   Help and the deck page read their figures from here. */
+const PG_BOARDS={three:[[3,5],[8,10],[13,15]], ford:[[6,12]]};   // where the river can be crossed; a plain board has PG.bridges
+const PGT={
+  night:0.65,                               // Night: towers, Keeps and watch posts reach this share of their usual range
+  knitWait:6,                               // Living walls: a building mends itself once nothing has struck it for this many seconds
+  crumble:0.015, crumbleExtra:75,           // Crumbling walls: the share of its health every building loses each second of extra time, and how long that lasts
+  relic:{r:58,every:4},                     // The singing stone: how close a troop must come, and the seconds between its holder's extra Rally
+  beast:{back:35,rally:3,first:8,top:10,bot:19},   // The beast: seconds until it is back once felled, Rally for the side that fells it, when it first comes, the rows it keeps to
+  echo:2.5,                                 // The echo: seconds until red repeats your card
+  feast:3,                                  // The long table: what a hero card costs
+  turnRally:4,                              // The second face: Rally red gets with its new plan
+  tell:1.6                                  // a boss's fire: seconds between the ring on the ground and the fire
+};
+UNIT.pg_beast={name:'The beast',cls:'warrior',hp:850,dmg:42,range:24,cd:1.3,speed:62,r:15,supply:0,cost:[0,0],time:0,hero:true,beast:true};   // on nobody's side: owner 2
+const pgCrossings=R=>R&&R.board?PG_BOARDS[R.board]:PG.bridges.filter((b,i)=>!(R&&R.oneBridge===i));
+// the lanes of a match: 0 left, 1 right, and 2 the middle where a bridge leads straight to the Keep
+const pgLaneAt=x=>G.cards.rules&&G.cards.rules.board==='three'&&Math.abs(x-PG.w*T/2)<T*3?2:pgLane(x);
 const pgOwnRow=(o,ty)=>o===0?ty>PG.river[1]&&ty<PG.h:ty>=0&&ty<PG.river[0];
 const pgLane=x=>x<PG.w*T/2?0:1;
 const pgHeroCard=slot=>HD&&slot!=null&&slot<HD.num.length?{k:'hero',slot,num:HD.num[slot],cls:HD.cls[slot],play:HD.play[slot]==='1'}:null;
@@ -1645,7 +1670,12 @@ function pgThemeDeck(T){
    per side], len and extra (the clock, in seconds), and the twists: quick (double Rally from the start), firstBlood (the first
    building to fall decides), bareKeeps (no towers; Keeps awake), oneBridge (0 or 1: that lane's bridge is closed), fog (each side
    sees its own half and near its own troops and buildings), warden (red's Keep awake and harder, a champion on guard),
-   halfHp (every building starts at half health), keepHp (red Keep health multiplier). */
+   halfHp (every building starts at half health), keepHp (red Keep health multiplier).
+   From level 17 on (numbers in PGT): board ('three' bridges or a 'ford'), night, knit:[health a second per side], siege (red
+   wins a level match at the bell), crumble (walls fall apart in extra time), relic, beast, echo, feast, hand (cards held),
+   turn (red's deck theme once it has lost a building), boss (see pgBossTick), turtle (red builds watch posts and waits),
+   and red's strength: flow:[Rally speed per side], might (upgrade levels of its troops' damage and health), rival (the share
+   of the player's own upgrades red fights with too). */
 // levels: [blue, red], each an opponent level ('easy','normal','hard') or null for a person. decks: [blue, red]; a missing deck is drawn
 // by seed. heroes: how many heroes a drawn deck gets.
 function pgNewGame(seed,levels,decks,heroes,rules){
@@ -1654,7 +1684,7 @@ function pgNewGame(seed,levels,decks,heroes,rules){
   G={time:0,seed,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),ents:[],byId:new Map(),nextId:1,fx:[],over:null,stats:newStats(),rand:rng(seed+999),
      players:[0,1].map(()=>({ore:0,timber:0,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]})),
      ai:{t:0},fog:newFog(),fogAI:newFog(),treeVer:0,map:'proving',size:'medium'};
-  for(const y of PG.river) for(let x=0;x<MW;x++) if(!PG.bridges.some(([a,b],i)=>x>=a&&x<=b&&!(R&&R.oneBridge===i))) G.terrain[idx(x,y)]=WATER;
+  for(const y of PG.river) for(let x=0;x<MW;x++) if(!pgCrossings(R).some(([a,b])=>x>=a&&x<=b)) G.terrain[idx(x,y)]=WATER;
   for(const o of [0,1]){
     const put=(type,tx,ty,s)=>{const m=o?mirror(tx,ty,BLD[type].w,BLD[type].h):{tx,ty},b=placeBuilding(type,o,m.tx,m.ty,true);b.pg=s;b.hp=b.maxHp=PG[s].hp;return b};
     const k=put('keep',8,26,'keep'); k.awake=false;    // the Keep holds its fire until a tower falls or it is hit
@@ -1668,7 +1698,7 @@ function pgNewGame(seed,levels,decks,heroes,rules){
   }
   G.cards={extra:false,base:null,side:[0,1].map(o=>{
     const deck=pgShuffle(decks&&decks[o]&&decks[o].length===PG.deck?decks[o]:R&&R.deck&&R.deck[o]?pgThemeDeck(R.deck[o]):pgRandomDeck(heroes==null?1:heroes));
-    return {level:levels[o]||null,rally:Math.min(PG.rally.max,PG.rally.start+(R&&R.rally&&R.rally[o]||0)),hand:deck.slice(0,PG.hand),queue:deck.slice(PG.hand),think:1+G.rand()*1.5,seen:new Set(),backed:new Set(),push:(G.rand()*2)|0,played:0,spent:0,wasted:0};
+    return {level:levels[o]||null,rally:Math.min(PG.rally.max,PG.rally.start+(R&&R.rally&&R.rally[o]||0)),hand:deck.slice(0,R&&R.hand||PG.hand),queue:deck.slice(R&&R.hand||PG.hand),think:1+G.rand()*1.5,seen:new Set(),backed:new Set(),push:(G.rand()*2)|0,played:0,spent:0,wasted:0};
   })};
   if(R){
     G.cards.rules=R;
@@ -1677,13 +1707,20 @@ function pgNewGame(seed,levels,decks,heroes,rules){
       const k=G.ents.find(e=>e.pg==='keep'&&e.owner===1), gx=k.x, gy=(k.ty+k.h)*T+T*1.2;
       const u=spawnUnit('pg_hero_warrior',1,gx,gy); u.maxHp=u.hp=Math.round(u.maxHp*2.5); u.guard={x:gx,y:gy};
     }
+    if(R.might) G.players[1].shop=[R.might,R.might,0,0];
+    if(R.boss) pgBossIn(R.boss);
+    if(R.relic) G.cards.relic={x:PG.w*T/2,y:(PG.river[0]+1)*T,o:-1,held:[0,0]};
+    if(R.beast){G.players.push({ore:0,timber:0,up:{weapons:0,armor:0,hall:0},alarm:null,leader:null,shop:[0,0,0,0]}); G.cards.beast={ids:[],at:Array.from({length:R.beast},(_,i)=>PGT.beast.first+i*6),felled:[0,0]}}
     if(R.fog) pgVision();
   }
   return G;
 }
+const pgExtra=R=>R&&R.extra!=null?R.extra:R&&R.crumble?PGT.crumbleExtra:PG.extra;            // seconds of extra time
 const pgBuildings=o=>G.ents.filter(e=>e.kind==='bld'&&e.owner===o&&!e.dead&&e.pg!=='post');
 const pgCount=o=>pgBuildings(o).length;
 const pgHealth=o=>pgBuildings(o).reduce((s,b)=>s+Math.max(0,b.hp),0);
+// R.rival: red fights with this share of the player's own upgrades, on top of its might. Called once the player's are known.
+function pgRival(){const R=G.cards.rules, a=G.players[0].shop; if(R&&R.rival) G.players[1].shop=[(R.might||0)+a[0]*R.rival,(R.might||0)+a[1]*R.rival,0,a[3]*R.rival]}
 function pgEnd(winner,how){G.over={winner,how};hooks.onEvent('over',G.over)}
 
 // is this spot open for this card? Returns null, or the reason it is not.
@@ -1699,13 +1736,21 @@ function pgCanPlace(o,key,x,y){
   if(blocked(tx,ty)) return 'Not there';
   return null;
 }
-const pgCostOf=c=>PG_CARDS[c.k].cost;
+const pgCostOf=c=>c.k==='hero'&&G&&G.cards&&G.cards.rules&&G.cards.rules.feast?PGT.feast:PG_CARDS[c.k].cost;
 // play the card in hand slot i at x,y (world pixels). Returns null, or the reason it could not be played.
 function pgPlay(o,i,x,y){
   const S=G.cards.side[o], c=S.hand[i]; if(!c||G.over) return 'No card';
   const cost=pgCostOf(c); if(S.rally<cost) return 'Need '+Math.ceil(cost-S.rally)+' more Rally';
   const err=pgCanPlace(o,c.k,x,y); if(err) return err;
   S.rally-=cost; S.played++; S.spent+=cost;
+  pgLand(o,c,x,y);
+  S.hand[i]=S.queue.shift(); S.queue.push(c);              // the played card goes to the back of the deck
+  if(o===0&&G.cards.rules&&G.cards.rules.echo) (G.cards.echo||(G.cards.echo=[])).push({c,x,y:WH-y,t:G.time+PGT.echo});
+  hooks.onEvent('card',{o,c,x,y});
+  return null;
+}
+// what a card does where it lands
+function pgLand(o,c,x,y){
   if(pgSpell(c)) pgCast(o,c,x,y);
   else if(c.k==='post'){
     const b=placeBuilding('tower',o,Math.round(x/T-1),Math.round(y/T-1),true); b.pg='post'; b.hp=b.maxHp=PG.post.hp;
@@ -1719,9 +1764,6 @@ function pgPlay(o,i,x,y){
     for(let k=0;k<n;k++){let px=x+offs[k][0],py=y+offs[k][1]; if(blocked((px/T)|0,(py/T)|0)){px=x;py=y}
       const u=spawnUnit(d.unit,o,px,py);tally('trained',u);pgMarch(u)}
   }
-  S.hand[i]=S.queue.shift(); S.queue.push(c);              // the played card goes to the back of the deck
-  hooks.onEvent('card',{o,c,x,y});
-  return null;
 }
 // a spell lands. Its numbers are in PG_CARDS. What spells did is counted in G.cards.spells (made on the first cast, so a match
 // without spells has no such field): casts per kind and side, troops burnt and felled by Fire, health restored, troops frozen.
@@ -1745,7 +1787,7 @@ function pgCast(o,c,x,y){
 }
 // a troop heads for the nearest enemy building in its own lane: the lane's tower, then the Keep (or a watch post on the way)
 function pgMarch(u){
-  const lane=pgLane(u.x); let best=null,bs=1e9;
+  const lane=pgLaneAt(u.x); let best=null,bs=1e9;           // over the middle bridge there is only the Keep ahead
   for(const b of G.ents){
     if(b.kind!=='bld'||b.owner===u.owner||b.dead) continue;
     const s=Math.hypot(b.x-u.x,b.y-u.y)+(b.pg==='tower'&&pgLane(b.x)!==lane?1e4:0);
@@ -1758,10 +1800,11 @@ function pgMarch(u){
 function pgTick(dt){
   const C=G.cards, R=C.rules, fast=G.time>=PG.rally.fastAt||!!(R&&R.quick);
   for(const S of C.side){
-    const was=S.rally;
-    S.rally=Math.min(PG.rally.max,S.rally+dt/PG.rally.every*(fast?2:1));
-    if(was>=PG.rally.max) S.wasted+=dt/PG.rally.every*(fast?2:1);   // Rally that could not be held: a measure of waste
+    const was=S.rally, v=R&&R.flow?R.flow[S===C.side[0]?0:1]:1;
+    S.rally=Math.min(PG.rally.max,S.rally+dt/PG.rally.every*(fast?2:1)*v);
+    if(was>=PG.rally.max) S.wasted+=dt/PG.rally.every*(fast?2:1)*v;   // Rally that could not be held: a measure of waste
   }
+  if(R) pgTwists(dt);
   if(R&&R.fog){C.ft=(C.ft||0)-dt; if(C.ft<=0){C.ft=0.1;pgVision()}}
   C.t=(C.t||0)-dt;
   if(C.t<=0){C.t=0.3;
@@ -1779,10 +1822,11 @@ function pgTick(dt){
     if(la&&lb) C.fb=[a,b];
   }
   // the clock: at 3:00 more buildings standing wins; if level, extra time where the first building to fall decides; then health
-  const len=R&&R.len||PG.len, extra=R&&R.extra!=null?R.extra:PG.extra;
+  const len=R&&R.len||PG.len, extra=pgExtra(R);
   if(!C.extra&&G.time>=len){
     const a=pgCount(0),b=pgCount(1);
     if(a!==b){pgEnd(a>b?0:1,'time');return}
+    if(R&&R.siege){pgEnd(1,'held');return}                  // siege: red has held out
     C.extra=true;C.base=[a,b];hooks.onEvent('extra',C);
   }
   if(C.extra){
@@ -1794,6 +1838,77 @@ function pgTick(dt){
 }
 // the fog twist: each side sees its own half, and the tiles near its own troops and buildings (G.fog for blue, G.fogAI for red)
 const PG_SIGHT=4.5;
+/* The second tier's twists, step by step. They act on the match's own state and draw chance from G.rand only, so a match is the
+   same every time it is played the same way. */
+function pgTwists(dt){
+  const C=G.cards, R=C.rules, T0=G.time;
+  if(R.knit) for(const b of G.ents) if(b.kind==='bld'&&b.pg!=='post'&&!b.dead&&b.hp<b.maxHp&&T0-b.lastHit>PGT.knitWait) b.hp=Math.min(b.maxHp,b.hp+(R.knit[b.owner]||0)*dt);
+  if(R.crumble&&C.extra) for(const b of G.ents) if(b.kind==='bld'&&b.pg!=='post'&&!b.dead){b.hp-=b.maxHp*PGT.crumble*dt; if(b.hp<=0) kill(b)}
+  if(C.echo) for(const e of C.echo.slice()) if(T0>=e.t){C.echo.splice(C.echo.indexOf(e),1); if(!pgCanPlace(1,e.c.k,e.x,e.y)){pgLand(1,e.c,e.x,e.y);hooks.onEvent('card',{o:1,c:e.c,x:e.x,y:e.y})}}
+  if(C.relic){
+    const Q=C.relic, on=[0,0]; for(const e of G.ents) if(e.kind==='unit'&&!e.dead&&e.owner<2&&Math.hypot(e.x-Q.x,e.y-Q.y)<PGT.relic.r) on[e.owner]++;
+    const w=on[0]&&!on[1]?0:on[1]&&!on[0]?1:Q.o; if(w!==Q.o){Q.o=w;hooks.onEvent('pg',{k:'relic',o:w})}
+    if(Q.o>=0){Q.held[Q.o]+=dt; const S=C.side[Q.o]; S.rally=Math.min(PG.rally.max,S.rally+dt/PGT.relic.every)}
+  }
+  if(C.beast) pgBeastTick();
+  if(R.turn&&!C.turned&&pgCount(1)<(R.bareKeeps?1:3)){     // red lost a building: a new deck, and Rally to start it with
+    C.turned=true; const S=C.side[1], d=pgShuffle(pgThemeDeck(R.turn)), n=R.hand||PG.hand;
+    S.hand=d.slice(0,n);S.queue=d.slice(n);S.rally=Math.min(PG.rally.max,S.rally+PGT.turnRally);hooks.onEvent('pg',{k:'turn',say:R.turn.say});
+  }
+  if(C.boss) pgBossTick();
+  if(R.siege&&!C.bell&&T0>=(R.len||PG.len)-60){C.bell=true;hooks.onEvent('pg',{k:'bell'})}
+}
+// The beast walks the banks of the river, attacks whoever is nearest and is attacked by both sides. The side that fells it
+// gets Rally; after a while it is back.
+function pgBeastTick(){
+  const B=G.cards.beast, K=PGT.beast;
+  const spot=()=>{for(let i=0;i<40;i++){const tx=1+(G.rand()*(MW-2))|0,ty=K.top+(G.rand()*(K.bot-K.top+1))|0;if(!blocked(tx,ty)&&G.terrain[idx(tx,ty)]===GRASS) return {x:(tx+.5)*T,y:(ty+.5)*T}} return {x:4.5*T,y:12.5*T}};
+  for(let i=0;i<B.at.length;i++){
+    const u=B.ids[i]!=null?G.byId.get(B.ids[i]):null;
+    if(B.ids[i]!=null&&!u){B.ids[i]=null;B.at[i]=G.time+K.back; continue}
+    if(B.ids[i]==null){ if(G.time>=B.at[i]){const c=pgCrossings(G.cards.rules)[(G.rand()*pgCrossings(G.cards.rules).length)|0], b=spawnUnit('pg_beast',2,(c[0]+c[1]+1)/2*T,(PG.river[0]+1)*T);B.ids[i]=b.id;hooks.onEvent('pg',{k:'beast'})} continue}
+    if(u.y<(K.top-2)*T||u.y>(K.bot+3)*T||u.order.t==='idle'){ if(u.order.t==='move') continue; const s=spot(), far=u.order.t!=='idle';
+      u.order={t:far?'move':'amove',x:s.x,y:s.y};u.path=null; if(!goTo(u,s.x,s.y)) u.order={t:'idle'}}      // never far from the river
+  }
+}
+// called when a troop falls, from kill
+function pgFell(e){
+  const C=G.cards;
+  if(e.owner===2){const o=e.by; if(o===0||o===1){C.beast.felled[o]++;C.side[o].rally=Math.min(PG.rally.max,C.side[o].rally+PGT.beast.rally);hooks.onEvent('pg',{k:'felled',o})}}
+  const B=C.boss; if(!B||e.kind!=='unit') return;
+  if(e.id===B.id){B.id=null;B.next=G.time+(B.def.back||1e9);hooks.onEvent('pg',{k:'boss',say:B.def.back?B.def.name+' has fallen, but not for long':B.def.name+' has fallen'})}
+  else if(B.def.trick==='raise'&&B.id!=null&&e.owner===0&&G.time>=B.next&&!blocked((e.x/T)|0,(e.y/T)|0)){B.next=G.time+B.def.every;B.rise.push({x:e.x,y:e.y,t:G.time+0.8})}
+}
+/* A boss is a red hero with a name who stands before the red Keep. Its row: name, cls (W, K or M), hp and dmg (times a hero
+   card's), and one trick:
+   fire   every so many seconds a ring marks your closest-packed troops, and fire lands there a moment later;
+   back   felled, it returns from the Keep after so many seconds, and it marches out by itself (out: the first time);
+   raise  one of your fallen troops rises as a goblin of its own, at most once in so many seconds.
+   wake: once the red Keep is below this share of its health, the boss leaves its post and marches. */
+function pgBossIn(D){
+  G.cards.boss={def:D,id:null,next:D.first||0,rise:[],tell:null,falls:0}; pgBossPlace();
+}
+function pgBossPlace(){
+  const B=G.cards.boss, D=B.def, k=G.ents.find(e=>e.pg==='keep'&&e.owner===1); if(!k) return; const x=k.x, y=(k.ty+k.h)*T+T*1.2;
+  const u=spawnUnit(PG_HERO_UNIT[D.cls],1,x,y); u.maxHp=u.hp=Math.round(u.maxHp*D.hp); u.bonus=D.dmg-1; u.boss=1; u.guard={x,y}; B.id=u.id;
+}
+function pgBossTick(){
+  const C=G.cards, B=C.boss, D=B.def, u=B.id!=null?G.byId.get(B.id):null;
+  if(D.trick==='back'){
+    if(!u&&G.time>=B.next){B.falls++;pgBossPlace();const n=G.byId.get(B.id);if(n){delete n.guard;pgMarch(n);hooks.onEvent('pg',{k:'boss',say:D.name+' returns'})}}
+    else if(u&&u.guard&&G.time>=D.out){delete u.guard;pgMarch(u);hooks.onEvent('pg',{k:'boss',say:D.name+' marches'})}
+  }
+  if(D.trick==='fire'&&u){
+    if(B.tell){if(G.time>=B.tell.t){const q=B.tell;B.tell=null;pgCast(1,{k:'fire'},q.x,q.y)}}
+    else if(G.time>=B.next){
+      const L=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&!e.dead), r=PG_CARDS.fire.r; let best=null,bv=0;
+      for(const a of L){let v=0;for(const e of L)if(Math.hypot(e.x-a.x,e.y-a.y)<=r)v+=Math.min(e.hp,PG_CARDS.fire.dmg);if(v>bv){bv=v;best=a}}
+      if(best){B.tell={x:best.x,y:best.y-T*0.6,t:G.time+PGT.tell};B.next=G.time+D.every}
+    }
+  }
+  if(B.rise.length) for(const q of B.rise.slice()) if(G.time>=q.t){B.rise.splice(B.rise.indexOf(q),1);const g=spawnUnit('pg_goblin',1,q.x,q.y);G.fx.push({k:'puff',x:q.x,y:q.y,t:0.5,big:false});pgMarch(g)}
+  if(D.wake&&u&&u.guard){const k=G.ents.find(e=>e.pg==='keep'&&e.owner===1);if(k&&k.hp<k.maxHp*D.wake){delete u.guard;pgMarch(u);hooks.onEvent('pg',{k:'boss',say:D.name+' leaves the Keep'})}}
+}
 function pgVision(){
   for(const o of [0,1]){
     const F=o?G.fogAI:G.fog, v=F.vis, r=PG_SIGHT, r2=r*r; v.fill(0); F.seen.fill(1);
@@ -1808,7 +1923,8 @@ function pgVision(){
 const pgSees=(o,e)=>{const R=G.cards.rules; if(!R||!R.fog) return true; const F=o?G.fogAI:G.fog; return F.vis[idx((e.x/T)|0,(e.y/T)|0)]===1};
 // Rally made by time t, ignoring the cap: public, since everyone knows the rate
 const pgRallyMade=t=>G.cards.rules&&G.cards.rules.quick?t*2/PG.rally.every:Math.min(t,PG.rally.fastAt)/PG.rally.every+Math.max(0,t-PG.rally.fastAt)*2/PG.rally.every;
-const pgGun=b=>b.pg==='keep'?(b.awake?b.gun||PG.keep:null):b.pg==='tower'?PG.tower:b.pg==='post'?PG.post:null;
+const pgGun=b=>{const g=b.pg==='keep'?(b.awake?b.gun||PG.keep:null):b.pg==='tower'?PG.tower:b.pg==='post'?PG.post:null;return g&&G.cards.rules&&G.cards.rules.night?pgNight(g):g};
+const PG_DARK=new Map(), pgNight=g=>{let d=PG_DARK.get(g);if(!d){d={...g,range:g.range*PGT.night};PG_DARK.set(g,d)}return d};   // the same gun by night
 
 /* The opponent. It plays by the same rules with the same meter and sees only the board, never the other hand.
    Easy is slow, plays the first card it can afford and often sits on its Rally. Normal defends the lane under attack and
@@ -1820,7 +1936,11 @@ const PG_AI={
   // Hard: meets an attack at once, pushes with a tough troop and ranged support together in the lane whose enemy tower is
   // weaker, backs up any counter-attack, and pushes when the other side has just spent (atTower: a variant that defends
   // beside its tower; it measured worse, so it is off)
-  hard:  {every:0.5,jitter:0.2,save:9,minThreat:0,atTower:false,combo:true,counter:true,pick:true,punish:4}};
+  hard:  {every:0.5,jitter:0.2,save:9,minThreat:0,atTower:false,combo:true,counter:true,pick:true,punish:4},
+  // Master (the ladder only, never a quick match): plays as a good person does. See pgMaster.
+  // act: seconds between its cards; save, late: the Rally it holds before a push, and once Rally comes faster; need: how much
+  // stronger than the attackers its defence should be; tower: what one of its own towers is worth in that sum (Rally points)
+  master:{act:0.9,save:9.5,late:8,press:7,need:1.2,tower:3,fire:2.4,frost:3.3,mend:230,follow:3}};
 const PG_TOUGH=new Set(['pg_warrior','pg_hero_warrior','pg_goblin_king']);
 // how the opponent uses a spell in hand. Normal and Hard: Fire on a packed group, Mend when its own troops are hurt and
 // fighting, Frost on a push that has reached its tower or Keep. Easy: any target will do. Returns true when it cast one.
@@ -1844,15 +1964,88 @@ function pgAISpell(o,S,can,foes){
   }
   return false;
 }
+/* The Master: answers each push in the lane it comes down with just enough to win under its own tower, lets attackers come into
+   the tower's reach first, and otherwise holds its Rally for one combined push: a tough troop from the back, then the hero and
+   the ranged troops behind it as it walks. It picks the lane where a building is nearest to falling. It sees only the board and
+   what has been played, never the other hand. y is measured from its own side: 0 at the far edge, PG.h at its own. */
+const pgWorth=e=>{const d=UNIT[e.type]; return (e.type==='pg_goblin'?0.7:e.type==='pg_mage'?4:d.hero?5.5:3)*(0.35+0.65*Math.min(2.5,e.hp/d.hp))};   // a troop's worth in Rally, by the health it has left
+// what any thinking opponent does about the second tier's twists: a cheap troop to take the singing stone from the other side,
+// and, for a turtle (R.turtle), watch posts before both towers and no push before Rally comes faster. Returns true when it acted or waits.
+function pgOther(o,S,can,play){
+  const C=G.cards, R=C.rules, dir=o===0?-1:1, troops=can.filter(h=>!pgSpell(h.c)&&h.c.k!=='post'&&h.c.k!=='hero').sort((a,b)=>a.cost-b.cost);
+  if(C.relic&&C.relic.o!==o&&S.rally>=5&&troops.length&&!G.ents.some(e=>e.kind==='unit'&&e.owner===o&&!e.dead&&Math.abs(e.x-C.relic.x)<T*3)) return play(troops[0],C.relic.x,C.relic.y-dir*T*3.2);
+  if(R.turtle&&o===1){
+    const p=can.find(h=>h.c.k==='post'), up=G.ents.filter(b=>b.pg==='post'&&b.owner===o&&!b.dead);
+    if(p&&up.length<2&&S.rally>=5){const l=up.length&&pgLane(up[0].x)===0?1:0; if(play(p,(l?13.5:5.5)*T,9*T)) return true}
+    if(S.rally<9.7) return true;
+  }
+  return false;
+}
+function pgMaster(o,dt){
+  const C=G.cards, S=C.side[o], L=PG_AI[S.level]; S.think-=dt; if(S.think>0) return; S.think=0.2;
+  const R=C.rules||{}, foe=1-o, fy=y=>o===0?y:PG.h*T-y, sum=(l,f)=>l.reduce((s,e)=>s+f(e),0), open=R.oneBridge!=null?1-R.oneBridge:null;
+  const can=S.hand.map((c,i)=>({c,i,k:c.k,cost:pgCostOf(c)})).filter(h=>h.cost<=S.rally); if(!can.length) return;
+  const units=G.ents.filter(e=>e.kind==='unit'&&!e.dead), foes=units.filter(e=>(e.owner===foe||e.owner===2&&fy(e.y)>16*T)&&pgSees(o,e)), mine=units.filter(e=>e.owner===o);
+  const bl=pgBuildings(foe), own=pgBuildings(o), t=G.time, len=R.len||PG.len, end=len+pgExtra(R), fast=t>=PG.rally.fastAt||R.quick;
+  const unitOf=c=>c.k==='hero'?PG_HERO_UNIT[c.cls]:PG_CARDS[c.k].unit, tough=h=>h.k==='warrior'||h.k==='hero'&&PG_TOUGH.has(unitOf(h.c)), ranged=h=>h.k==='marksman'||h.k==='mage'||h.k==='hero'&&!PG_TOUGH.has(unitOf(h.c));
+  const three=R.board==='three', laneX=l=>(l===2?9.5:l?14.6:4.4)*T, near=(list,x,y,r)=>list.filter(e=>Math.hypot(e.x-x,e.y-y)<=r+(e.r||0)*0.5);
+  const play=(h,x,y)=>{x=clamp(x,T*0.7,PG.w*T-T*0.7); if(!pgSpell(h.c)) y=clamp(y,(PG.river[1]+1.3)*T,(PG.h-0.7)*T);
+    for(let k=0;k<9;k++) if(!pgPlay(o,h.i,clamp(x+(k%3-1)*T*(k?0.8:0),T*0.6,PG.w*T-T*0.6),fy(y+((k/3)|0)*T*0.9*(y>24*T?-1:1)))){S.think=L.act*(0.75+G.rand()*0.5);return true}
+    return false};
+  // spells, where they are worth their price; a little sooner when Rally is about to go to waste
+  const full=S.rally>=9.5;
+  for(const h of can){ if(!pgSpell(h.c)) continue; const d=PG_CARDS[h.k]; let best=null,bv=0; const see=(e,v)=>{if(v>bv){bv=v;best=e}};
+    if(h.k==='fire') for(const f of foes) see(f,sum(near(foes,f.x,f.y,d.r),e=>Math.min(e.hp,d.dmg)/d.dmg+(e.hp<=d.dmg?0.35:0)));
+    else if(h.k==='frost'){for(const f of foes) if(fy(f.y)>19*T||near(mine,f.x,f.y,170).length) see(f,sum(near(foes,f.x,f.y,d.r),pgWorth)/3)}
+    else for(const m of mine) if(near(foes,m.x,m.y,170).length||near(bl,m.x,m.y,230).length) see(m,sum(near(mine,m.x,m.y,d.r),e=>Math.min(e.maxHp-e.hp,d.heal)));
+    if(best&&bv>=L[h.k]-(full&&h.k!=='mend'?0.7:0)&&play(h,best.x,fy(best.y))) return;
+  }
+  // defence: the stronger attack first
+  const thr=[0,0], grp=[[],[]]; for(const e of foes) if(fy(e.y)>13.2*T){const l=pgLane(e.x);thr[l]+=pgWorth(e);grp[l].push(e)}
+  for(const l of thr[0]>=thr[1]?[0,1]:[1,0]){ if(!thr[l]) continue;
+    const g=grp[l], f=g.reduce((a,b)=>fy(b.y)>fy(a.y)?b:a), y0=fy(f.y), tw=own.some(b=>b.pg==='tower'&&pgLane(b.x)===l), hold=sum(mine.filter(e=>pgLane(e.x)===l&&fy(e.y)>14*T),pgWorth);
+    const lack=thr[l]*L.need-hold-(tw?L.tower:0.8); if(lack<=0.2) continue;
+    if(y0<19.3*T&&S.rally<9&&thr[l]<9) continue;                           // let them come under the tower's bolts
+    const gob=g.filter(e=>e.type==='pg_goblin').length, tank=g.filter(e=>PG_TOUGH.has(e.type)).length, rng=g.length-gob-tank;
+    let best=null,bs=-1e9;
+    for(const h of can){ if(pgSpell(h.c)) continue;                        // what answers what
+      const s={goblins:3+tank*1.2+rng*1.5-gob*0.6-(g.some(e=>UNIT[e.type].splash)?1.5:0),warrior:3+rng*0.8+gob*0.5,marksman:3+tank+(hold>0||tw?0.6:-0.5),
+        mage:2+gob*0.9+(g.length>=3?1:0)+tank*0.5,post:lack>4?2.6:1.2,hero:lack>4?4.2:lack>2.5?2.4:0.2}[h.k]-Math.max(0,h.cost-lack-1)*0.8;
+      if(s>bs){bs=s;best=h}}
+    if(!best) continue;
+    if(best.k==='post'?play(best,laneX(l)+(l?-1:1)*T*2.2,22*T):ranged(best)?play(best,clamp(f.x+(l?-1:1)*T*1.2,T,18*T),Math.min(28.5*T,Math.max(y0+T*3.6,21*T))):play(best,f.x,Math.max(y0+T*(rng&&!tank?0:1.2),17.5*T))) return;
+  }
+  // ahead with the clock nearly out: keep its Rally for defence. Otherwise follow a tough troop already on its way
+  const a=own.length, b=bl.length, ahead=a>b&&t<len&&len-t<20;
+  if(!ahead) for(const l of three?[0,1,2]:[0,1]){
+    const g=mine.filter(e=>pgLaneAt(e.x)===l), lead=g.filter(e=>PG_TOUGH.has(e.type)&&e.hp>120&&!e.guard).sort((x,y)=>fy(x.y)-fy(y.y))[0]; if(!lead) continue;
+    const y=fy(lead.y); if(y<=14.5*T||y>28*T||S.rally<L.follow+((l<2?thr[1-l]:thr[0]+thr[1])>2?2:0)||sum(g,pgWorth)>=(fast?18:14)) continue;
+    const h=can.find(h=>h.k==='hero'&&ranged(h))||can.find(h=>h.k==='hero')||can.find(ranged)||can.find(h=>h.k==='goblins')||(fast?can.find(h=>h.k==='warrior'):null);
+    if(h&&play(h,lead.x+(h.k==='goblins'?0:(l?-1:1)*8),Math.max(y+T*(ranged(h)?2.4:h.k==='goblins'?0.8:1.4),17*T))) return;
+  }
+  if(C.rules&&pgOther(o,S,can,(h,x,y)=>play(h,x,fy(y)))) return;
+  // a new push: when saved up, or sooner when the other side has just spent, or one of its towers is down
+  const foeR=R.fog?99:Math.min(PG.rally.max,PG.rally.start+(R.rally&&R.rally[foe]||0)+pgRallyMade(t)-C.side[foe].spent);
+  let save=fast?L.late:L.save; if(foeR<=1.6) save=Math.min(save,6); if(b<3&&!R.bareKeeps) save=Math.min(save,L.press); if(open!=null) save-=1; if(ahead) save=9.6;
+  if(S.rally<save) return;
+  if(ahead){const h=can.find(h=>h.k==='post')||can.filter(h=>!pgSpell(h.c)).sort((x,y)=>x.cost-y.cost)[0]; if(h) play(h,laneX(0)+T*2,23*T); return}
+  const kp=bl.find(b=>b.pg==='keep'), score=l=>{const tw=bl.find(b=>b.pg==='tower'&&pgLane(b.x)===l), on=u=>sum(u.filter(e=>pgLane(e.x)===l),pgWorth);
+    return (tw?-tw.hp/tw.maxHp*3:b<=1||len-t>45||C.extra?-2.2*(kp?kp.hp/kp.maxHp:0):-5)-on(foes)*0.35+on(mine)*0.5};
+  let lane=open!=null?open:score(0)>=score(1)?0:1; if(three&&kp&&-3*kp.hp/kp.maxHp+G.rand()*1.6-0.6>score(lane)) lane=2;      // the middle bridge, straight at the Keep
+  const y0=t<len&&len-t<12||C.extra&&end-t<14?18.4:27;      // no time left: from the river
+  const h=can.find(h=>h.k==='warrior')||can.find(tough)||(S.rally>=9.3?can.filter(h=>!pgSpell(h.c)&&h.k!=='post').sort((x,y)=>(x.k==='hero')-(y.k==='hero')||y.cost-x.cost)[0]||can.find(h=>h.k==='post'):null);
+  if(h) play(h,h.k==='post'?laneX(lane)+(lane?-2:2)*T:laneX(lane),(h.k==='post'?19:y0)*T);
+}
 function pgAI(o,dt){
+  if(G.cards.side[o].level==='master') return pgMaster(o,dt);
   const S=G.cards.side[o], L=PG_AI[S.level]; S.think-=dt; if(S.think>0) return;
   S.think=L.every*(1+(G.rand()-0.5)*L.jitter);
   const foe=1-o, dir=o===0?-1:1;                           // dir: the way toward the enemy, in y
   const ownHalf=y=>pgOwnRow(o,(y/T)|0), riverY=(o===0?PG.river[1]+1:PG.river[0])*T;
-  const laneX=l=>(l?15:4)*T, towerY=(o===0?PG.towerRow+1:PG.h-PG.towerRow-1)*T, backY=towerY-dir*T*2.5;
+  const laneX=l=>(l===2?9.5:l?15:4)*T, towerY=(o===0?PG.towerRow+1:PG.h-PG.towerRow-1)*T, backY=towerY-dir*T*2.5;
   const ahead=(a,b)=>(a-b)*dir;                            // how far a is ahead of b, toward the enemy
   const R=G.cards.rules, open=R&&R.oneBridge!=null?1-R.oneBridge:null;   // oneBridge: the lane still crossing the river
-  const foes=G.ents.filter(e=>e.kind==='unit'&&e.owner===foe&&!e.dead&&pgSees(o,e));
+  const foes=G.ents.filter(e=>e.kind==='unit'&&(e.owner===foe||e.owner===2&&ownHalf(e.y))&&!e.dead&&pgSees(o,e));     // the beast counts while it is on our half
   const threat=[0,0], near=[[],[]];                        // a threat: enemy troops over the river on our half
   for(const e of foes) if(ownHalf(e.y)){const l=pgLane(e.x);threat[l]+=e.hp;near[l].push(e)}
   const hand=S.hand.map((c,i)=>({c,i,cost:pgCostOf(c)})), can=hand.filter(h=>h.cost<=S.rally);
@@ -1902,8 +2095,9 @@ function pgAI(o,dt){
     S.push=R&&R.bareKeeps?(G.rand()*2)|0:tw(0)<=tw(1)?0:1;    // bare Keeps: no towers to choose by, so either lane
   }
   if(open!=null) S.push=open;                               // one bridge: every push goes over it
+  if(R&&pgOther(o,S,can,play)) return;
   for(const l of L.counter?[S.push,1-S.push]:[S.push]){
-    const grp=mine.filter(e=>pgLane(e.x)===l), lead=grp.filter(e=>PG_TOUGH.has(e.type)).sort((a,b)=>ahead(b.y,a.y))[0]||grp.sort((a,b)=>ahead(b.y,a.y))[0];
+    const grp=mine.filter(e=>pgLaneAt(e.x)===l), lead=grp.filter(e=>PG_TOUGH.has(e.type)).sort((a,b)=>ahead(b.y,a.y))[0]||grp.sort((a,b)=>ahead(b.y,a.y))[0];
     if(!lead||S.backed.has(lead.id)||ahead(lead.y,towerY)<-T*2||!ownHalf(lead.y)) continue;
     const h=can.find(h=>ranged(h.c))||can.find(h=>h.c.k==='goblins');
     if(h&&(L.combo||S.rally>=6)&&play(h,lead.x,lead.y-dir*T*2.5)){S.backed.add(lead.id);return}
@@ -1914,7 +2108,8 @@ function pgAI(o,dt){
   const save=open!=null?L.save-2:L.save;                  // one bridge: push sooner, or both sides just wait at it
   if(!(S.rally>=save||L.punish&&S.rally>=6&&foeRally<=L.punish)) return;
   const h=can.filter(h=>h.c.k!=='post'&&!pgSpell(h.c)).sort((a,b)=>(tough(b.c)-tough(a.c))||(b.cost-a.cost))[0];
-  if(L.stray&&open==null&&G.rand()<L.stray) S.push=1-S.push;          // Normal now and then switches lane mid-push
+  if(R&&R.board==='three'&&G.rand()<0.4) S.push=2; else if(S.push===2) S.push=(G.rand()*2)|0;      // now and then straight over the middle bridge
+  if(L.stray&&open==null&&S.push<2&&G.rand()<L.stray) S.push=1-S.push;          // Normal now and then switches lane mid-push
   if(!h||!play(h,laneX(S.push),backY)) return;
   if(L.combo&&tough(h.c)){                                  // Hard: ranged support straight behind it
     const r=hand.filter(x=>!x.used&&ranged(x.c)&&x.cost<=S.rally)[0]; if(r) play(r,laneX(S.push),backY-dir*T*1.5);
@@ -1926,7 +2121,8 @@ const HAS_DOM=typeof document!=='undefined';
 let cv,ctx,mini,mctx,vw=1,vh=1,dpr=1,terrainCv=null;
 const cam={x:0,y:0,z:1};
 const ui={maxTier:3,sel:[],placing:null,box:null,paused:true,started:false,map:'wildwood',size:'medium',lastTap:null,idleI:0,touch:false,keys:new Set()};
-const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'}];
+const TEAM=[{body:'#4db3ff',edge:'#0f3c66',roof:'#2f7fc4',hi:'#9fdcff'},{body:'#e5574d',edge:'#5c1512',roof:'#b53a32',hi:'#ff9a8f'},
+  {body:'#8f7a5a',edge:'#2c2418',roof:'#5f5040',hi:'#c9b48c'}];   // the third is the beast of The Gauntlet, on nobody's side
 // Fog of war on screen and in input. DDWC.ui.fog=false shows the whole map, for testing.
 const fogOn=()=>ui.fog!==false&&!!G&&!!G.fog&&!G.td&&(!G.cards||!!(G.cards.rules&&G.cards.rules.fog));     // tower defence shows the whole road, the card battle the whole board (but for its fog twist)
 const tileVis=(tx,ty)=>inMap(tx,ty)&&G.fog.vis[idx(tx,ty)]===1;
@@ -2213,11 +2409,13 @@ function fieldPrep(){
 // The Gauntlet: a road from each open bridge past the tower to the Keep, on both halves
 function boardRoads(line){
   const W=MW*16, H=MH*16, y0=(PG.river[1]+1)*16, ky=26*16+10, R=G.cards.rules;
-  PG.bridges.forEach(([a,b],i)=>{if(R&&R.oneBridge===i) return; const x=(a+b+1)*8, s=x<W/2?1:-1, pts=[[x,y0-18],[x,y0+92],[x+s*10,y0+118],[x+s*34,ky-16],[W/2-s*4,ky]];
-    line(pts,13); line(pts.map(([px,py])=>[px,H-py]),13)});
+  const both=pts=>{line(pts,13); line(pts.map(([px,py])=>[px,H-py]),13)};
+  if(R&&R.board==='ford'){for(const s of [-1,1]) both([[W/2+s*8,y0-18],[W/2+s*10,y0+22],[W/2+s*66,y0+70],[W/2+s*78,y0+112],[W/2+s*46,ky-16],[W/2+s*4,ky]]);return}      // the ford's one road parts for the two towers
+  pgCrossings(R).forEach(([a,b])=>{const x=(a+b+1)*8, s=x<W/2?1:-1; if(x===W/2){both([[x,y0-18],[x+3,y0+60],[x-3,y0+120],[x,ky]]);return} const pts=[[x,y0-18],[x,y0+92],[x+s*10,y0+118],[x+s*34,ky-16],[W/2-s*4,ky]];
+    both(pts)});
 }
 function boardProps(){
-  const R=G.cards.rules, open=PG.bridges.filter((b,i)=>!(R&&R.oneBridge===i)), add=(k,x,y)=>{const d=DEC[k],v=(fhash(x,y)*d.length)|0,o={d:d[v],x,y};FD.props.push(o);FD.put(FD.propAt,o,x-12,y-10,x+12,y+4)};
+  const R=G.cards.rules, open=pgCrossings(R), add=(k,x,y)=>{const d=DEC[k],v=(fhash(x,y)*d.length)|0,o={d:d[v],x,y};FD.props.push(o);FD.put(FD.propAt,o,x-12,y-10,x+12,y+4)};
   for(const side of [0,1]) for(let x=2;x<MW*16-4;x+=5){                                  // reeds along both banks, thick and thin, never at a bridge
     if(open.some(([a,b])=>x>a*16-9&&x<(b+1)*16+6)||vn(x/17,side*9+3)<.36||fhash(x,side+40)<.2) continue;
     add('reed',x,side?(PG.river[1]+1)*16+3+((fhash(x,side)*4)|0):PG.river[0]*16-1-((fhash(x,side)*3)|0));
@@ -2278,10 +2476,11 @@ function fieldTick(max){                                // from render: look for
 const segDist=(x,y,o)=>{const dx=o.bx-o.ax,dy=o.by-o.ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-o.ax)*dx+(y-o.ay)*dy)/l)):0,ex=x-o.ax-t*dx,ey=y-o.ay-t*dy;return Math.sqrt(ex*ex+ey*ey)};
 const shade32=(c,k)=>(255<<24|((c>>>16&255)*k|0)<<16|((c>>>8&255)*k|0)<<8|((c&255)*k|0))>>>0;
 const RK=['#5f544c','#7a6f64','#928777','#a89d8a','#c6bca6'].map(C32), CF=['#3a302b','#4c403a','#62544b'].map(C32), WT=['#1f4a72','#285b88','#34719f','#4a8db6','#7ab6d0','#c8e8f0'].map(C32), BK=['#4a3428','#66482f','#86623f'].map(C32), PL=['#3a231c','#5a3a2c','#8f5f45','#a87254','#bd8767'].map(C32), INK32=C32('#15100f'), KERB=['#8d8478','#aaa08f','#6e665c'].map(C32), RUT=C32('#7a5e46');
+const FORD=C32('#8a9a86');                               // the sand of the ford through shallow water
 const RA=[new Float32Array(0),0,0,0];
 // the ground of a rectangle, in art pixels of the map, as an ImageData. The same rectangle always comes out the same for the same match state.
 function fieldPaint(x0,y0,w,h){
-  const F=FD,P=F.P,t0=F.t0,W=MW*16,H=MH*16,img=new ImageData(w,h),buf=new Uint32Array(img.data.buffer),seed=F.seed,cards=!!G.cards,road=!!G.td,patchAt=F.L.patchAt;
+  const F=FD,P=F.P,t0=F.t0,W=MW*16,H=MH*16,img=new ImageData(w,h),buf=new Uint32Array(img.data.buffer),seed=F.seed,cards=!!G.cards,road=!!G.td,patchAt=F.L.patchAt,cross=cards?pgCrossings(G.cards.rules):null,ford=cards&&!!G.cards.rules&&G.cards.rules.board==='ford';
   if(RA[0].length<w) for(let i=0;i<4;i++) RA[i]=new Float32Array(w);
   const [A,B,E,Q]=RA, up1=new Uint8Array(w), up2=new Uint8Array(w), cur=new Uint8Array(w), midY=(PG.river[0]+1)*16, rTop=PG.river[0]*16, rBot=(PG.river[1]+1)*16;
   for(let y=y0-2;y<y0+h;y++){
@@ -2302,8 +2501,11 @@ function fieldPaint(x0,y0,w,h){
         k=2; const d=y-rTop, b=rBot-1-y, wob=(E[i]*3)|0;
         if(d<4+wob) c=BK[d<1?2:d<2+wob?1:0]; else if(d===4+wob) c=WT[0]; else if(b<1+(wob>>1)) c=P.dirt[0]; else if(b===1+(wob>>1)||d===5+wob&&r>.5) c=r>.35?WT[5]:WT[4];
         else{const deep=Math.min(d-4,b)/12, m=B[i]*.5+E[i]*.3+r*.12-deep*.3; c=WT[m>.52?4:m>.4?3:m>.22?2:m>.08?1:0]}
+      }else if(cards&&y>=rTop&&y<rBot&&ford){                   // the ford: thin water over sand, and flat stones to step on
+        k=2; const yy_=Math.min(y-rTop,rBot-1-y), m=B[i]*.62+E[i]*.3+r*.08, sx=(x+((y>>3)&1)*6)%13, sy=(y+((x/13|0)%3)*2)%8, st=sx>1&&sx<9&&sy>1&&sy<6&&NT[(((x/13|0)*53+(y>>3)*197)&65535)]>.3;
+        c=st?(sy===2?RK[4]:sy===5?RK[1]:RK[3]):yy_<2?P.dirt[0]:(y*3+(E[i]*5|0))%11===0?WT[5]:m>.52?WT[4]:m>.3?WT[3]:FORD;
       }else if(cards&&y>=rTop&&y<rBot){                         // a bridge: planks, posts and rails, a shadowed side
-        k=2; const ex=PG.bridges.find(([a,b])=>tx>=a&&tx<=b), bx=x-ex[0]*16, bw=(ex[1]-ex[0]+1)*16, yy=y-rTop;
+        k=2; const ex=cross.find(([a,b])=>tx>=a&&tx<=b), bx=x-ex[0]*16, bw=(ex[1]-ex[0]+1)*16, yy=y-rTop;
         c=yy%5===4?PL[1]:PL[2+((Math.imul((yy/5|0)*7+3,(bx/11|0)*13+5)>>>0)%3)]; if((yy%5===0)&&r>.4) c=PL[4];
         if(bx<4||bx>=bw-4){const q=bx<4?bx:bw-1-bx; c=q===0?INK32:q===3?PL[0]:yy%8<3?PL[4]:PL[2]; if(yy%8===3) c=PL[0]}
       }else{
@@ -2461,7 +2663,7 @@ function drawTool(kind,hx,hy,face,ang,owner){
 }
 const TOOL={mine:'pick',chop:'axe',build:'hammer'}, WEAPON={warrior:'sword',marksman:'bow',mage:'staff',merchant:null,worker:null};
 function drawToken(u,im,R,selected){
-  const c=TEAM[u.owner], d=UNIT[u.type], act=actionOf(u), hero=!!d.hero, pw=hero?32:d.worker?24:26, x=u.x, fy=u.y+7;   // fy: where the feet stand
+  const c=TEAM[u.owner], d=UNIT[u.type], act=actionOf(u), hero=!!d.hero, pw=u.boss?44:hero?32:d.worker?24:26, x=u.x, fy=u.y+7;   // fy: where the feet stand
   let face=u.face<0?-1:1; if(act.tx!=null&&Math.abs(act.tx-x)>2){face=act.tx>x?1:-1}
   const work=TOOL[act.a], walk=act.a==='walk', t=G.time+u.id*0.37;
   let c01=0, ang=-0.5, lean=0;
@@ -2525,9 +2727,54 @@ function unitSprite(u){
   }
   return cvs;
 }
+/* What the second tier's twists look like (numbers in PGT). pgGround draws under the troops, pgAir over everything on the board. */
+let BEAST=null, GLOW=null;
+const beastArt=()=>artCanvas(26,18,P=>{                // a shaggy river beast: hump, tusks, short legs
+  const H=['#a58a62','#7d6545','#584430','#3a2c20'];
+  for(let y=2;y<14;y++) for(let x=2;x<23;x++){const a=(x-11)/10,b=(y-8)/6.2,h=(x-8)/6,g=(y-5)/4.5; if(a*a+b*b<1||h*h+g*g<1){const t=b*.7+a*.2+(fixed(x*3,y*5)-.5)*.6;P(t<-.45?H[0]:t<.2?H[1]:H[2],x,y)}}
+  for(let x=4;x<18;x+=2) P(H[3],x,1+(x%4?1:0),1,2);
+  for(const x of [5,9,15,18]){P(H[2],x,13,3,4);P(H[3],x,16,3,1)}
+  P(H[1],20,6,5,6);P(H[0],20,6,4,1);P(H[3],24,9,1,2);P('#ffd257',21,7,2,1);P('#efe2c4',22,11,1,3);P('#efe2c4',24,11,1,2)});
+function drawBeast(u){
+  if(!BEAST) BEAST=beastArt(); const f=u.face<0?-1:1, walk=u.path&&u.pi<u.path.length, b=walk?Math.abs(Math.sin(G.time*8))*2:0;
+  ctx.fillStyle='rgba(12,16,30,.36)';ctx.beginPath();ctx.ellipse(u.x+5,u.y+9,26,8,0,0,7);ctx.fill();
+  ctx.save();ctx.imageSmoothingEnabled=false;ctx.translate(u.x,u.y-12-b);ctx.scale(f,1);ctx.drawImage(BEAST,-28,-20,56,40);ctx.restore();
+  drawHp(u.x,u.y-42,40,u.hp/u.maxHp);
+}
+function plate(t,x,y,col){const z=Math.round(clamp(12/cam.z,13,20)); ctx.font='700 '+z+'px sans-serif';ctx.textAlign='center';ctx.textBaseline='middle';const w=ctx.measureText(t).width/2+6,cx=clamp(x,w+2,WW-w-2);ctx.fillStyle='rgba(21,16,15,.78)';ctx.fillRect(cx-w,y-z*.7,w*2,z*1.4);ctx.fillStyle=col;ctx.fillText(t,cx,y+1)}
+const RELIC_RGB=['77,179,255','229,87,77'];
+function pgGround(){
+  const C=G.cards, R=C.rules, t=CALM.matches?0:G.time;
+  if(C.relic){const Q=C.relic,x=Q.x,y=Q.y,c=Q.o<0?'239,226,196':RELIC_RGB[Q.o],a=.5+.2*Math.sin(t*2.4);
+    ctx.strokeStyle=`rgba(${c},${a})`;ctx.lineWidth=3;ctx.setLineDash([9,7]);ctx.beginPath();ctx.arc(x,y,PGT.relic.r,0,7);ctx.stroke();ctx.setLineDash([]);
+    ctx.fillStyle=`rgba(${c},.16)`;ctx.beginPath();ctx.arc(x,y,PGT.relic.r,0,7);ctx.fill()}
+  if(C.echo) for(const e of C.echo){const k=1-clamp((e.t-G.time)/PGT.echo,0,1),r=pgSpell(e.c)?PG_CARDS[e.c.k].r:16;ctx.fillStyle=`rgba(229,87,77,${.12+.2*k})`;ctx.beginPath();ctx.arc(e.x,e.y,r*(1.6-.6*k),0,7);ctx.fill();ctx.strokeStyle=`rgba(255,138,106,${.6+.4*k})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(e.x,e.y,r*(1.6-.6*k),0,7);ctx.stroke()}
+}
+function pgAir(){
+  const C=G.cards, R=C.rules, t=CALM.matches?0:G.time;
+  if(C.relic){const Q=C.relic,x=Math.round(Q.x),y=Math.round(Q.y),c=Q.o<0?'#efe2c4':TEAM[Q.o].hi,b=Q.o<0?'#ad906e':TEAM[Q.o].body,lift=Math.round(Math.sin(t*1.8)*2);      // the singing stone, lit in its holder's colour
+    ctx.fillStyle='rgba(12,16,30,.4)';ctx.fillRect(x-14,y+8,32,6);R4(INK,x-12,y-28-lift,24,36);R4(b,x-10,y-26-lift,20,32);R4(c,x-10,y-26-lift,6,32);R4('#ffffff',x-8,y-20-lift,2,10);R4(INK,x-8,y-34-lift,16,6);R4(c,x-6,y-32-lift,12,6);R4('#ffffff',x+2,y-12-lift,4,2);R4('#ffffff',x+4,y-6-lift,2,6)}
+  if(R.night){                                            // dusk over the board, and a warm pool of light at every building
+    if(!GLOW){GLOW=document.createElement('canvas');GLOW.width=GLOW.height=64;const g=GLOW.getContext('2d'),q=g.createRadialGradient(32,32,2,32,32,32);q.addColorStop(0,'rgba(255,190,96,.62)');q.addColorStop(.45,'rgba(255,160,70,.24)');q.addColorStop(1,'rgba(255,150,60,0)');g.fillStyle=q;g.fillRect(0,0,64,64)}
+    ctx.fillStyle='rgba(8,12,44,.43)';ctx.fillRect(-FM*2,-FMT*2,WW+FM*4,WH+(FMT+FMB)*2);ctx.imageSmoothingEnabled=true;ctx.globalCompositeOperation='lighter';
+    for(const b of G.ents) if(b.kind==='bld'&&!b.dead){const r=pgGun(b)?pgGun(b).range*.62:90;ctx.drawImage(GLOW,b.x-r,b.y-r-10,r*2,r*2)}
+    ctx.globalCompositeOperation='source-over'}
+  if(R.knit) for(const b of G.ents) if(b.kind==='bld'&&b.pg!=='post'&&R.knit[b.owner]&&b.hp<b.maxHp&&G.time-b.lastHit>PGT.knitWait) for(let i=0;i<5;i++){const k=(t*.7+i*.23)%1;ctx.fillStyle=`rgba(123,214,107,${.9-k*.8})`;ctx.fillRect(Math.round(b.x-b.w*12+i*b.w*6),Math.round(b.y+b.h*12-k*50),4,4)}
+  if(R.crumble&&C.extra) for(const b of G.ents) if(b.kind==='bld'&&b.pg!=='post'&&!b.dead){const n=9+Math.round((1-b.hp/b.maxHp)*14), top=b.ty*T-BLD_TOP[b.type]*1.4, foot=(b.ty+b.h)*T;      // stones and dust come down, more of them the nearer it is to falling
+    for(let i=0;i<n;i++){const k=(t*.7+fhash(i,b.id))%1,x=Math.round(b.tx*T-8+fhash(i+17,b.id)*(b.w*T+16)),z=6+i%3*2;R4(INK,x-1,Math.round(top+k*(foot-top))-1,z+2,z+1);R4(i%2?'#d7c39a':'#ad906e',x,Math.round(top+k*(foot-top)),z,z-1)}
+    ctx.fillStyle='rgba(215,195,154,.5)';for(let i=0;i<4;i++){const k=(t*.5+i*.27)%1;ctx.beginPath();ctx.arc(b.tx*T+(i+.5)*b.w*T/4,foot-k*8,5+k*11,0,7);ctx.fill()}}
+  if(C.boss){const B=C.boss,u=B.id!=null?G.byId.get(B.id):null; if(u&&seeAt(u.x,u.y)) plate(B.def.name,u.x,u.y-70,'#ffb3a8');
+    if(B.tell){const q=B.tell,k=1-clamp((q.t-G.time)/PGT.tell,0,1),r=PG_CARDS.fire.r;ctx.strokeStyle='rgba(255,154,60,.95)';ctx.lineWidth=3;ctx.setLineDash([10,6]);ctx.beginPath();ctx.arc(q.x,q.y,r,0,7);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='rgba(229,87,77,.28)';ctx.beginPath();ctx.arc(q.x,q.y,r*k,0,7);ctx.fill()}
+    for(const q of B.rise){ctx.strokeStyle='rgba(255,138,106,.8)';ctx.lineWidth=2;ctx.beginPath();ctx.arc(q.x,q.y,14,0,7);ctx.stroke()}}
+}
+function pgToast(e){
+  toast(e.k==='relic'?(e.o===0?'You hold the singing stone: more Rally':'Red holds the singing stone'):e.k==='beast'?'The beast comes out of the river':e.k==='felled'?(e.o===0?'You felled the beast: '+PGT.beast.rally+' Rally':'Red felled the beast'):
+    e.k==='turn'?'Red changes its plan'+(e.say?': '+e.say:''):e.k==='bell'?'One minute left. If buildings are level at the bell, red has held':e.say||'');
+}
 function drawUnit(u,selected){
   hearUnit(u);
-  if(u.frozen&&u.frozen>G.time){drawUnitInner(u,selected);    // frozen by Frost: an icy ring and a pale wash
+  if(u.type==='pg_beast'){drawBeast(u); if(!(u.frozen&&u.frozen>G.time)) return}
+  if(u.frozen&&u.frozen>G.time){if(u.type!=='pg_beast')drawUnitInner(u,selected);    // frozen by Frost: an icy ring and a pale wash
     const r=u.r+5;ctx.fillStyle='rgba(159,220,255,.28)';ctx.beginPath();ctx.arc(u.x,u.y-4,r+3,0,7);ctx.fill();
     ctx.strokeStyle='rgba(223,244,255,.95)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(u.x,u.y-4,r+3,0,7);ctx.stroke();return}
   drawUnitInner(u,selected);
@@ -2677,6 +2924,7 @@ function render(){
     if(c>a&&d>b){ctx.imageSmoothingEnabled=false;ctx.drawImage(terrainCv,a/2+F.ox,b/2+F.oy,(c-a)/2,(d-b)/2,a,b,c-a,d-b)}}
   fieldWater();
   if(G.td) drawGate();
+  if(G.cards&&G.cards.rules) pgGround();
   const sel=new Set(ui.sel), fog=fogOn();
   const tx0=Math.max(0,(x0/T|0)-1),tx1=Math.min(MW-1,(x1/T|0)+1),ty0=Math.max(0,(y0/T|0)-1),ty1=Math.min(MH-1,(y1/T|0)+1);
   const vis=e=>e.x>x0-80&&e.x<x1+80&&e.y>y0-80&&e.y<y1+80;
@@ -2744,6 +2992,7 @@ function render(){
     ctx.imageSmoothingEnabled=false;
   }
   drawCovered(us,bs,sel); fieldLife(x0,y0,x1,y1);
+  if(G.cards&&G.cards.rules) pgAir();
   // over the fog: rally lines, order pings and the building footprint
   for(const id of ui.sel){const b=G.byId.get(id); if(b&&b.kind==='bld'&&b.owner===0&&b.rally){ctx.strokeStyle='#9cff8a99';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.rally.x,b.rally.y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#9cff8a';ctx.beginPath();ctx.arc(b.rally.x,b.rally.y,5,0,7);ctx.fill()}}
   for(const f of G.fx) if(f.k==='ping'){const a=clamp(f.t/0.45,0,1);ctx.strokeStyle=`rgba(${f.col},${a})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(f.x,f.y,6+(1-a)*16,0,7);ctx.stroke()}
@@ -3307,14 +3556,14 @@ const BUILD='22 Dec 16:10';   // stamped at release; shown on the menu page only
    straight on its deck screen, whose Back goes to level select. */
 function startScreen(){ if(ui.pgLaunch) freePlay(); else menuPage() }
 const pageHead=(title,back)=>{const n=title.replace(/&[a-z]+;/g,'x').length;   // a long title gets smaller type, so it stays on its banner
-  return `<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz"${n>13?` style="font-size:${n>20?13:15}px"`:''}>${title}</h1></div>`};
+  return `<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz"${n>13?` style="font-size:${n>27?10.5:n>23?12:n>15?13:15}px"`:''}>${title}</h1></div>`};
 function bindBack(){$('ovCard').classList.add('page');      // a full-height card, so Back is always in the same place
   const b=$('pBack');if(b)b.onclick=menuPage;
   if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()}}
 // the leader line on the menu page: who leads your troops, from walletUi's ui.leader (set when the wallet's heroes arrive)
 function leaderLine(){
-  const L=ui.leader; if(!HD) return '';
-  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span>Leader: <b>#${L.num} · ${CLS_NAME[L.cls]}</b></span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
+  const L=ui.leader, climb=ladderLoad().climb; if(!HD) return '';
+  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span><span class="only-wide">Leader: </span><b>#${L.num} · ${CLS_NAME[L.cls]}</b>${climb?` · Climb: <b>floor ${climb}</b>`:''}</span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
 }
 function menuPage(){
   ui.page='menu';
@@ -3527,8 +3776,9 @@ function bindHud(){
     if(type==='over'&&G.cards) pgEndCard(e)
     else if(type==='over'&&G.wb){ui.wbAim=null;hearEnd(e.winner===0,e.how);wbEnd(e)}
     else if(type==='wb') wbToast(e);
+    else if(type==='pg') pgToast(e);
     else if(type==='death'&&G.wb&&e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero) toast((e.heroNum?'#'+e.heroNum:'Your captain')+' has fallen');
-    else if(type==='extra') toast('Level at '+mmss(pgClock().len)+'. Extra time: the first building to fall decides, then health');
+    else if(type==='extra') toast('Level at '+mmss(pgClock().len)+'. Extra time: '+(G.cards.rules&&G.cards.rules.crumble?'the walls are crumbling, and ':'')+'the first building to fall decides'+(G.cards.rules&&G.cards.rules.crumble?'':', then health'));
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
     else if(type==='over'&&ui.camp){hearEnd(e.winner===0);campEnd(e)}
@@ -3584,13 +3834,13 @@ const pgSub=c=>c.k==='hero'?CLS_NAME[c.cls]+(c.cls==='P'?' · as a Mage':c.cls==
 
 // the deck screen, inside the start card
 function pgDeckHtml(){
-  const d=pgDeckState(), pool=pgPool(), slots=pgSlots(), n=pgDeckSize(d);
+  const d=pgDeckState(), pool=pgPool(), slots=pgSlots(), n=pgDeckSize(d), F=ui.pgDeckFor&&ui.pgDeckFor.id!=null, heroCost=F&&ladderRules(ladderDef(ui.pgDeckFor.id),ladderLoad()).feast?PGT.feast:PG_CARDS.hero.cost;
   const heroes=pool.length?pool.map(h=>`<button class="tile${h.play?' play':''}${d.heroes.includes(h.slot)?' on':''}" data-h="${h.slot}" title="#${HD.num[h.slot]} ${CLS_NAME[HD.cls[h.slot]]}" style="${tileCss(h.slot,52)}"></button>`).join(''):'<p class="note">No heroes to pick.</p>';
   const row=k=>{const c=PG_CARDS[k];return `<div class="pgrow">${pic(pgIcon({k}))}<span><b>${c.name}</b> <i>${c.cost} Rally</i><br><small>${c.note}</small></span>
     <button class="pgm" data-k="${k}" data-v="-1" ${d.plain[k]<=0?'disabled':''}>−</button><b class="pgn">${d.plain[k]}</b><button class="pgm" data-k="${k}" data-v="1" ${d.plain[k]>=PG.copies||n>=PG.deck?'disabled':''}>+</button></div>`};
   const why=pgDeckWhy(d);
   return `<h3 class="cz" style="margin:12px 0 6px">Your deck · ${n} of ${PG.deck}</h3>
-  <p class="note"><span class="only-wide">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs 5 Rally. The rest of the deck is plain cards and spells, at most ${PG.copies} of each, with at least ${PG_MIN_TROOPS} troop cards in all (heroes count; a watch post and spells do not).</span><span class="only-narrow">Up to ${slots} ${slots===1?'hero':'heroes'} (${d.heroes.length} picked), 5 Rally each. At most ${PG.copies} of any other card, and at least ${PG_MIN_TROOPS} troop cards.</span></p>
+  <p class="note"><span class="only-wide">Heroes: pick up to ${slots} (${d.heroes.length} picked). Each fights as a stronger troop of its class and costs ${heroCost} Rally. The rest of the deck is plain cards and spells, at most ${PG.copies} of each, with at least ${PG_MIN_TROOPS} troop cards in all (heroes count; a watch post and spells do not).</span><span class="only-narrow">Up to ${slots} ${slots===1?'hero':'heroes'} (${d.heroes.length} picked), ${heroCost} Rally each. At most ${PG.copies} of any other card, and at least ${PG_MIN_TROOPS} troop cards.</span></p>
   <div class="pgheroes">${heroes}</div><div class="pgplain">${PG_PLAIN.map(row).join('')}</div>
   <h3 class="cz" style="margin:12px 0 6px">Spells</h3><p class="note" style="margin-top:0">A spell lands anywhere on the board, acts once and leaves nothing behind.</p>
   <div class="pgplain">${PG_SPELLS.map(row).join('')}</div>
@@ -3637,10 +3887,10 @@ function pgFit(){
 let pgSig='',pgHandTop=-1,pgScoreSig='';
 const PG_HP_SHOW=30;                // seconds before the end when the health bars appear, if the building counts are level
 // when this match's clock runs out (len), and when its extra time does (end); a ladder level may shorten both
-function pgClock(R){R=R||G&&G.cards&&G.cards.rules;const len=R&&R.len||PG.len;return {len,end:len+(R&&R.extra!=null?R.extra:PG.extra)}}
+function pgClock(R){R=R||G&&G.cards&&G.cards.rules;const len=R&&R.len||PG.len;return {len,end:len+pgExtra(R)}}
 // the goal in one line, as this match plays
 function pgGoal(R){const {len,end}=pgClock(R||{});
-  return R&&R.firstBlood?'Fell any red building before you lose one.':R&&R.bareKeeps?'Fell the Keep to win at once. If both still stand at '+mmss(end)+', the healthier one wins.':
+  return R&&R.siege?'Have more buildings standing at '+mmss(len)+', or fell the Keep. Level is not enough.':R&&R.firstBlood?'Fell any red building before you lose one.':R&&R.bareKeeps?'Fell the Keep to win at once. If both still stand at '+mmss(end)+', the healthier one wins.':
     'Have more buildings standing at '+mmss(len)+'. Fell the Keep to win at once.'}
 function pgHud(){
   const C=G.cards,S=C.side[0],{len,end}=pgClock();
@@ -3659,7 +3909,7 @@ function pgHud(){
   const key=c=>c?c.k+(c.slot!=null?c.slot:''):'';
   const sig=S.hand.map(key).join(',')+'|'+key(S.queue[0]);
   if(sig!==pgSig){
-    pgSig=sig;
+    pgSig=sig; $('pgCards').classList.toggle('three',S.hand.length===3);
     $('pgCards').innerHTML=S.hand.map((c,i)=>`<button class="pgc${c.k==='hero'?' hero':''}" data-i="${i}"><span class="cost">${pgCostOf(c)}</span>${pic(pgIcon(c))}<b>${pgName(c)}</b><small>${c.k==='hero'?CLS_NAME[c.cls]:PG_CARDS[c.k].note}</small><em></em></button>`).join('');
     const nx=S.queue[0]; $('pgNext').innerHTML=nx?`<small>Next</small>${pic(pgIcon(nx))}<b>${pgName(nx)}</b><span class="cost">${pgCostOf(nx)}</span>`:'';
     const hb=$('pgHand').getBoundingClientRect(); if(hb.top!==pgHandTop){pgHandTop=hb.top;pgFit()}   // the hand's height settles once its cards are in
@@ -3737,17 +3987,18 @@ function pgEndCard(e){
   const {len,end}=pgClock();
   const how={keep:mine?'The red Keep has fallen.':'Your Keep has fallen.',
     time:(mine?'You':'Red')+' had more buildings standing at '+mmss(len)+'.',
-    extra:(mine?'Red':'You')+' lost the first building in extra time.',
+    extra:(mine?'Red':'You')+' lost the first building in extra time.',held:'Level on buildings at '+mmss(len)+', and red has held.',
     health:W<0?'Level on buildings and on their health at '+mmss(end)+'.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at '+mmss(end)+'.'}[e.how]||'';
   const L=ui.pgLaunch, again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`, cont=L&&L.onEnd?'<button class="go" id="go3">Continue</button>':'';
   const lad=ui.pgLadder&&ui.pgLadder.id!=null?ui.pgLadder.id:null;
   if(lad!=null){                                         // a ladder level: record it, announce what was found, offer the next
-    const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
+    const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=def.climb?(mine?climbId(def.climb+1):null):mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
     const fb={first:(mine?'Red':'You')+' lost the first building.'}[e.how];
-    showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,fb||how,(next?'<button class="go" id="lNext">Next level</button>':'')+again+'<button class="go" id="lLad">Ladder</button><button class="go" id="go2">Main menu</button>',found);
+    const best=def.climb?ladderLoad().climb:0;
+    showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,(def.climb?'Floor '+def.climb+' · '+(ui.climbBest?'your best':best?'your best is '+best:'not climbed yet')+'. ':'')+(fb||how),(next?`<button class="go" id="lNext">Next ${def.climb?'floor':'level'}</button>`:'')+again+`<button class="go" id="lLad">${def.climb?'The Climb':'Ladder'}</button><button class="go" id="go2">Main menu</button>`,found);
     if(next) $('lNext').onclick=()=>{ui.started=false;deckPage({id:next})};
     $('go').onclick=()=>{ladderBoot((Math.random()*1e6)|0,lad);ui.started=true;hideCard()};
-    $('lLad').onclick=()=>{ui.started=false;ui.mode='cards';freePlay()};
+    $('lLad').onclick=()=>{ui.started=false;ui.mode='cards';if(def.climb)climbPage();else freePlay()};
     $('go2').onclick=mainMenu;
     return;
   }
@@ -3756,6 +4007,8 @@ function pgEndCard(e){
   $('go2').onclick=()=>{if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()};
   if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
 }
+// every twist the open levels use, once each, in the words of the deck page
+const helpTwists=()=>{const seen=new Set(), out=[]; for(const L of LADDER){const R=ladderRules(L,{}); for(const k of ladderTwists(R)){const n=twistText(k,0,R), id=k==='boss'?R.boss.name:n; if(seen.has(id)) continue; seen.add(id); out.push('<i>'+(k==='boss'?'Boss':n)+'.</i> '+twistText(k,1,R))}} return out.join('<br>')};
 const helpPg=()=>{const {len,end}=pgClock({}), S=PG_SPELLS.map(k=>PG_CARDS[k]);
 return `<ul>
 <li><b>Goal:</b> ${pgGoal()}</li>
@@ -3766,6 +4019,8 @@ return `<ul>
 <li><b>Buildings:</b> each side has two towers and a Keep. The Keep only starts shooting once one of its towers falls or it is hit.</li>
 <li><b>Deck:</b> ${PG.deck} cards: your heroes, plain troops, watch posts and spells; at most ${PG.copies} of each, and at least ${PG_MIN_TROOPS} troop cards. You hold ${PG.hand}; the next card is shown, and a played card goes to the back.</li>
 <li><b>The ladder:</b> under Free play, ${LADDER.length} levels, each a different opponent and some with a twist; win one to open the next. ${SECRETS.length} more are hidden, and are found by how you play.</li>
+<li><b>The Endless Climb:</b> opens on the ladder page once level ${LADDER_TIER} is won. Floors without end, each a little harder and the same for every player: a boss on every tenth, a landing on every fifth between. A lost floor can be tried again at once.</li>
+<li><b>Twists:</b> a level’s page says which it has.<br>${helpTwists()}</li>
 ${HELP_SAVE}
 </ul>`};
 
@@ -3796,7 +4051,7 @@ const BONUS=[
   {after:12,name:'Last Stand',     game:'td',   level:'hard',  seed:5404}
 ];
 ui.supplies={towers:0,heroSlots:1};   // what a bonus level gives you to spend: free towers in tower defence, hero slots in The Gauntlet (the Gold side comes later)
-const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard'};
+const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',master:'Master'};
 const campKey='ddwc.campaign';
 function campLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(campKey)||'null')}catch(_){p=null}
   if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(n=>Number.isInteger(n)&&n>=1&&n<=CAMPAIGN.length):[]; p.bonus=Array.isArray(p.bonus)?p.bonus.filter(n=>Number.isInteger(n)):[]; return p}
@@ -3893,67 +4148,152 @@ function campEnd(e){
 }
 
 /* ---------- The Gauntlet ladder (part of 9) ----------
-   Twelve levels in the open and eight hidden ones. Each is one row: the opponent's strength (opp) and deck theme (deck, see
-   pgThemeDeck), the rules it changes (rules, see pgNewGame), how many hero cards the player may bring (slots, never more than
+   Two tiers of open levels, a boss closing each stretch of the second, and hidden ones. Each is one row, and every number a level has is in its row: the opponent's
+   strength (opp: easy, normal, hard or master, see PG_AI) and deck theme (deck, see pgThemeDeck), the rules it changes (rules,
+   see pgNewGame; tough is the health of [your, red's] buildings, 1 being the usual), how many hero cards the player may bring (slots, never more than
    ui.heroSlots), and an optional fixed deck the level hands the player (fixed). A hidden level is found by doing something in an
    open level (found: the test, run on the match's own state at its end); the ladder shows only how many have been found until
    then, and once found the level's card says how. Winning a level opens the next. Progress: one key, ddwc.ladder. */
 const PG_MIX=['warrior','marksman','goblins','mage','post','warrior','marksman'];
 const LADDER=[
-  {id:1, name:'The Sparring Yard', opp:'easy',  deck:{heroes:1,plain:PG_MIX}, about:'A mixed deck with one hero.'},
-  {id:2, name:'Goblin Tide',       opp:'easy',  deck:{heroes:1,plain:['goblins','goblins','goblins','goblins','goblins','warrior','marksman']}, rules:{tough:[1,0.85]}, about:'Goblins and more goblins, and one hero.'},
-  {id:3, name:'The Long Bows',     opp:'normal',deck:{heroes:0,plain:['marksman','marksman','marksman','marksman','post','post','post','warrior']}, rules:{tough:[1,0.9]}, about:'Marksmen and watch posts.'},
-  {id:4, name:'Quick Coin',        opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,tough:[1,0.6]}, about:'A mixed deck with one hero.'},
-  {id:5, name:'The Mage Court',    opp:'normal',deck:{heroes:2,cls:'MP',plain:['mage','mage','mage','warrior','marksman','goblins']}, rules:{tough:[1,1.1]}, about:'Mages, and two mage heroes.'},
-  {id:6, name:'One Bridge',        opp:'normal',deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','marksman','marksman','goblins']}, rules:{oneBridge:0,tough:[1,0.7]}, about:'Warriors and marksmen.'},
-  {id:7, name:'Bare Keeps',        opp:'normal',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true}, about:'A mixed deck with two heroes.'},
-  {id:8, name:'Fog on the River',  opp:'hard',  deck:{heroes:2,plain:PG_MIX}, rules:{fog:true,tough:[1,0.7]}, about:'A mixed deck with two heroes.'},
-  {id:9, name:'The Iron Wall',     opp:'hard',  deck:{heroes:1,plain:['post','post','post','warrior','warrior','marksman','marksman']}, rules:{tough:[1,1.3]}, about:'Watch posts behind tougher walls.'},
-  {id:10,name:'First Blood',       opp:'normal',deck:{heroes:1,plain:['goblins','goblins','goblins','marksman','marksman','marksman','warrior']}, rules:{firstBlood:true,tough:[1,0.87]}, about:'Goblins and marksmen.'},
-  {id:11,name:'The Champions',     opp:'hard',  deck:{heroes:4,plain:['warrior','marksman','goblins','mage']}, rules:{tough:[1,1.05]}, about:'Four heroes and few plain cards.'},
-  {id:12,name:'The Warden',        opp:'hard',  deck:{heroes:3,plain:PG_MIX}, rules:{warden:true,tough:[1,0.7]}, about:'A mixed deck with three heroes.'},
+  {id:1, name:'The Sparring Yard', opp:'easy',   deck:{heroes:1,plain:PG_MIX}, about:'A mixed deck with one hero.'},
+  {id:2, name:'Goblin Tide',       opp:'easy',   deck:{heroes:1,plain:['goblins','goblins','goblins','goblins','goblins','warrior','marksman']}, rules:{tough:[1,0.65]}, about:'Goblins and more goblins, and one hero.'},
+  {id:3, name:'The Long Bows',     opp:'normal', deck:{heroes:0,plain:['marksman','marksman','marksman','marksman','post','post','post','warrior']}, rules:{tough:[1,0.75]}, about:'Marksmen and watch posts.'},
+  {id:4, name:'Quick Coin',        opp:'hard',   deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,tough:[0.9,0.6]}, about:'A mixed deck with one hero.'},
+  {id:5, name:'The Mage Court',    opp:'hard',   deck:{heroes:2,cls:'MP',plain:['mage','mage','mage','warrior','marksman','goblins']}, rules:{tough:[0.65,0.95]}, about:'Mages, and two mage heroes.'},
+  {id:6, name:'One Bridge',        opp:'hard',   deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','marksman','marksman','goblins']}, rules:{oneBridge:0,tough:[0.7,0.7]}, about:'Warriors and marksmen.'},
+  {id:7, name:'Bare Keeps',        opp:'hard',   deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,tough:[0.4,0.4]}, about:'A mixed deck with two heroes.'},
+  {id:8, name:'Fog on the River',  opp:'hard',   deck:{heroes:2,plain:PG_MIX}, rules:{fog:true,tough:[0.6,0.75]}, about:'A mixed deck with two heroes.'},
+  {id:9, name:'The Iron Wall',     opp:'hard',   deck:{heroes:1,plain:['post','post','post','warrior','warrior','marksman','marksman']}, rules:{tough:[0.6,1.15]}, about:'Watch posts behind tougher walls.'},
+  {id:10,name:'First Blood',       opp:'hard',   deck:{heroes:1,plain:['goblins','goblins','goblins','marksman','marksman','marksman','warrior']}, rules:{firstBlood:true,rally:[0,2],tough:[0.8,0.5]}, about:'Goblins and marksmen.'},
+  {id:11,name:'The Champions',     opp:'master', deck:{heroes:4,plain:['warrior','marksman','goblins','mage']}, rules:{rally:[0,2],tough:[0.8,0.65]}, about:'Four heroes and few plain cards.'},
+  {id:12,name:'The Warden',        opp:'hard',   deck:{heroes:3,plain:PG_MIX}, rules:{warden:true,tough:[0.65,0.55]}, about:'A mixed deck with three heroes.'},
   // the spell levels: the opponent carries spells; so may you
-  {id:13,name:'The Burning Field', opp:'normal',deck:{heroes:1,plain:['fire','fire','goblins','goblins','warrior','marksman','mage']}, rules:{tough:[1,0.9]}, about:'Two Fire spells behind goblins and a mixed line. Keep your troops apart.'},
-  {id:14,name:'The Menders',       opp:'hard',  deck:{heroes:1,cls:'WGB',plain:['mend','mend','warrior','warrior','warrior','marksman','goblins']}, rules:{tough:[1,0.65]}, about:'Warriors and a warrior hero, kept on their feet by two Mend spells.'},
-  {id:15,name:'The Frozen Ford',   opp:'normal',deck:{heroes:1,plain:['frost','frost','warrior','marksman','marksman','goblins','mage']}, rules:{oneBridge:1}, about:'Two Frost spells waiting at the one open bridge.'},
-  {id:16,name:'The Arcane Court',  opp:'hard',  deck:{heroes:2,plain:['fire','mend','frost','warrior','marksman','mage']}, rules:{tough:[1,1.7]}, about:'Fire, Mend and Frost, and two heroes.'}
+  {id:13,name:'The Burning Field', opp:'master', deck:{heroes:1,plain:['fire','fire','goblins','goblins','warrior','marksman','mage']}, rules:{tough:[0.95,0.7]}, about:'Two Fire spells behind goblins and a mixed line. Keep your troops apart.'},
+  {id:14,name:'The Menders',       opp:'master', deck:{heroes:1,cls:'WGB',plain:['mend','mend','warrior','warrior','warrior','marksman','goblins']}, rules:{rally:[0,1],tough:[0.75,0.65]}, about:'Warriors and a warrior hero, kept on their feet by two Mend spells.'},
+  {id:15,name:'The Frozen Ford',   opp:'master', deck:{heroes:1,plain:['frost','frost','warrior','marksman','marksman','goblins','mage']}, rules:{oneBridge:1,rally:[0,3],tough:[0.4,0.55]}, about:'Two Frost spells waiting at the one open bridge.'},
+  {id:16,name:'The Arcane Court',  opp:'master', deck:{heroes:2,plain:['fire','mend','frost','warrior','marksman','mage']}, rules:{rally:[0,1],tough:[0.6,0.9]}, about:'Fire, Mend and Frost, and two heroes.'},
+  // the second tier: new ground, a boss at 20, 25 and 30. The twists' own numbers are in PGT; red's strength is flow and might
+  {id:17,name:'The Third Bridge',  opp:'hard',   deck:{heroes:1,plain:PG_MIX}, rules:{board:'three',tough:[0.55,0.65]}, about:'Someone has built a bridge that leads straight to the Keep.'},
+  {id:18,name:'Lanterns Out',      opp:'hard',   deck:{heroes:1,plain:['warrior','warrior','marksman','marksman','goblins','mage','post']}, rules:{night:true,tough:[0.6,1.05]}, about:'They march by night, when the towers can hardly see.'},
+  {id:19,name:'Where the River Thins',opp:'master', deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','mage','goblins','frost']}, rules:{board:'ford',tough:[0.5,0.65]}, about:'No bridges at all. Everyone gets their feet wet in the same place.'},
+  {id:20,name:'The Kindler',       opp:'hard',   deck:{heroes:1,cls:'MP',plain:['fire','fire','frost','warrior','marksman','goblins','mage']}, rules:{tough:[0.8,0.5],boss:{name:'Ashka the Kindler',cls:'M',hp:2.2,dmg:1.3,trick:'fire',first:15,every:20}}, about:'She burns whatever stands too close together.'},
+  {id:21,name:'The Beast of the Narrows',opp:'master', deck:{heroes:1,plain:PG_MIX}, rules:{beast:1,rival:0.2,tough:[0.75,0.85]}, about:'It was here before the towers were, and it likes neither of you.'},
+  {id:22,name:'Empty Sleeves',     opp:'master', deck:{heroes:1,plain:PG_MIX}, rules:{hand:3,flow:[1,1.1],rival:0.2,tough:[0.9,0.7]}, about:'Three cards in hand. Choose the one you can live without.'},
+  {id:23,name:'Ten Thousand Feet', opp:'master', deck:{heroes:0,plain:['goblins','goblins','goblins','goblins','goblins','goblins','warrior','mage']}, rules:{board:'three',quick:true,flow:[1,1.1],rival:0.2,tough:[0.5,0.4]}, about:'You will hear them before you see them.'},
+  {id:24,name:'The Patient Wall',  opp:'hard',   deck:{heroes:1,plain:['post','post','post','marksman','marksman','warrior','mage']}, rules:{knit:[0,5],siege:true,turtle:true,flow:[1,1.13],rival:0.2,tough:[0.95,0.67]}, about:'He does not need to win. He only needs you to run out of time.'},
+  {id:25,name:'Harrow Comes Back', opp:'hard',   deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','marksman','goblins','mend']}, rules:{rival:0.3,tough:[0.9,0.65],boss:{name:'Old Harrow',cls:'W',hp:1.6,dmg:1.4,trick:'back',out:30,back:60}}, about:'They have buried him four times.'},
+  {id:26,name:'The Singing Stone', opp:'master', deck:{heroes:2,plain:PG_MIX}, rules:{board:'three',relic:true,flow:[1,1.1],might:2,rival:0.2,tough:[0.75,1]}, about:'Stand by it and it sings to you. Leave, and it sings to them.'},
+  {id:27,name:'What the Valley Answers',opp:'normal', deck:{heroes:1,plain:PG_MIX}, rules:{echo:true,flow:[1,0.55],rival:0.4,tough:[0.8,0.85]}, about:'Every card you play is played back at you.'},
+  {id:28,name:'The Long Table',    opp:'hard',   deck:{heroes:4,plain:['goblins','fire']}, slots:8, rules:{feast:true,rival:0.6,tough:[0.8,0.7]}, about:'Every hero in the land has a seat tonight, and none of them came to eat.'},
+  {id:29,name:'The Second Face',   opp:'master', deck:{heroes:2,plain:['warrior','warrior','marksman','marksman','post','post']}, rules:{night:true,rival:0.3,tough:[0.8,0.85],turn:{heroes:3,plain:['goblins','goblins','goblins','fire','mage'],say:'heroes and goblins now'}}, about:'Break his wall and you will meet the other man.'},
+  {id:30,name:'The Pale Queen',    opp:'hard',   deck:{heroes:2,plain:['warrior','warrior','marksman','mage','frost','fire']}, last:true, rules:{crumble:true,rival:0.15,tough:[0.85,0.9],boss:{name:'The Pale Queen',cls:'M',hp:2.4,dmg:1.6,trick:'raise',every:6,wake:0.5}}, about:'Nothing that falls in her valley stays down.'}
 ];
 const LADDER_FIRST=12;                                     // The Long Night asks for the first twelve levels, before the spells
 // the hidden levels, in the order of this table; found(x) gets the end of an open-level match (see ladderFacts)
 const SECRETS=[
   {id:'king',     name:'The Goblin King',   how:'Won Goblin Tide without losing a building.',
    found:x=>x.won&&x.id===2&&x.keptAll,
-   opp:'normal',deck:{heroes:1,king:true,plain:['goblins','goblins','goblins','goblins','goblins','goblins','goblins']}, rules:{quick:true,tough:[1,0.35]}, about:'Seven packs of goblins and the Goblin King himself, behind flimsy goblin walls.'},
+   opp:'master',deck:{heroes:1,king:true,plain:['goblins','goblins','goblins','goblins','goblins','goblins','goblins']}, rules:{quick:true,tough:[0.8,0.45]}, about:'Seven packs of goblins and the Goblin King himself, behind goblin walls.'},
   {id:'lightning',name:'Lightning Round',   how:'Won a ladder level in under 90 seconds.',
    found:x=>x.won&&x.time<90,
-   opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,firstBlood:true,len:60,extra:30}, about:'A 60-second match.'},
+   opp:'hard',deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,firstBlood:true,len:60,extra:30,tough:[0.5,0.5]}, about:'A 60-second match.'},
   {id:'commoners',name:'The Commoners’ War',how:'Won level 5 or later with no hero cards in your deck.',
    found:x=>x.won&&x.id>=5&&x.heroes.length===0,
-   opp:'normal',deck:{heroes:0,plain:['warrior','warrior','marksman','marksman','goblins','goblins','mage','post']}, slots:0,
+   opp:'master',deck:{heroes:0,plain:['warrior','warrior','marksman','marksman','goblins','goblins','mage','post']}, rules:{tough:[0.6,0.6]}, slots:0,
    fixed:['warrior','warrior','marksman','marksman','goblins','goblins','mage','post'], about:'No heroes on either side. Both decks are the same eight plain cards.'},
-  {id:'mirror',   name:'Mirror Match',      how:'Won a ladder level with a deck whose heroes were all of one class.',
-   found:x=>x.won&&x.heroes.length>0&&x.heroes.every(c=>c.cls===x.heroes[0].cls),
-   opp:'hard',mirror:true, about:'The opponent plays your exact deck.'},
+  {id:'mirror',   name:'Mirror Match',      how:'Won a level so even that building health had to decide it.',
+   found:x=>x.won&&x.how==='health',
+   opp:'master',mirror:true, rules:{tough:[0.8,0.8]}, about:'The opponent plays your exact deck.'},
   {id:'quiet',    name:'The Quiet Yard',    how:'Lost the same level three times in a row.',
-   found:x=>x.lost&&x.streak>=3,
+   found:x=>x.lost&&x.streak>=3&&!ladderDef(x.id).last,
    quiet:true, opp:'easy', about:'A gentle rematch. Win it and the level you were stuck on counts as won.'},
   {id:'night',    name:'The Long Night',    how:'Won the first twelve levels.',
    found:x=>x.won&&LADDER.filter(L=>L.id<=LADDER_FIRST).every(L=>x.p.won.includes(L.id)),
-   opp:'hard',deck:{heroes:3,plain:PG_MIX}, rules:{fog:true,oneBridge:1,tough:[1,0.6]}, about:'Fog and one bridge together, against three heroes.'},
-  {id:'glass',    name:'The Glass Keeps',   how:'Won First Blood with every one of your buildings at full health.',
-   found:x=>x.won&&x.id===10&&x.fullHealth,
-   opp:'normal',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,halfHp:true}, about:'Keeps only, and every building at half health.'},
-  {id:'warden2',  name:'The Last Warden',   how:'Won The Warden with four or more of your own heroes in your deck.',
-   found:x=>x.won&&x.id===12&&x.heroes.length>=4,
-   opp:'hard',deck:{heroes:4,plain:PG_MIX}, rules:{warden:true,keepHp:1.5,rally:[0,2],tough:[1,0.45]}, about:'Four heroes behind the Warden, a Keep tougher than its towers, and red starts with more Rally.'},
+   opp:'hard',deck:{heroes:3,plain:PG_MIX}, rules:{fog:true,oneBridge:1,tough:[0.6,0.8]}, about:'Fog and one bridge together, against three heroes.'},
+  {id:'glass',    name:'The Glass Keeps',   how:'Won First Blood with two of your buildings untouched.',
+   found:x=>x.won&&x.id===10&&x.untouched>=2,
+   opp:'master',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,halfHp:true}, about:'Keeps only, and every building at half health.'},
+  {id:'warden2',  name:'The Last Warden',   how:'Won The Warden without losing a building.',
+   found:x=>x.won&&x.id===12&&x.keptAll,
+   opp:'hard',deck:{heroes:4,plain:PG_MIX}, rules:{warden:true,keepHp:1.5,rally:[0,1],tough:[0.75,0.4]}, about:'Four heroes behind the Warden, a Keep tougher than its towers, and red starts with more Rally.'},
   // the two spell secrets
   {id:'winter',   name:'The Long Winter',   how:'Froze six or more enemy troops with one Frost.',
    found:x=>x.spells&&x.spells.frozeMax[0]>=6,
-   opp:'hard',deck:{heroes:2,plain:['frost','frost','warrior','warrior','marksman','marksman']}, rules:{fog:true,tough:[1,1]}, about:'Fog over the river, and an opponent that freezes as well as you do.'},
-  {id:'ash',      name:'The Ash Plain',     how:'Won a level with Fire felling ten or more enemy troops.',
-   found:x=>x.won&&x.spells&&x.spells.fireKills[0]>=10,
-   opp:'normal',deck:{heroes:1,plain:['fire','fire','goblins','goblins','mage','mage','marksman']}, rules:{quick:true,bareKeeps:true,tough:[1,1]}, about:'Keeps only, Rally twice as fast, and Fire on both sides.'}
+   opp:'master',deck:{heroes:2,plain:['frost','frost','warrior','warrior','marksman','marksman']}, rules:{fog:true,tough:[0.8,0.8]}, about:'Fog over the river, and an opponent that freezes as well as you do.'},
+  {id:'ash',      name:'The Ash Plain',     how:'Won a level with Fire felling twenty-five or more enemy troops.',
+   found:x=>x.won&&x.spells&&x.spells.fireKills[0]>=25,
+   opp:'master',deck:{heroes:1,plain:['fire','fire','goblins','goblins','mage','mage','marksman']}, rules:{quick:true,bareKeeps:true,tough:[0.4,0.4]}, about:'Keeps only, Rally twice as fast, and Fire on both sides.'},
+  // the second tier's
+  {id:'den',      name:'The Den',           how:'Felled the beast twice in one match, and won it.',
+   found:x=>x.won&&x.beast>=2,
+   opp:'master',deck:{heroes:1,plain:PG_MIX}, rules:{beast:3,tough:[0.8,0.7]}, about:'There was never only one.'},
+  {id:'hands',    name:'Bare Hands',        how:'Beat a boss with no spells in your deck.',
+   found:x=>x.won&&x.boss&&!x.cards.some(pgSpell),
+   opp:'hard',deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','marksman','goblins','goblins']}, rules:{bareKeeps:true,tough:[0.9,0.4],boss:{name:'The Red Champion',cls:'W',hp:1.3,dmg:1.2,trick:'back',out:20,back:50}}, about:'No towers, no tricks. He comes to your door and you go to his.'},
+  {id:'choir',    name:'The Choir of Stones',how:'Held the singing stone for a minute in one match.',
+   found:x=>x.relic>=60,
+   opp:'master',deck:{heroes:1,plain:PG_MIX}, rules:{board:'ford',relic:true,quick:true,tough:[0.6,0.8]}, about:'One ford, one stone, and Rally pouring in from everywhere.'},
+  {id:'moonless', name:'Moonless',          how:'Won a level by night without losing a building.',
+   found:x=>x.won&&x.night&&x.keptAll,
+   opp:'hard',deck:{heroes:2,plain:['marksman','marksman','marksman','warrior','warrior','goblins']}, rules:{night:true,fog:true,tough:[0.6,0.95]}, about:'No moon, no lanterns past the river. Listen.'},
+  {id:'straight', name:'The Straight Road', how:'Felled the red Keep with both its towers still standing.',
+   found:x=>x.won&&x.how==='keep'&&x.red===2,
+   opp:'master',deck:{heroes:2,plain:['warrior','warrior','marksman','goblins','goblins','mage']}, rules:{board:'three',bareKeeps:true,quick:true,tough:[0.3,0.3]}, about:'Three bridges and nothing in the way.'},
+  {id:'silence',  name:'Silence in the Valley',how:'Won What the Valley Answers without losing a building.',
+   found:x=>x.won&&x.id===27&&x.keptAll,
+   opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{echo:true,hand:3,flow:[1,0.45],tough:[0.9,0.7]}, about:'Say less.'},
+  // the climb's
+  {id:'meadow',   name:'The High Meadow',   how:'Won floor 10 of the Endless Climb, or a higher one, without losing a building.',
+   found:x=>x.won&&x.floor>=10&&x.keptAll,
+   opp:'master',deck:{heroes:3,plain:PG_MIX}, rules:{beast:2,relic:true,board:'ford'}, about:'Flowers, a stone that hums, and two things grazing that are not cattle.'},
+  {id:'clouds',   name:'Above the Clouds',  how:'Won floor 25 of the Endless Climb.',
+   found:x=>x.won&&x.floor>=25,
+   opp:'master',deck:{heroes:4,plain:['fire','frost','warrior','goblins']}, rules:{fog:true,feast:true,crumble:true}, slots:8, about:'From up here the whole valley is a rumour. They were waiting for you.'}
 ];
+/* ---------- The Endless Climb (part of 9) ----------
+   Floors without end, open once the first tier is won. A floor is worked out from its number alone, the opponent's cards and
+   the match's own chance included, so floor 23 is the same floor for everyone and every time. Every tenth floor has a boss and
+   every fifth between them is a landing, easier than its neighbours. Losing costs nothing: the floor can be tried again at once.
+   How hard it gets is all in CLIMB; what makes a deck, a twist or a boss easier (+) or harder (-) by itself is the number in its
+   row, in the same measure, and red is made that much stronger or weaker for it. */
+const CLIMB={
+  master:6,                                   // from this floor on the opponent is a Master; before it, Hard
+  s:n=>n<=24?n/6:4+(n-24)/12,                 // how strong red is on floor n: about 25 points of win rate for each 1, and slower from floor 24 on
+  rest:-0.8, boss:0.2,                        // a landing is this much weaker, a boss floor this much stronger
+  blue:s=>Math.max(0.5,0.95-0.035*s),         // your buildings' health, for strength s
+  red:s=>Math.min(1.8,0.6+0.05*s),            // red's buildings' health
+  flow:s=>1+0.027*s,                          // how fast red's Rally fills
+  might:s=>Math.max(0,(s-2)*0.85),            // red's troops: +5% damage and health each
+  heroes:s=>clamp(1+Math.floor(s/2),1,5),      // hero cards in red's deck
+  two:12,                                     // from this floor on, two twists on most floors
+  // a correction floor by floor, in tenths of the same measure, for the first sixty: each floor's cards are fixed, so some would be
+  // far easier or harder than their neighbours. Found by measuring. If a floor feels unfair, lower its number; too easy, raise it.
+  fix:[0,0,0,0,0,-14,-17,-9,-16,-30,12,-36,0,-44,-2,0,-3,-16,-6,-17,0,-3,-15,-2,-8,7,-9,-18,-2,-13,-9,24,5,-9,0,-10,-2,0,0,-22,-37,1,-9,-2,-5,-6,-23,-8,19,-4,-20,-10,3,0,-16,0,-23,-23,9,-13]
+};
+const CLIMB_WORDS=[['Ashen','Broken','Crooked','Drowned','Empty','Forgotten','Gilded','Hollow','Iron','Kneeling','Laughing','Mossy','Nameless','Patient','Quiet','Rusted','Salted','Sleeping','Thirsty','Unlit','Whispering','Windward','Widow’s'],
+  ['Stair','Gallery','Orchard','Gate','Chapel','Causeway','Granary','Well','Parapet','Cloister','Forge','Market','Bell Tower','Bridgehead','Kennels','Library','Garden','Barracks','Cistern']];
+const CLIMB_REST=['Someone has left a fire burning for you.','A bench, a view, and nobody very dangerous.','Catch your breath. It will be the last one for a while.','Bread on the table, still warm.'];
+const CLIMB_TALE=['The door behind you has already closed.','Somebody carved a tally into this wall, and stopped.','They heard you on the stairs.','The one who lives here has not lost in years.','There is a boot on the step, and no one in it.','It smells of rain and iron.','Far above, something laughs.','The torches lean toward you as you pass.','Count your heroes going in. Count them again coming out.','No one has swept here since the last visitor.'];
+const CLIMB_DECKS=[['A bit of everything.',PG_MIX,0],['Goblins, and then more goblins.',['goblins','goblins','goblins','goblins','warrior','marksman','fire'],-0.9],['Bows on every wall.',['marksman','marksman','marksman','marksman','warrior','post','goblins'],-0.2],
+  ['Steel, and someone to mend it.',['warrior','warrior','warrior','mend','mend','marksman','goblins'],-0.4],['Robes and staves.',['mage','mage','mage','warrior','fire','goblins','frost'],1.5],['Everything here is on fire.',['fire','fire','goblins','warrior','warrior','marksman','mage'],-0.5],
+  ['Cold hands.',['frost','frost','warrior','warrior','marksman','mage','goblins'],0.5]];
+// one twist each, in groups; a floor with two takes them from different groups
+const CLIMB_TWISTS=[[[{board:'three'},0],[{board:'ford'},0],[{oneBridge:0},0.8],[{oneBridge:1},0.5],[{board:'three',relic:true},1.3],[{bareKeeps:true},0]],[[{night:true},0.2],[{fog:true},0.7]],[[{quick:true},0.4],[{hand:3},0],[{feast:true},-1]],
+  [[{crumble:true},0],[{knit:[0,4]},-0.6],[{beast:1},0.4],[{turn:{heroes:2,plain:['goblins','goblins','goblins','fire','mage','warrior'],say:'heroes and goblins now'}},-0.4]]];
+const CLIMB_BOSS=[[{name:'Ashka the Kindler',cls:'M',hp:2,dmg:1.2,trick:'fire',first:15,every:20},-1.7],[{name:'Old Harrow',cls:'W',hp:1.6,dmg:1.2,trick:'back',out:45,back:45},-1.7],[{name:'The Pale Queen',cls:'M',hp:2.4,dmg:1.3,trick:'raise',every:6,wake:0.5},-1.4]];
+const climbId=n=>'climb-'+n, climbSeed=n=>(700001+n*7919)%1000003;
+const climbFloor=n=>{                                      // the row a floor would have if it stood in LADDER
+  const r=rng(climbSeed(n)), pick=a=>a[(r()*a.length)|0], boss=n%10===0, rest=!boss&&n%5===0, W=CLIMB_WORDS, f=x=>Math.round(x*100)/100;
+  // twists: each run of ten floors goes through the pool in its own order, so neighbours differ
+  const bag=CLIMB_TWISTS.flatMap((g,k)=>g.map(([t,e])=>({k,t,e}))), q=rng(climbSeed(1000+((n/10)|0))); for(let j=bag.length-1;j>0;j--){const m=(q()*(j+1))|0;[bag[j],bag[m]]=[bag[m],bag[j]]}
+  const a=rest?null:boss?bag.find(x=>x.k===1||x.t.board):bag[n%10], b=!rest&&!boss&&n>=CLIMB.two&&r()<0.75?pick(bag.filter(x=>x.k!==a.k)):null, d=CLIMB_DECKS[(n*3+((n/7)|0))%CLIMB_DECKS.length], B=boss?CLIMB_BOSS[((n/10)-1)%3]:null;
+  const s=Math.max(-3,CLIMB.s(n)+(CLIMB.fix[n-1]||0)/10+(rest?CLIMB.rest:0)+(boss?CLIMB.boss+B[1]:0)+(a?a.e:0)+(b?b.e:0)+d[2]), R=Object.assign({},a&&a.t,b&&b.t), half=R.bareKeeps?0.5:1;
+  R.tough=[f(CLIMB.blue(s)*half),f(CLIMB.red(s)*half)]; if(Math.abs(CLIMB.flow(s)-1)>0.004) R.flow=[1,f(CLIMB.flow(s))]; if(CLIMB.might(s)>=0.05) R.might=Math.round(CLIMB.might(s)*10)/10;
+  if(boss){const k=1+((n-10)/10)*0.08; R.boss={...B[0],hp:f(B[0].hp*k),dmg:f(Math.min(2,B[0].dmg*(1+(k-1)*0.4)))}}      // each boss comes back tougher
+  return {id:climbId(n),climb:n,name:'Floor '+n+' · '+(boss?R.boss.name:'The '+W[0][n*7%W[0].length]+' '+W[1][n*5%W[1].length]),opp:n<CLIMB.master?'hard':'master',
+    deck:{heroes:Math.max(CLIMB.heroes(s),R.feast?3:0),plain:d[1]},rules:R,slots:R.feast?8:4,about:(rest?CLIMB_REST[((n/10)|0)%CLIMB_REST.length]:CLIMB_TALE[(n*3+((n/10)|0))%CLIMB_TALE.length])+' '+d[0]}};
+const climbOpen=p=>p.won.includes(LADDER_TIER);
 const TWIST={quick:['Quick','Rally refills twice as fast from the start.'],
   firstBlood:['First blood','The first building to fall decides the match.'],
   bareKeeps:['Bare Keeps','No towers: only the Keeps, and they shoot from the start.'],
@@ -3961,53 +4301,86 @@ const TWIST={quick:['Quick','Rally refills twice as fast from the start.'],
   fog:['Fog','Fog on the river: beyond your own half you see only near your own troops and buildings. Red is fogged the same way.'],
   warden:['Warden','The red Keep shoots from the first second and harder, and a champion stands guard in front of it.'],
   halfHp:['Glass','Every building starts at half health.'],
-  len:['60 seconds','The match lasts 60 seconds, then 30 of extra time.']};
+  len:['60 seconds','The match lasts 60 seconds, then 30 of extra time.'],
+  // the second tier's, with their numbers read from PGT; board is worded by its kind, the boss by its row
+  board:[R=>R.board==='ford'?'The ford':'Three bridges',R=>R.board==='ford'?'No bridges: one wide ford in the middle. Troops part there for the tower on their own side.':'A third bridge in the middle leads straight to the Keep.'],
+  night:['Night',()=>'By night, towers, Keeps and watch posts reach only '+Math.round(PGT.night*100)+'% as far. Marksmen outrange a tower.'],
+  knit:['Living walls',R=>(R.knit[0]?'Buildings mend':'Red’s buildings mend')+' themselves, '+R.knit[1]+' health a second, once nothing has struck them for '+PGT.knitWait+' seconds.'],
+  siege:['Siege',()=>'Red only has to hold: if buildings are level at '+mmss(PG.len)+', red wins.'],
+  crumble:['Crumbling walls',()=>'In extra time every building loses '+PGT.crumble*100+'% of its health a second, until one falls.'],
+  relic:['The stone',()=>'A singing stone stands in the middle. The last side to stand by it alone holds it, and gets one more Rally every '+PGT.relic.every+' seconds.'],
+  beast:['The beast',()=>'A beast walks the riverbanks and attacks whoever is nearest. The side that fells it gets '+PGT.beast.rally+' Rally; '+PGT.beast.back+' seconds later it is back.'],
+  echo:['Echo',()=>'Every card you play, red plays too, '+PGT.echo+' seconds later, straight across the river. Its own cards come more slowly.'],
+  feast:['Heroes’ feast',()=>'Hero cards cost '+PGT.feast+' Rally, for both sides. Bring up to eight, if you have them.'],
+  hand:['Short hand',R=>'Both sides hold '+R.hand+' cards instead of '+PG.hand+'.'],
+  turn:['Second face',()=>'When red loses its first building it takes up a new deck, and '+PGT.turnRally+' Rally with it.'],
+  boss:['Boss',R=>pgBossLine(R.boss)]};
+// a twist's short name (n 0) or its line (n 1), for a match with these rules
+const twistText=(k,n,R)=>typeof TWIST[k][n]==='function'?TWIST[k][n](R):TWIST[k][n];
+const pgBossLine=B=>B.name+' stands before the red Keep: '+{
+  fire:'every '+B.every+' seconds a ring marks your closest-packed troops, and fire falls there '+PGT.tell+' seconds later.',
+  back:'at '+mmss(B.out)+' he marches, and each time he falls he is back after '+B.back+' seconds.',
+  raise:'your fallen rise as her goblins, one every '+B.every+' seconds at most, until she falls.'}[B.trick]+(B.wake?' Bring the Keep below '+Math.round(B.wake*100)+'% and '+(B.cls==='W'?'he':'she')+' comes out.':'');
 const ladderKey='ddwc.ladder';
-const ladderDef=id=>typeof id==='number'?LADDER.find(L=>L.id===id):SECRETS.find(S=>S.id===id);
+const ladderDef=id=>{if(typeof id==='number') return LADDER.find(L=>L.id===id); const m=/^climb-([1-9]\d{0,5})$/.exec(id); return m?climbFloor(+m[1]):SECRETS.find(S=>S.id===id)};
 function ladderLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(ladderKey)||'null')}catch(_){p=null}
   if(!p||typeof p!=='object') p={};
   const ok=id=>!!ladderDef(id);
-  p.won=Array.isArray(p.won)?p.won.filter(ok):[]; p.found=Array.isArray(p.found)?p.found.filter(id=>typeof id==='string'&&ok(id)):[];
-  p.streak=p.streak&&ok(p.streak.id)&&p.streak.n>0?{id:p.streak.id,n:p.streak.n|0}:null; p.stuck=ok(p.stuck)&&typeof p.stuck==='number'?p.stuck:null;
+  p.won=Array.isArray(p.won)?p.won.filter(id=>ok(id)&&!ladderDef(id).climb):[]; p.found=Array.isArray(p.found)?p.found.filter(id=>typeof id==='string'&&ok(id)&&!ladderDef(id).climb):[];
+  p.streak=p.streak&&typeof p.streak.id==='number'&&ok(p.streak.id)&&p.streak.n>0?{id:p.streak.id,n:p.streak.n|0}:null; p.stuck=ok(p.stuck)&&typeof p.stuck==='number'?p.stuck:null;
+  p.climb=Number.isInteger(p.climb)&&p.climb>0&&p.climb<1e6?p.climb:0;       // the highest floor of the Endless Climb won
   return p}
-function ladderSave(p){try{localStorage.setItem(ladderKey,JSON.stringify({won:p.won,found:p.found,streak:p.streak,stuck:p.stuck}))}catch(_){}}
+function ladderSave(p){try{localStorage.setItem(ladderKey,JSON.stringify({won:p.won,found:p.found,streak:p.streak,stuck:p.stuck,climb:p.climb}))}catch(_){}}
+const LADDER_TIER=16;                                     // the first tier; winning its last level opens the second
 const ladderOpen=(p,L)=>L.id===1||p.won.includes(L.id-1);
 // what a level asks of the match: its rules, the opponent's deck, the Quiet Yard's borrowed theme
 function ladderRules(def,p){
   const src=def.quiet?ladderDef(p.stuck)||LADDER[0]:def;
   const R=Object.assign({},src.rules||{}); if(src.deck) R.deck=[null,src.deck];
+  if(def.quiet){if(R.flow&&R.flow[1]>1)delete R.flow;delete R.might;delete R.rival;if(R.tough&&R.tough[1]>1)R.tough=[R.tough[0],1]}      // a gentle rematch: red without its extra strength
   return R;
 }
 const ladderTwists=R=>Object.keys(TWIST).filter(k=>R[k]!=null&&R[k]!==false);
-// the handicap in plain words: red's buildings tougher or weaker than usual, red's extra starting Rally
+// the handicap in plain words: buildings tougher or weaker than usual on either side, red's extra starting Rally
 function ladderHandicap(R){const t=R.tough&&R.tough[1]||1, k=R.keepHp||1, out=[];
-  if(t!==1) out.push('Red’s towers and Keep have '+Math.round(t*100)+'% of their usual health'+(k!==1?', and its Keep '+Math.round(t*k*100)+'%':'')+'.');
+  const u=R.tough&&R.tough[0]||1, pc=x=>Math.round(x*100)+'%', of=k!==1&&!R.bareKeeps?', and its Keep '+pc(t*k):'', what=R.bareKeeps?'Keep':'towers and Keep', has=R.bareKeeps?'has':'have', its=R.bareKeeps?'its':'their';
+  if(u===t&&t!==1&&!of) out.push(R.bareKeeps?'Both Keeps have '+pc(t)+' of their usual health.':'Every building has '+pc(t)+' of its usual health.');
+  else if(t!==1||u!==1){
+    if(u!==1) out.push('Your '+what+' '+has+' '+pc(u)+' of '+its+' usual health'+(t!==1?', red’s '+pc(t)+of:'')+'.');
+    else out.push('Red’s '+what+' '+has+' '+pc(t)+' of '+its+' usual health'+of+'.');
+    if(t===1&&of) out.push('Red’s Keep has '+pc(k)+' of its usual health.')}
   else if(k!==1) out.push('Red’s Keep has '+Math.round(k*100)+'% of its usual health.');
   if(R.rally&&R.rally[1]) out.push('Red starts with '+R.rally[1]+' more Rally.');
+  if(R.flow&&R.flow[1]!==1) out.push('Red’s Rally fills '+Math.abs(Math.round(R.flow[1]*100-100))+'% '+(R.flow[1]>1?'faster':'slower')+' than yours.');
+  if(R.rival&&ui.shop&&ui.shop.some(v=>v)) out.push('Red has heard of you: it has '+(R.rival===1?'the same':Math.round(R.rival*100)+'% of your')+' upgrades.');
+  if(R.might) out.push('Red’s troops hit '+Math.round(SHOP_DMG*R.might*100)+'% harder and have '+Math.round(SHOP_HP*R.might*100)+'% more health.');
   return out.join(' ')}
-const ladderSlots=def=>Math.min(def.slots!=null?def.slots:4,ui.heroSlots);
+const ladderSlots=def=>Math.min(def.slots!=null?def.slots:4,ui.heroSlots);     // four at most, unless the level says otherwise (The Long Table seats eight)
+const ladderAbout=(def,p)=>def.quiet?def.about+' '+((ladderDef(p.stuck)||LADDER[0]).about):def.about||'';     // what makes one want to try it
 function ladderLine(def,p){
   const R=ladderRules(def,p), src=def.quiet?ladderDef(p.stuck)||LADDER[0]:def, tw=ladderTwists(R);
-  return `${LEVEL_NAME[def.opp]} opponent. ${src.about||''} ${tw.length?tw.map(k=>TWIST[k][1]).join(' '):'No twist.'} ${ladderHandicap(R)}`.trim();
+  return `${LEVEL_NAME[def.opp]} opponent. ${tw.length?tw.map(k=>twistText(k,1,R)).join(' '):'No twist.'} ${ladderHandicap(R)}`.trim();
 }
 // the facts the hidden levels are found by, from the match's own state at its end
 function ladderFacts(e,id,p){
   const C=G.cards, me=[...C.side[0].hand,...C.side[0].queue].filter(Boolean), start=C.rules&&C.rules.bareKeeps?1:3, mine=pgBuildings(0);
-  return {id,p,won:e.winner===0,lost:e.winner===1,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
-    fullHealth:mine.length>=start&&mine.every(b=>b.hp>=b.maxHp),streak:p.streak&&p.streak.id===id?p.streak.n:0};
+  return {id,p,floor:ladderDef(id).climb||0,won:e.winner===0,lost:e.winner===1,how:e.how,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
+    cards:me,red:pgCount(1),beast:C.beast?C.beast.felled[0]:0,relic:C.relic?C.relic.held[0]:0,boss:!!C.boss,night:!!(C.rules&&C.rules.night),
+    untouched:mine.filter(b=>b.hp>=b.maxHp).length,streak:p.streak&&p.streak.id===id?p.streak.n:0};
 }
 // at the end of a ladder match: record the win or the losing streak, and find hidden levels. Returns the names found.
 function ladderEnd(e){
   const id=ui.pgLadder&&ui.pgLadder.id; if(id==null) return [];
-  const p=ladderLoad(), def=ladderDef(id), found=[];
-  if(e.winner===0){
+  const p=ladderLoad(), def=ladderDef(id), found=[]; ui.climbBest=false;
+  if(def.climb){if(e.winner===0&&def.climb>p.climb){p.climb=def.climb;ui.climbBest=true}}
+  else if(e.winner===0){
     if(!p.won.includes(id)) p.won.push(id);
     if(def.quiet&&p.stuck!=null){if(!p.won.includes(p.stuck))p.won.push(p.stuck);p.streak=null}      // the Quiet Yard counts for the level you were stuck on
     if(p.streak&&p.streak.id===id) p.streak=null;
-  }else if(e.winner===1&&typeof id==='number'){p.streak={id,n:p.streak&&p.streak.id===id?p.streak.n+1:1}; if(p.streak.n>=3) p.stuck=id}   // the Quiet Yard always offers the latest level you are stuck on
-  if(typeof id==='number'||e.winner===0){
+  }else if(e.winner===1&&typeof id==='number'){p.streak={id,n:p.streak&&p.streak.id===id?p.streak.n+1:1}; if(p.streak.n>=3&&!def.last) p.stuck=id}   // the Quiet Yard always offers the latest level you are stuck on
+  if(typeof id==='number'||def.climb||e.winner===0){
     const x=ladderFacts(e,id,p);
-    for(const S of SECRETS) if(!p.found.includes(S.id)&&(typeof id==='number'||S.id==='night')&&S.found(x)){
+    for(const S of SECRETS) if(!p.found.includes(S.id)&&(typeof id==='number'||def.climb||S.id==='night')&&S.found(x)){
       p.found.push(S.id); found.push(S.name);
     }
   }
@@ -4016,45 +4389,71 @@ function ladderEnd(e){
 // a ladder match starts here: the level's rules, the player's deck (or the level's), the opponent's deck or a copy of yours
 function ladderBoot(seed,id){
   const p=ladderLoad(), def=ladderDef(id), R=ladderRules(def,p);
+  if(def.climb) seed=climbSeed(def.climb);                  // a floor is the same match for everyone
   const mine=def.fixed?def.fixed.map(k=>({k})):pgDeckCards();
   ui.pgLevel=def.opp;ui.pgSeed=seed;ui.pgLadder={id};
   pgNewGame(seed,[null,def.opp],[mine,def.mirror?mine.map(c=>({...c})):null],1,R);
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
+  pgRival();
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;pgSig='';ui.saveAt=-1e9;
   if(HAS_DOM){document.body.classList.add('pg');$('place').style.display='none';buildTerrain();pgFit()}
 }
 // the ladder, inside Free play when The Gauntlet is the mode
+const ladderTile=(L,p,wide)=>{const st=p.won.includes(L.id)?'won':ladderOpen(p,L)?'open':'locked', R=ladderRules(L,p), tw=ladderTwists(R);
+  return `<button class="lvl ${st}${wide?' nextup':''}" data-lad="${L.id}" ${st==='locked'?'disabled':''}><b>${L.id} · ${L.name}</b><span>${LEVEL_NAME[L.opp]} · ${tw.length?tw.map(k=>twistText(k,0,R)).join(', '):'Plain'}</span>${wide?`<em>${L.about}</em>`:''}<i>${wide?'Your next level':st==='won'?'Won':st==='open'?'Open':'Win level '+(L.id-1)+' first'}</i></button>`};
 function ladderHtml(){
-  const p=ladderLoad();
-  const lv=LADDER.map(L=>{const st=p.won.includes(L.id)?'won':ladderOpen(p,L)?'open':'locked', tw=ladderTwists(ladderRules(L,p));
-    return `<button class="lvl ${st}" data-lad="${L.id}" ${st==='locked'?'disabled':''}><b>${L.id} · ${L.name}</b><span>${LEVEL_NAME[L.opp]} · ${tw.length?tw.map(k=>TWIST[k][0]).join(', '):'Plain'}</span><i>${st==='won'?'Won':st==='open'?'Open':'Win level '+(L.id-1)+' first'}</i></button>`}).join('');
+  const p=ladderLoad(), next=LADDER.find(L=>!p.won.includes(L.id)&&ladderOpen(p,L));
+  // two tiers, each under a button that folds it; the one with your next level is unfolded
+  const cut=[[1,LADDER_TIER],[LADDER_TIER+1,LADDER.length]], at=next&&next.id>LADDER_TIER||!next?1:0;
+  const lv=cut.map(([a,b],i)=>{const L=LADDER.slice(a-1,b), w=L.filter(x=>p.won.includes(x.id)).length, on=ui.lFold?!!ui.lFold[i]:i===at;
+    return `<button class="fold" data-fold="${i}" aria-expanded="${on}"><b>${i?'The far bank':'The near bank'}</b><span>Levels ${a} to ${b} · ${i&&!ladderOpen(p,L[0])?'win level '+LADDER_TIER+' first':w+' won'}</span></button>${on?`<div class="lvls">${L.map(x=>ladderTile(x,p)).join('')}</div>`:''}`}).join('');
   const sec=p.found.map(id=>{const S=ladderDef(id), tw=ladderTwists(ladderRules(S,p)), w=p.won.includes(id);
-    return `<button class="lvl bonus ${w?'won':'open'}" data-lad="${id}"><b>${S.name}</b><span>${LEVEL_NAME[S.opp]}${S.mirror?' · Mirror':''}${tw.length?' · '+tw.map(k=>TWIST[k][0]).join(', '):''}</span><i>${w?'Won':'Found'}</i></button>`}).join('');
+    return `<button class="lvl bonus ${w?'won':'open'}" data-lad="${id}"><b>${S.name}</b><span>${LEVEL_NAME[S.opp]}${S.mirror?' · Mirror':''}${tw.length?' · '+tw.map(k=>twistText(k,0,ladderRules(S,p))).join(', '):''}</span><i>${w?'Won':'Found'}</i></button>`}).join('');
   return `<h3 class="cz" style="margin:12px 0 4px">The ladder</h3><p class="secrets">Secrets found: <b>${p.found.length} of ${SECRETS.length}</b></p>
-    <div class="lvls">${lv}</div>
+    ${next?ladderTile(next,p,true):''}
+    ${climbOpen(p)?`<button class="lvl open climb" id="lClimb"><b>The Endless Climb</b><span>${p.climb?'Your best: floor '+p.climb:'Floors without end, the same for everyone'}</span><i>Next: floor ${p.climb+1}</i></button>`:''}
+    ${lv}
     ${sec?`<h3 class="cz" style="margin:14px 0 6px">Secrets</h3><div class="lvls">${sec}</div>`:''}
     <h3 class="cz" style="margin:14px 0 6px">Quick match · no twist</h3><div class="modes">${['easy','normal','hard'].map(l=>`<button class="modeb" data-quick="${l}">${LEVEL_NAME[l]}</button>`).join('')}</div>
     <p style="text-align:center;margin:14px 0 0"><button class="reset" id="lReset">Reset ladder progress</button></p>`;
 }
 function ladderBind(){
   for(const b of document.querySelectorAll('[data-lad]')) b.onclick=()=>{const v=b.dataset.lad;deckPage({id:/^\d+$/.test(v)?+v:v})};
+  if($('lClimb')) $('lClimb').onclick=climbPage;
+  for(const b of document.querySelectorAll('[data-fold]')) b.onclick=()=>{const all=[...document.querySelectorAll('[data-fold]')]; ui.lFold=all.map(x=>(x.getAttribute('aria-expanded')==='true')!==(x===b));
+    const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('[data-quick]')) b.onclick=()=>deckPage({quick:b.dataset.quick});
   $('lReset').onclick=()=>{const b=$('lReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all ladder progress and secrets';return}
     try{localStorage.removeItem(ladderKey)}catch(_){} freePlay();toast('Ladder progress reset')};
 }
+// the Endless Climb's page: the next floor, and any floor already won
+function climbPage(){
+  ui.page='climb'; ui.mode='cards'; const p=ladderLoad(), top=p.climb+1; let at=clamp(ui.climbAt||p.climb,1,Math.max(1,p.climb));
+  const tile=(n,wide)=>{const F=climbFloor(n), R=ladderRules(F,p), tw=ladderTwists(R);
+    return `<button class="lvl open ${wide?'nextup':'won'}" data-floor="${n}"><b>${F.name}</b><span>${LEVEL_NAME[F.opp]} · ${tw.length?tw.map(k=>twistText(k,0,R)).join(', '):'Plain'}</span>${wide?`<em>${F.about}</em>`:''}<i>${wide?'Your next floor':'Won · play it again'}</i></button>`};
+  const draw=()=>{const sc=$('ovCard').scrollTop;
+    showCard(`${pageHead('The Endless Climb')}<h2 style="margin-top:0">${p.climb?'Your best: floor '+p.climb:'Every floor is the same for every player'}</h2>
+    <p class="note" style="margin-bottom:12px">Win a floor and the next one opens. Lose, and you try it again: you never slide back. A boss waits on every tenth floor; every fifth between them is a landing.</p>
+    ${tile(top,true)}
+    ${p.climb?`<h3 class="cz" style="margin:14px 0 6px">Floors behind you</h3><div class="stepper">${[-10,-1].map(d=>`<button class="pgm" data-by="${d}" ${at<=1?'disabled':''}>${d===-1?'−':'−10'}</button>`).join('')}<b>Floor ${at}</b>${[1,10].map(d=>`<button class="pgm" data-by="${d}" ${at>=p.climb?'disabled':''}>${d===1?'+':'+10'}</button>`).join('')}</div>${tile(at,false)}`:''}`,'tavern');
+    bindBack(); $('pBack').onclick=freePlay; $('ovCard').scrollTop=sc;
+    for(const b of document.querySelectorAll('[data-floor]')) b.onclick=()=>deckPage({id:climbId(+b.dataset.floor)});
+    for(const b of document.querySelectorAll('[data-by]')) b.onclick=()=>{at=ui.climbAt=clamp(at+ +b.dataset.by,1,p.climb);draw()}};
+  draw();
+}
 // the deck page before a ladder level or a quick match: Back to the ladder in the usual place
 function deckPage(spec){
   ui.page='deck'; ui.pgDeckFor=spec;
-  const p=ladderLoad(), def=spec.id!=null?ladderDef(spec.id):null, secret=def&&typeof def.id==='string';
-  const title=def?(secret?def.name:def.id+' · '+def.name):'Quick match';
+  const p=ladderLoad(), def=spec.id!=null?ladderDef(spec.id):null, secret=def&&typeof def.id==='string'&&!def.climb;
+  const title=def?(secret||def.climb?def.name:def.id+' · '+def.name):'Quick match';
   const line=def?ladderLine(def,p):LEVEL_NAME[spec.quick]+' opponent. A plain match: no twist.';
   const fixed=def&&def.fixed;
   showCard(`${pageHead(title)}
-    <p class="lline">${line}</p><p class="lline"><b>Goal:</b> ${pgGoal(def?ladderRules(def,p):null)}</p>${secret?`<p class="note" style="margin:0 0 8px;text-align:center">Found: ${def.how}</p>`:''}
+    ${def?`<p class="lline tale">${ladderAbout(def,p)}</p>`:''}<p class="lline">${line}</p><p class="lline"><b>Goal:</b> ${pgGoal(def?ladderRules(def,p):null)}</p>${secret?`<p class="note" style="margin:0 0 8px;text-align:center">Found: ${def.how}</p>`:''}
     ${fixed?`<h3 class="cz" style="margin:12px 0 6px">Your deck · given by this level</h3><div class="pgfixed">${fixed.map(k=>`<span>${PG_CARDS[k].name}</span>`).join('')}</div>`:'<div id="pgDeck"></div>'}
     <button class="go pgstart" id="dStart" style="margin-top:12px">Start</button>`,'tavern');
-  bindBack(); $('pBack').onclick=freePlay;
+  bindBack(); $('pBack').onclick=def&&def.climb?climbPage:freePlay;
   const seed=()=>(Math.random()*1e6)|0;
   $('dStart').onclick=()=>{if(!fixed&&pgDeckWhy(pgDeckState()))return;
     newMatch(()=>{if(def) ladderBoot(seed(),def.id); else{ui.pgLadder=null;pgBoot(seed(),spec.quick)}
@@ -4072,8 +4471,8 @@ function resultHtml(e,name,note,found,line){
   let where,tiles,lead=s.hero;
   if(G.cards){const C=G.cards;
     const tw=C.rules?ladderTwists(C.rules):[];
-    where=LEVEL_NAME[C.side[1].level]+' opponent'+(tw.length?' · '+tw.map(k=>TWIST[k][0]).join(', '):'');
-    tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood'}[e.how]||'–','How it ended'),tile(pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings left · you – red'),
+    where=LEVEL_NAME[C.side[1].level]+' opponent'+(tw.length?' · '+tw.map(k=>twistText(k,0,C.rules)).join(', '):'');
+    tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood',held:'Red held'}[e.how]||'–','How it ended'),tile(pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings left · you – red'),
       tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
     if(!lead){const h=[...C.side[0].hand,...C.side[0].queue].find(c=>c&&c.k==='hero');if(h)lead={slot:h.slot,num:h.num,cls:h.cls}}
   }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
