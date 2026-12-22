@@ -2440,12 +2440,13 @@ function hiss(ac,out,t,nb,type,f0,f1,q,a,d,peak){
 }
 const notes=(ac,out,t,type,fs,step,d,peak,lp)=>fs.forEach((f,i)=>tone(ac,out,t+i*step,type,f,f,0.008,d,peak,lp));
 // recipes: (context, destination, start time, noise buffer, a random 0..1 for a little variety)
+const SFX_VOL=0.65;   // overall loudness, 0 to 1
 const RECIPE={
-  mine(ac,o,t,nb,r){const v=0.94+r*0.12;tone(ac,o,t,'triangle',1850*v,1850*v,0.002,0.09,0.5);tone(ac,o,t,'sine',2730*v,2730*v,0.002,0.06,0.3);hiss(ac,o,t,nb,'bandpass',3200,3200,2,0.001,0.03,0.5)},
+  mine(ac,o,t,nb,r){const v=0.94+r*0.12;tone(ac,o,t,'triangle',1500*v,1500*v,0.002,0.07,0.32);tone(ac,o,t,'sine',2200*v,2200*v,0.002,0.04,0.12);hiss(ac,o,t,nb,'bandpass',3200,3200,2,0.001,0.03,0.5)},
   chop(ac,o,t,nb,r){const v=0.92+r*0.16;hiss(ac,o,t,nb,'bandpass',560*v,300*v,1.3,0.002,0.13,0.9);tone(ac,o,t,'sine',200*v,110*v,0.002,0.1,0.55)},
   build(ac,o,t,nb,r){const v=0.92+r*0.16;tone(ac,o,t,'triangle',360*v,170*v,0.001,0.07,0.6);hiss(ac,o,t,nb,'highpass',1900,1900,0.7,0.001,0.02,0.35)},
   sword(ac,o,t,nb,r){const v=0.95+r*0.1;hiss(ac,o,t,nb,'bandpass',1300,4200,0.8,0.01,0.08,0.3);
-    tone(ac,o,t+0.03,'sine',1240*v,1240*v,0.001,0.22,0.24);tone(ac,o,t+0.03,'sine',1830*v,1830*v,0.001,0.16,0.16);tone(ac,o,t+0.03,'sine',2470*v,2470*v,0.001,0.1,0.1)},
+    tone(ac,o,t+0.03,'sine',980*v,980*v,0.001,0.12,0.14);tone(ac,o,t+0.03,'sine',1450*v,1450*v,0.001,0.08,0.07);tone(ac,o,t+0.03,'sine',1960*v,1960*v,0.001,0.05,0.03)},
   arrow(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'bandpass',2600*v,700*v,1.2,0.005,0.16,0.9);tone(ac,o,t,'triangle',250*v,180*v,0.002,0.12,0.3)},
   bolt(ac,o,t,nb,r){const v=0.95+r*0.1;tone(ac,o,t,'sine',520*v,1500*v,0.02,0.28,0.35);tone(ac,o,t,'sine',1040*v,3000*v,0.02,0.2,0.08);hiss(ac,o,t,nb,'bandpass',5200,5200,3,0.01,0.25,0.14)},
   sp_fire(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'lowpass',2400*v,500*v,0.9,0.01,0.5,1);tone(ac,o,t,'sawtooth',150*v,60*v,0.01,0.4,0.25,700)},
@@ -2461,7 +2462,9 @@ function audioUnlock(){
   try{
     if(!SFX.ctx){
       const c=new AC(),comp=c.createDynamicsCompressor(),m=c.createGain();
-      comp.threshold.value=-14;comp.ratio.value=6;m.gain.value=SFX.muted?0:0.8;m.connect(comp);comp.connect(c.destination);
+      comp.threshold.value=-14;comp.ratio.value=6;m.gain.value=SFX.muted?0:SFX_VOL;
+      const soft=c.createBiquadFilter();soft.type='lowpass';soft.frequency.value=2300;soft.Q.value=0.5;   // takes the metallic edge off everything (Spike, 22 Dec)
+      m.connect(soft);soft.connect(comp);comp.connect(c.destination);
       SFX.ctx=c;SFX.out=m;SFX.noise=noiseBuf(c);
       const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,22050);s.connect(c.destination);s.start(0);   // older iPads only unlock once a sound starts inside the tap
     }
@@ -2483,7 +2486,7 @@ function sfx(kind,x,y){
 }
 function setMuted(m){
   SFX.muted=m;try{localStorage.setItem('ddwc.mute',m?'1':'0')}catch(_){}
-  if(SFX.ctx) SFX.out.gain.setTargetAtTime(m?0:0.8,SFX.ctx.currentTime,0.02);
+  if(SFX.ctx) SFX.out.gain.setTargetAtTime(m?0:SFX_VOL,SFX.ctx.currentTime,0.02);
   if(HAS_DOM) for(const id of ['bMute','sMute']){const b=$(id);if(b){b.textContent=m?'Sound off':'Sound on';b.setAttribute('aria-pressed',m?'true':'false')}}
 }
 if(HAS_DOM){
@@ -2814,7 +2817,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 12:23';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 12:27';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
