@@ -171,7 +171,7 @@ function playStep(){
 // run to time `until` in whole seconds, or the end
 function drive(until){const G=()=>D().G; while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)} return summary()}
 // ---------- checks used by run.py ----------
-const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[];
+const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[],over=[];
   for(const b of document.querySelectorAll('button')){
     const s=getComputedStyle(b); if(s.display==='none'||s.visibility==='hidden'||b.disabled&&false) continue;
     if(b.closest('#ov')&&document.getElementById('ov').style.display==='none') continue;
@@ -179,9 +179,19 @@ const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[];
     let p=b.parentElement,hidden=false; while(p){const ps=getComputedStyle(p);if(ps.display==='none'||ps.visibility==='hidden'){hidden=true;break}p=p.parentElement} if(hidden) continue;
     const name=(b.id||b.textContent.trim().slice(0,24)||b.className);
     if(r.width<44||r.height<44) small.push(name+' '+Math.round(r.width)+'x'+Math.round(r.height));
-    if(r.left<-1||r.right>vw+1) off.push(name);
+    if(r.left<-1||r.right>vw+1||!b.closest('#ov')&&(r.top<-1||r.bottom>vh+1)) off.push(name);
+  }
+  // things that must not lie over each other in a match: the next card and the hand, a message and the small map
+  const box=e=>{if(!e||getComputedStyle(e).display==='none') return null; const r=e.getBoundingClientRect(); return r.width&&r.height?r:null};
+  const hit=(a,b)=>a&&b&&a.left<b.right-1&&b.left<a.right-1&&a.top<b.bottom-1&&b.top<a.bottom-1;
+  const id=i=>document.getElementById(i);
+  if(id('ov').style.display==='none'){
+    for(const c of document.querySelectorAll('#pgCards .pgc')) if(hit(box(c),box(id('pgNext')))) over.push('Next lies over '+c.textContent.trim().slice(0,16));
+    toast('A message of ordinary length'); if(hit(box(id('toast')),box(id('mini')))) over.push('a message covers the small map');
+    {const t=id('toast');t.style.transition='none';t.classList.remove('on');t.offsetWidth;t.style.transition=''}
+    if(hit(box(id('info')),box(document.querySelector('#cmds .x')))) over.push('Deselect lies over the info box');
   }
   const card=document.getElementById('ovCard'), ov=document.getElementById('ov').style.display!=='none';
-  return {small,off,sideways:document.documentElement.scrollWidth>vw+1||ov&&card.scrollWidth>card.clientWidth+1,cardScrolls:ov&&card.scrollHeight>card.clientHeight+1}})()`;
+  return {small,off,over,panel:id('panel').offsetHeight/vh,sideways:document.documentElement.scrollWidth>vw+1||ov&&card.scrollWidth>card.clientWidth+1,cardScrolls:ov&&card.scrollHeight>card.clientHeight+1}})()`;
 window.RG={BOT,TDB,WBB,start,drive,blue,summary,fingerprint,S,LAYOUT};
 })();
