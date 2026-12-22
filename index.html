@@ -151,7 +151,7 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .result h1{width:330px;font-size:30px}
 #ov .result .rname{margin:2px 0 0;font-size:19px;font-weight:700;color:var(--ink)}
 #ov .result .rwhere{margin:2px 0 10px;font-size:13px;color:var(--dim);line-height:1.35}
-#ov .rtiles{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:0 0 10px}
+#ov .rtiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:0 0 10px}
 #ov .rtiles.n4{grid-template-columns:repeat(4,1fr)}
 #ov .rt{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:72px;padding:6px 4px;border:6px solid transparent;border-image:url(dd/panel.png) 8 fill/6px stretch;image-rendering:pixelated}
 #ov .rt b{font-size:24px;line-height:1;color:#ffd257;text-shadow:0 2px 0 #0008}
@@ -436,7 +436,10 @@ button.tile.lock{opacity:.4}
   #ov .modes.four{display:grid;grid-template-columns:1fr 1fr}
   .wal{flex-wrap:wrap}.wal input{flex:1 1 100%}.wal input::placeholder{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}.wal button{flex:1}
   /* The Gauntlet on a phone: a card is its picture, name and cost; what it does is on the deck page. Shorter cards leave more of the screen to the board. */
-  .pgc:not(.hero) small{display:none}.pgc{min-height:84px;justify-content:center}
+  .pgc:not(.hero) small{display:none}.pgc{min-height:84px;height:84px;justify-content:center}
+  /* "Need 2 more" sits over the picture as a label, so a card you cannot afford stays the same height and the hand never grows over the board. */
+  .pgc em{position:absolute;top:22px;left:3px;right:3px;text-align:center;font-size:11px;line-height:1.1;padding:3px 2px;border-radius:6px;background:rgba(24,14,8,.88);color:#ffc7a6}
+  #ov .rt b{font-size:21px}#ov .rtiles.n5 .rt:first-child b{font-size:26px}
   .only-wide{display:none}.only-narrow{display:inline}
 }
 </style>
@@ -2819,7 +2822,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 12:37';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 13:15';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3592,7 +3595,7 @@ function resultHtml(e,name,note,found,line){
   if(G.cards){const C=G.cards;
     const tw=C.rules?ladderTwists(C.rules):[];
     where=LEVEL_NAME[C.side[1].level]+' opponent'+(tw.length?' · '+tw.map(k=>TWIST[k][0]).join(', '):'');
-    tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood'}[e.how]||'–','How it ended'),tile(pgCount(0)+' – '+pgCount(1),'Buildings left · you – red'),
+    tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood'}[e.how]||'–','How it ended'),tile(pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings left · you – red'),
       tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
     if(!lead){const h=[...C.side[0].hand,...C.side[0].queue].find(c=>c&&c.k==='hero');if(h)lead={slot:h.slot,num:h.num,cls:h.cls}}
   }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
