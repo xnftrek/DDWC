@@ -145,7 +145,7 @@ def t_pause(b, url, quick):
     def fresh(spec=SK, t=60): ev("(saveClear(),localStorage.removeItem('ddwc.campaign'))"); ev("(s)=>RG.start(s)", spec); ev(f"RG.drive({t})")
     # what is on the page, and where a match can be thrown away
     pg.load(); fresh(); tap('bPause')
-    chk('the buttons, in order', ev("[...document.querySelectorAll('#ovCard button')].map(b=>b.textContent)") == ['Resume', 'Save and quit', 'Save', 'Help', 'Abandon match'], ev("document.getElementById('ovCard').innerText"))
+    chk('the buttons, in order', ev("[...document.querySelectorAll('#ovCard button')].map(b=>b.textContent)") == ['Resume', 'Save and quit', 'Save', 'Help', 'Sound', 'Abandon match'], ev("document.getElementById('ovCard').innerText"))
     t0 = ev("DDWC.G.time"); pg.p.wait_for_timeout(300); chk('the match stands still', ev("DDWC.G.time") == t0 and ev("ui.paused"))
     tap('psHelp'); chk('Help has no way to lose the match, and leads back', not ev("/abandon|leave match/i.test(document.getElementById('ovCard').innerText)"), ev("document.getElementById('ovCard').innerText")[-200:])
     pg.p.locator('#go2').tap(); chk('Help leads back to the pause page', ev("!!document.getElementById('psQuit')"))
@@ -252,7 +252,7 @@ def t_levels(b, url, quick):
     rows = [('every level starts', n, ok, d) for n, ok, d in pg.ev(LEVEL_JS, w)]
     rows += extra_rows(pg, 'every level starts'); pg.close(); return rows, None
 
-KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband']
+KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband', 'ddwc.sound']
 BAD = ['{not json', '"a string"', '12345', '[]', '{"won":"x","found":[1,2],"v":99}', 'null', '']
 WALK = r"""(()=>{const steps=[];const click=id=>{const e=document.getElementById(id);if(!e)throw new Error('missing #'+id);e.click()};
   if(!document.getElementById('mFree')) return 'menu did not draw';
@@ -285,6 +285,7 @@ PAGES_JS = {
  'deck page': "deckPage({id:1})",
  'heroes and shop': "heroesPage()",
  'help': "helpPage()",
+ 'sound page': "soundPage()",
  'level select': "levelSelect()",
  'result card · skirmish win': "(RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5}),RG.drive(60),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===1)),DDWC.fast(0.1))",
  'result card · ladder win': "(RG.start({mode:'ladder',id:2,seed:5}),RG.drive(20),pgEnd(0,'keep'))",
@@ -309,7 +310,7 @@ PAGES_JS = {
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
+        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match', 'sound page'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
@@ -387,6 +388,71 @@ def t_scenery(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('scenery', n, ok, d) for n, ok, d in pg.ev(SCENERY_JS, quick)]
     rows += extra_rows(pg, 'scenery'); pg.close(); return rows, None
 
+SOUND_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G;
+ // every sound that can be asked for can be made, and every one that can be made is sane
+ const Y=DDWC_SYNTH(), bad=[], play=SND.play; let n=0;
+ for(const k in Y.BANK) for(const c of Y.CHOICE[k]?['a','b']:['a']) for(let v=0;v<Y.count(k);v++){const d=Y.make(k,v,c);n++;let p=0,ok=true;for(const x of d){if(!isFinite(x)){ok=false;break}p=Math.max(p,Math.abs(x))}
+   if(!ok||p>.97||p<.1||Y.loud(d)<.05) bad.push(k+v+c+' peak '+p.toFixed(2)+' loud '+Y.loud(d).toFixed(3))}
+ chk('all '+n+' pieces are made, none silent, broken or clipped',!bad.length,bad.join('; '));
+ chk('the same piece twice is the same',Y.make('sword',2,'a').length>100&&JSON.stringify([...Y.make('mutter',1,'b')])===JSON.stringify([...Y.make('mutter',1,'b')]),'');
+ const miss=Object.keys(SND.KIND).filter(k=>!Y.BANK[k]).concat(Object.values(SND.PLACES).flatMap(p=>[p.bed,...p.odd.map(o=>o[0])]).filter(k=>!Y.BANK[k]),SOUND_LIST.flatMap(g=>g[1].map(r=>r[0])).filter(k=>!SND.KIND[k]));
+ chk('every name leads to a sound',!miss.length,miss.join(',')); const on=new Set(SOUND_LIST.flatMap(g=>g[1].map(r=>r[0]))), off=Object.keys(SND.KIND).filter(k=>!on.has(k)&&!SND.KIND[k].v===false&&!['scuff1','scuff2','lean','drumroll'].includes(k)); chk('every game sound is on the Sound page',!off.length,off.join(','));
+ // what makes what: listen in on the calls
+ let got=[]; SND.play=(k,o)=>{got.push(k);SND.st.uiAt=performance.now();return true}; SFX.muted=false; const heardNow=f=>{got=[];sndTouch=performance.now();f();return got};
+ const expect=(name,f,want)=>{let g;try{g=heardNow(f)}catch(e){g=['error '+e.message]} const w=[].concat(want);chk(name+' · '+w.join(', '),w.every(x=>g.includes(x)),'heard '+(g.join(', ')||'nothing'))};
+ RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'easy',seed:5}); RG.drive(3); ui.fog=false; ui.started=true; ui.paused=false; const K=()=>G().ents.find(e=>e.type==='keep'&&e.owner===0), P=G().players[0];
+ const bl={}; for(const t of ['farm','training','forge','tavern','tower']){const s=DDWC.findSpot(0,BLD[t].w,BLD[t].h);bl[t]=placeBuilding(t,0,s.tx,s.ty,true)} bl.keep=K();
+ for(const t in bl){select([]);expect('tap the '+BLD[t].name,()=>select([bl[t].id]),'s_'+t)}
+ const gob=G().ents.find(e=>e.type==='worker'&&e.owner===0), w=[0,1,2,3,4].map(i=>spawnUnit('warrior',0,K().x+60+i*14,K().y+90)), foe=spawnUnit('warrior',1,K().x+90,K().y+130);
+ select([]);expect('pick a goblin',()=>select([gob.id]),'p_goblin'); expect('pick a warrior',()=>select([w[0].id]),'p_one'); expect('pick an army',()=>select(w.map(u=>u.id)),'p_army');
+ got=[];sndTouch=-1e9;select([gob.id]);chk('a selection no finger made is silent',!got.length,got.join());
+ select(w.map(u=>u.id)); expect('order a move',()=>command(mySel(),null,K().x+200,K().y+140),'step'); expect('order an attack',()=>command(mySel(),foe,foe.x,foe.y),'toarms');
+ select([gob.id]); expect('send to the mine',()=>command(mySel(),G().ents.find(e=>e.kind==='mine'),0,0),'towork');
+ P.ore=P.timber=0; expect('no money',()=>say(train(0,K(),'worker')),'purse'); P.ore=P.timber=900; K().queue.length=0; expect('money',()=>say(train(0,K(),'worker')),'queue');
+ select([gob.id]); startPlace('farm'); {const s=DDWC.findSpot(0,2,2);ui.placing.tx=s.tx;ui.placing.ty=s.ty} expect('place a building',confirmPlace,'stake'); startPlace('farm'); ui.placing.tx=K().tx;ui.placing.ty=K().ty; expect('place it on the Keep',confirmPlace,'nope'); cancelPlace();
+ ui.paused=false; cam.z=1; const see=(x,y)=>{centreOn(x,y);render()}, shot=(st,far)=>{see(foe.x,foe.y);G().fx.push({k:'shot',x0:foe.x,y0:foe.y,x1:foe.x+40,y1:foe.y,t:.2,d:.2,st,far,owner:1});render()};
+ expect('a bow',()=>shot('marksman',true),['bow','tok']); expect('a mage',()=>shot('mage',true),'bolt'); expect('a tower',()=>shot('tower',true),['towershot','tok']); {let s=0;for(let i=0;i<40;i++){const g=heardNow(()=>shot('warrior',false));if(g.includes('sword'))s++;else if(!g.includes('ring'))s=-99} chk('a blow is mostly not a ring',s>=26,s+' of 40')}
+ see(gob.x,gob.y); expect('a goblin is hit',()=>{gob.lastHit=G().time+.01;render()},'squeak'); see(bl.farm.x,bl.farm.y); expect('timber is hit',()=>{bl.farm.lastHit=G().time+.02;render()},'woodhit'); see(bl.keep.x,bl.keep.y); expect('stone is hit',()=>{bl.keep.lastHit=G().time+.02;render()},'stonehit');
+ expect('a troop falls',()=>kill(foe),'fall'); see(bl.tower.x,bl.tower.y); expect('a building falls',()=>kill(bl.tower),'crumble'); expect('research done',()=>hooks.onEvent('research',bl.forge),'ready'); expect('a building is finished',()=>hooks.onEvent('built',bl.farm),'built');
+ expect('base attacked',()=>{hornAt=-99;alarmSeen=-99;P.alarm={x:K().x,y:K().y,time:G().time,bld:true};alarmCheck()},'alarm'); {const g=heardNow(()=>{alarmSeen=-99;alarmCheck()});chk('the horn does not nag',!g.includes('alarm'),g.join())}
+ {const i=G().terrain.findIndex(t=>t===TREE);G().terrain[i]=GRASS;G().treeVer++;see((i%MW)*32,((i/MW)|0)*32);expect('a tree falls',()=>fieldTick(1e9),'treefall')}
+ ui.fog=true; {const u=spawnUnit('warrior',1,WW-40,40);updateVision();const g=heardNow(()=>kill(u));chk('a death out of sight is silent',!g.length,g.join())}
+ expect('the Keep falls: defeat',()=>{kill(K());DDWC.fast(.2)},['keepfall','defeat']);
+ RG.start({mode:'gauntlet',level:'easy',seed:5}); ui.started=true; ui.paused=false; const S=G().cards.side[0]; S.rally=2.5; heardNow(()=>hud()); expect('Rally gains a point',()=>{S.rally=3.1;hud()},'rally'); expect('Rally full',()=>{S.rally=10;hud()},'rally_full');
+ const card=(k)=>{S.rally=10;S.hand[0]=k==='hero'?{k:'hero',slot:1816,num:1816,cls:'W',play:false}:{k};pgTry(0,PG.w*16,24*32)}; for(const k of ['goblins','warrior','marksman','mage','hero','post']) expect('card · '+k,()=>card(k),['card_down',CARD_IN[k]]); S.rally=0; S.hand[0]={k:'mage'}; expect('card refused',()=>pgTry(0,PG.w*16,24*32),'card_no');
+ for(const k of ['fire','mend','frost']) expect('spell · '+k,()=>{card(k);render()},k); {const t=G().ents.find(e=>e.pg==='tower'&&e.owner===1);expect('a red tower falls',()=>kill(t),['crumble','cheer']);const m=G().ents.find(e=>e.pg==='tower'&&e.owner===0);expect('a blue tower falls',()=>kill(m),['crumble','groan'])}
+ RG.start({mode:'warband',id:5,heroes:4}); ui.started=true; ui.paused=false; for(const [k,s] of [['shrine','shrine'],['prisoners','freed'],['chest','chest'],['camp','camp']]) expect('warband · '+k,()=>hooks.onEvent('wb',{k}),s);
+ {const h=G().ents.find(e=>e.owner===0&&UNIT[e.type].cls==='warrior'&&UNIT[e.type].hero);h.abT=0;see(h.x,h.y);expect('war cry',()=>{wbPress(h.id);render()},'warcry');expect('your hero falls',()=>kill(h),'herofall')}
+ SND.play=play; ui.started=false; mainMenu(); return out}"""
+def t_sound(b, url, quick):
+    """sound.js: what is made, what calls it, and its manners. Whether it sounds good only a person can say."""
+    pg = Page(b, url); pg.p.set_default_timeout(5000); rows = []; ev = pg.ev; spec = {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 4242}
+    def chk(n, ok, d=''): rows.append(('sound', n, bool(ok), '' if ok else str(d)[:300]))
+    state = lambda: ev("(()=>{const c=SND.st.ctx;return {ctx:!!c,state:c&&c.state,timer:!!SND.st.timer}})()")
+    pg.load(); chk('nothing before the first tap', not state()['ctx'], state()); pg.p.tap('#mHelp'); pg.p.wait_for_timeout(300); s = state(); chk('a tap wakes it', s['state'] == 'running' and s['timer'], s)
+    pg.p.tap('#pBack'); pg.p.wait_for_function("SND.st.made>40", timeout=20000); chk('sounds are made in the background', ev("SND.st.worker&&SND.inUse().bytes>1e5"))
+    pg.p.tap('#sMute'); pg.p.wait_for_timeout(400); s = state(); chk('muted: suspended, and no clock', s['state'] == 'suspended' and not s['timer'] and ev("SND.play('sword')===false"), s)
+    pg.load(keep=True); pg.p.tap('#mHelp'); pg.p.wait_for_timeout(300); chk('muted stays muted, and makes nothing at all', not state()['ctx'] and ev("SFX.muted"), state()); pg.p.tap('#pBack'); pg.p.tap('#sMute'); pg.p.wait_for_timeout(400); chk('one tap brings it back', state()['state'] == 'running', state())
+    ev("(Object.defineProperty(document,'hidden',{value:true,configurable:true}),document.dispatchEvent(new Event('visibilitychange')))"); pg.p.wait_for_timeout(300); s = state(); chk('hidden: suspended, and no clock', s['state'] == 'suspended' and not s['timer'], s); ev("(delete document.hidden,document.dispatchEvent(new Event('visibilitychange')))")
+    # a crowd: two hundred blows at once are a few voices, and never the same one twice running
+    pg.p.wait_for_function("SND.st.buf.has('sword_6a')&&SND.st.ctx.state==='running'", timeout=20000); r = ev("""(async()=>{const c=SND.st.ctx,f=c.createBufferSource.bind(c),seq=[];let max=0;c.createBufferSource=()=>{const s=f();setTimeout(()=>{for(const [k,b] of SND.st.buf)if(b===s.buffer&&k.startsWith('sword_'))seq.push(k)},0);return s};
+      for(let i=0;i<200;i++){SND.play('sword');SND.play('bow');SND.play('tok');SND.play('bolt');SND.play('fall');max=Math.max(max,SND.inUse().voices);if(i%4===0)await new Promise(r=>setTimeout(r,10))}delete c.createBufferSource;return {max,n:seq.length,twice:seq.filter((k,i)=>i&&k===seq[i-1]).length}})()""")
+    chk('a thousand blows in half a second are at most 16 voices', 3 <= r['max'] <= 16, r); chk('the same blow is never heard twice running', r['n'] > 3 and r['twice'] == 0, r)
+    # the match does not know: drawn and heard, or silent, it is the same match
+    pg.load(); ev("(s)=>RG.start(s)", spec); U = ev("RG.drive(420)")
+    pg.load(); pg.p.tap('#mHelp'); pg.p.wait_for_timeout(1500); ev("(s)=>RG.start(s)", spec)
+    B = ev("(()=>{ui.fog=false;ui.started=true;while(!DDWC.G.over&&DDWC.G.time<420-1e-6){RG.step();DDWC.fast(1);ui.paused=false;render();hud();hearPlace();ui.paused=true}return RG.summary()})()")
+    chk('a match drawn and heard ends as the silent one', B['t'] == U['t'] and B['units'] == U['units'] and B['end'] == U['end'], f'{B} vs {U}'); chk('and it was heard', ev("Object.values(SND.st.count).reduce((a,b)=>a+b,0)") > 5, ev("SND.st.count"))
+    # volumes and choices are kept
+    pg.load(); pg.p.tap('#sPage'); ev("(()=>{const r=document.querySelector('[data-vol=music]');r.value=25;r.oninput();document.querySelector('[data-g=goblin][data-c=b]').click()})()"); pg.load(keep=True); pg.p.tap('#sPage')
+    chk('volumes and choices are kept', ev("document.querySelector('[data-vol=music]').value==='25'&&document.querySelector('[data-g=goblin][data-c=b]').getAttribute('aria-pressed')==='true'&&/music 25.*goblin B/.test(document.getElementById('snLine').textContent)"), ev("document.getElementById('snLine').textContent"))
+    for d in ev("Object.keys(DEMOS)"):
+        ev(f"document.querySelector('[data-demo={d}]').click()"); pg.p.wait_for_timeout(250); chk('scene · ' + d, ev("!!ui.demo")); ev(f"document.querySelector('[data-demo={d}]').click()"); chk('scene stops · ' + d, not ev("!!ui.demo"))
+    pg.load(); rows += [('sound', n, ok, d) for n, ok, d in ev(SOUND_JS)]
+    pg.errors.clear(); pg.p.route('**/sound.js', lambda r: r.abort()); pg.load(); ev("(s)=>{RG.start(s);RG.drive(60);ui.paused=false;render();hud();hearPlace();ui.paused=true;kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0));DDWC.fast(.1)}", spec)
+    left = [e for e in pg.errors if 'sound.js' not in e]; chk('without sound.js the game plays on in silence', not left and ev("SND===null&&DDWC.G.over!==null"), left); pg.errors.clear()
+    rows += extra_rows(pg, 'sound'); pg.close(); return rows, None
+
 CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,hint=()=>{hintTick();const h=document.getElementById('hint');return h.style.display==='none'?'':h.dataset.id};
  // hints on level 1: timber when nobody is on the trees; the attack with enough troops, long before red comes
  ui.hintsOff=false; RG.start({mode:'campaign',n:1}); let k=G().ents.find(e=>e.type==='keep'&&e.owner===0), seen=[];
@@ -438,7 +504,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'sound': 'sound', 'clarity': 'clarity'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -449,7 +515,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -486,9 +552,10 @@ def main():
     if want('quit'): jobs += [('quit', (*s, ('mid-fight',) if o.quick else None)) for s in QUIT_SPECS if not o.quick or s[0] in ('skirmish', 'campaign 1', 'tower defence', 'gauntlet · ladder 16', 'warband 5')]
     if want('pause'): jobs.append(('pause', (o.quick,)))
     if want('scenery'): jobs.append(('scenery', (o.quick,)))
+    if want('sound'): jobs.append(('sound', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 4}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'sound': 9, 'clarity': 4}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -507,7 +574,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'scenery', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
