@@ -73,72 +73,72 @@
  "ladder 10": {
   "end": "lost",
   "how": "first",
-  "t": 105.83,
+  "t": 81.93,
   "units": [
    3,
-   7
+   11
   ],
-  "fp": "f5f8e08820707a4d"
+  "fp": "28312f10a60873f6"
  },
  "ladder 11": {
-  "end": "won",
+  "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   5,
-   2
+   4,
+   3
   ],
-  "fp": "da5ac69cfc4d6c22"
+  "fp": "09c458f0464ec854"
  },
  "ladder 12": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   6,
+   7,
    5
   ],
-  "fp": "9c0fe957ab3a5c13"
+  "fp": "88719fbc7b9bd264"
  },
  "ladder 13": {
   "end": "lost",
-  "how": "health",
-  "t": 240.03,
+  "how": "time",
+  "t": 180.03,
   "units": [
-   5,
-   8
+   3,
+   4
   ],
-  "fp": "53071b373623db57"
+  "fp": "ebe48231811b9221"
  },
  "ladder 14": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   8,
-   6
+   5,
+   2
   ],
-  "fp": "f0b9207032fe1cbe"
+  "fp": "e2f40cac6129b1d4"
  },
  "ladder 15": {
   "end": "lost",
-  "how": "extra",
-  "t": 203.87,
+  "how": "keep",
+  "t": 170.03,
   "units": [
-   3,
-   8
+   1,
+   9
   ],
-  "fp": "18564537624a0a4a"
+  "fp": "77a28bf7a7e81b59"
  },
  "ladder 16": {
   "end": "lost",
-  "how": "time",
-  "t": 180.03,
+  "how": "keep",
+  "t": 177.4,
   "units": [
-   6,
-   1
+   2,
+   6
   ],
-  "fp": "508979ea90bd7887"
+  "fp": "b70a883fe0fc92a0"
  },
  "ladder 2": {
   "end": "lost",
@@ -148,7 +148,7 @@
    4,
    5
   ],
-  "fp": "d29ecb64fc0f9454"
+  "fp": "ebeb0616066b8064"
  },
  "ladder 3": {
   "end": "lost",
@@ -158,117 +158,117 @@
    5,
    6
   ],
-  "fp": "8b4809d0b392d4b2"
+  "fp": "6c200417ea6f89b0"
  },
  "ladder 4": {
+  "end": "won",
+  "how": "health",
+  "t": 240.03,
+  "units": [
+   4,
+   2
+  ],
+  "fp": "cecef3cad770f4a3"
+ },
+ "ladder 5": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   5,
+   4
+  ],
+  "fp": "5ddedd36db024735"
+ },
+ "ladder 6": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
    3,
-   5
+   6
   ],
-  "fp": "b9a40e7cf3d297b1"
- },
- "ladder 5": {
-  "end": "lost",
-  "how": "extra",
-  "t": 214.77,
-  "units": [
-   4,
-   5
-  ],
-  "fp": "71ea604f5344153e"
- },
- "ladder 6": {
-  "end": "lost",
-  "how": "extra",
-  "t": 189.93,
-  "units": [
-   4,
-   9
-  ],
-  "fp": "b6b052316a31a820"
+  "fp": "e15a004321a4c170"
  },
  "ladder 7": {
   "end": "lost",
-  "how": "health",
-  "t": 240.03,
+  "how": "keep",
+  "t": 165.6,
   "units": [
-   5,
+   2,
    5
   ],
-  "fp": "87059af6b44e3069"
+  "fp": "63a46b5d62c9ecc8"
  },
  "ladder 8": {
-  "end": "won",
-  "how": "health",
-  "t": 240.03,
-  "units": [
-   5,
-   3
-  ],
-  "fp": "fb1b611065d9b143"
- },
- "ladder 9": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
    4,
-   7
+   4
   ],
-  "fp": "82a209e8fb9d3352"
+  "fp": "7c58b7135ebaa724"
+ },
+ "ladder 9": {
+  "end": "lost",
+  "how": "keep",
+  "t": 178.23,
+  "units": [
+   5,
+   8
+  ],
+  "fp": "25c4640aa585a7fb"
  },
  "ladder ash": {
   "end": "lost",
   "how": "health",
   "t": 240.03,
   "units": [
-   5,
-   6
+   4,
+   4
   ],
-  "fp": "0c651ad75404359a"
+  "fp": "b84b1a06737ff2d8"
  },
  "ladder commoners": {
   "end": "lost",
-  "how": "time",
-  "t": 180.03,
+  "how": "keep",
+  "t": 172.9,
   "units": [
-   6,
-   2
+   9,
+   8
   ],
-  "fp": "647ab3d06d048cc2"
+  "fp": "00d53706cd8395c5"
  },
  "ladder glass": {
   "end": "lost",
   "how": "keep",
-  "t": 87.27,
+  "t": 56.47,
   "units": [
-   2,
-   5
+   4,
+   2
   ],
-  "fp": "9089535c586807e1"
+  "fp": "137ee9e3c08f7d2d"
  },
  "ladder king": {
   "end": "lost",
   "how": "time",
   "t": 180.03,
   "units": [
-   3,
-   11
+   7,
+   7
   ],
-  "fp": "43a85208f34dde03"
+  "fp": "d7b5b0d92a46ef48"
  },
  "ladder lightning": {
   "end": "lost",
-  "how": "health",
-  "t": 90.03,
+  "how": "first",
+  "t": 39.93,
   "units": [
-   4,
-   5
+   7,
+   7
   ],
-  "fp": "fc9fbd3c011107ac"
+  "fp": "1c8334d4a2ef1911"
  },
  "ladder mirror": {
   "end": "lost",
@@ -276,19 +276,19 @@
   "t": 180.03,
   "units": [
    3,
-   7
+   5
   ],
-  "fp": "f425e0bff13c1c84"
+  "fp": "1a07e3cb8ae5230a"
  },
  "ladder night": {
   "end": "lost",
-  "how": "extra",
-  "t": 183.1,
+  "how": "time",
+  "t": 180.03,
   "units": [
-   5,
-   6
+   4,
+   7
   ],
-  "fp": "6fbf41eb43787d01"
+  "fp": "a5b116a4f24e5353"
  },
  "ladder quiet": {
   "end": "won",
@@ -302,13 +302,13 @@
  },
  "ladder warden2": {
   "end": "lost",
-  "how": "time",
-  "t": 180.03,
+  "how": "health",
+  "t": 240.03,
   "units": [
-   6,
-   6
+   5,
+   5
   ],
-  "fp": "fbfad371b77be87d"
+  "fp": "71202cbd931cfa87"
  },
  "ladder winter": {
   "end": "lost",
@@ -316,9 +316,9 @@
   "t": 180.03,
   "units": [
    2,
-   5
+   4
   ],
-  "fp": "2c2256d743d03424"
+  "fp": "0f742ae6f29cc6c3"
  },
  "skirmish crags large easy": {
   "end": "won",

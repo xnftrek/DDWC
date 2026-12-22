@@ -1820,7 +1820,11 @@ const PG_AI={
   // Hard: meets an attack at once, pushes with a tough troop and ranged support together in the lane whose enemy tower is
   // weaker, backs up any counter-attack, and pushes when the other side has just spent (atTower: a variant that defends
   // beside its tower; it measured worse, so it is off)
-  hard:  {every:0.5,jitter:0.2,save:9,minThreat:0,atTower:false,combo:true,counter:true,pick:true,punish:4}};
+  hard:  {every:0.5,jitter:0.2,save:9,minThreat:0,atTower:false,combo:true,counter:true,pick:true,punish:4},
+  // Master (the ladder only, never a quick match): plays as a good person does. See pgMaster.
+  // act: seconds between its cards; save, late: the Rally it holds before a push, and once Rally comes faster; need: how much
+  // stronger than the attackers its defence should be; tower: what one of its own towers is worth in that sum (Rally points)
+  master:{act:0.9,save:9.5,late:8,press:7,need:1.2,tower:3,fire:2.4,frost:3.3,mend:230,follow:3}};
 const PG_TOUGH=new Set(['pg_warrior','pg_hero_warrior','pg_goblin_king']);
 // how the opponent uses a spell in hand. Normal and Hard: Fire on a packed group, Mend when its own troops are hurt and
 // fighting, Frost on a push that has reached its tower or Keep. Easy: any target will do. Returns true when it cast one.
@@ -1844,7 +1848,66 @@ function pgAISpell(o,S,can,foes){
   }
   return false;
 }
+/* The Master: answers each push in the lane it comes down with just enough to win under its own tower, lets attackers come into
+   the tower's reach first, and otherwise holds its Rally for one combined push: a tough troop from the back, then the hero and
+   the ranged troops behind it as it walks. It picks the lane where a building is nearest to falling. It sees only the board and
+   what has been played, never the other hand. y is measured from its own side: 0 at the far edge, PG.h at its own. */
+const pgWorth=e=>{const d=UNIT[e.type]; return (e.type==='pg_goblin'?0.7:e.type==='pg_mage'?4:d.hero?5.5:3)*(0.35+0.65*Math.min(2.5,e.hp/d.hp))};   // a troop's worth in Rally, by the health it has left
+function pgMaster(o,dt){
+  const C=G.cards, S=C.side[o], L=PG_AI[S.level]; S.think-=dt; if(S.think>0) return; S.think=0.2;
+  const R=C.rules||{}, foe=1-o, fy=y=>o===0?y:PG.h*T-y, sum=(l,f)=>l.reduce((s,e)=>s+f(e),0), open=R.oneBridge!=null?1-R.oneBridge:null;
+  const can=S.hand.map((c,i)=>({c,i,k:c.k,cost:pgCostOf(c)})).filter(h=>h.cost<=S.rally); if(!can.length) return;
+  const units=G.ents.filter(e=>e.kind==='unit'&&!e.dead), foes=units.filter(e=>e.owner===foe&&pgSees(o,e)), mine=units.filter(e=>e.owner===o);
+  const bl=pgBuildings(foe), own=pgBuildings(o), t=G.time, len=R.len||PG.len, end=len+(R.extra!=null?R.extra:PG.extra), fast=t>=PG.rally.fastAt||R.quick;
+  const unitOf=c=>c.k==='hero'?PG_HERO_UNIT[c.cls]:PG_CARDS[c.k].unit, tough=h=>h.k==='warrior'||h.k==='hero'&&PG_TOUGH.has(unitOf(h.c)), ranged=h=>h.k==='marksman'||h.k==='mage'||h.k==='hero'&&!PG_TOUGH.has(unitOf(h.c));
+  const laneX=l=>(l?14.6:4.4)*T, near=(list,x,y,r)=>list.filter(e=>Math.hypot(e.x-x,e.y-y)<=r+(e.r||0)*0.5);
+  const play=(h,x,y)=>{x=clamp(x,T*0.7,PG.w*T-T*0.7); if(!pgSpell(h.c)) y=clamp(y,(PG.river[1]+1.3)*T,(PG.h-0.7)*T);
+    for(let k=0;k<9;k++) if(!pgPlay(o,h.i,clamp(x+(k%3-1)*T*(k?0.8:0),T*0.6,PG.w*T-T*0.6),fy(y+((k/3)|0)*T*0.9*(y>24*T?-1:1)))){S.think=L.act*(0.75+G.rand()*0.5);return true}
+    return false};
+  // spells, where they are worth their price; a little sooner when Rally is about to go to waste
+  const full=S.rally>=9.5;
+  for(const h of can){ if(!pgSpell(h.c)) continue; const d=PG_CARDS[h.k]; let best=null,bv=0; const see=(e,v)=>{if(v>bv){bv=v;best=e}};
+    if(h.k==='fire') for(const f of foes) see(f,sum(near(foes,f.x,f.y,d.r),e=>Math.min(e.hp,d.dmg)/d.dmg+(e.hp<=d.dmg?0.35:0)));
+    else if(h.k==='frost'){for(const f of foes) if(fy(f.y)>19*T||near(mine,f.x,f.y,170).length) see(f,sum(near(foes,f.x,f.y,d.r),pgWorth)/3)}
+    else for(const m of mine) if(near(foes,m.x,m.y,170).length||near(bl,m.x,m.y,230).length) see(m,sum(near(mine,m.x,m.y,d.r),e=>Math.min(e.maxHp-e.hp,d.heal)));
+    if(best&&bv>=L[h.k]-(full&&h.k!=='mend'?0.7:0)&&play(h,best.x,fy(best.y))) return;
+  }
+  // defence: the stronger attack first
+  const thr=[0,0], grp=[[],[]]; for(const e of foes) if(fy(e.y)>13.2*T){const l=pgLane(e.x);thr[l]+=pgWorth(e);grp[l].push(e)}
+  for(const l of thr[0]>=thr[1]?[0,1]:[1,0]){ if(!thr[l]) continue;
+    const g=grp[l], f=g.reduce((a,b)=>fy(b.y)>fy(a.y)?b:a), y0=fy(f.y), tw=own.some(b=>b.pg==='tower'&&pgLane(b.x)===l), hold=sum(mine.filter(e=>pgLane(e.x)===l&&fy(e.y)>14*T),pgWorth);
+    const lack=thr[l]*L.need-hold-(tw?L.tower:0.8); if(lack<=0.2) continue;
+    if(y0<19.3*T&&S.rally<9&&thr[l]<9) continue;                           // let them come under the tower's bolts
+    const gob=g.filter(e=>e.type==='pg_goblin').length, tank=g.filter(e=>PG_TOUGH.has(e.type)).length, rng=g.length-gob-tank;
+    let best=null,bs=-1e9;
+    for(const h of can){ if(pgSpell(h.c)) continue;                        // what answers what
+      const s={goblins:3+tank*1.2+rng*1.5-gob*0.6-(g.some(e=>UNIT[e.type].splash)?1.5:0),warrior:3+rng*0.8+gob*0.5,marksman:3+tank+(hold>0||tw?0.6:-0.5),
+        mage:2+gob*0.9+(g.length>=3?1:0)+tank*0.5,post:lack>4?2.6:1.2,hero:lack>4?4.2:lack>2.5?2.4:0.2}[h.k]-Math.max(0,h.cost-lack-1)*0.8;
+      if(s>bs){bs=s;best=h}}
+    if(!best) continue;
+    if(best.k==='post'?play(best,laneX(l)+(l?-1:1)*T*2.2,22*T):ranged(best)?play(best,clamp(f.x+(l?-1:1)*T*1.2,T,18*T),Math.min(28.5*T,Math.max(y0+T*3.6,21*T))):play(best,f.x,Math.max(y0+T*(rng&&!tank?0:1.2),17.5*T))) return;
+  }
+  // ahead with the clock nearly out: keep its Rally for defence. Otherwise follow a tough troop already on its way
+  const a=own.length, b=bl.length, ahead=a>b&&t<len&&len-t<20;
+  if(!ahead) for(const l of [0,1]){
+    const g=mine.filter(e=>pgLane(e.x)===l), lead=g.filter(e=>PG_TOUGH.has(e.type)&&e.hp>120&&!e.guard).sort((x,y)=>fy(x.y)-fy(y.y))[0]; if(!lead) continue;
+    const y=fy(lead.y); if(y<=14.5*T||y>28*T||S.rally<L.follow+(thr[1-l]>2?2:0)||sum(g,pgWorth)>=(fast?18:14)) continue;
+    const h=can.find(h=>h.k==='hero'&&ranged(h))||can.find(h=>h.k==='hero')||can.find(ranged)||can.find(h=>h.k==='goblins')||(fast?can.find(h=>h.k==='warrior'):null);
+    if(h&&play(h,lead.x+(h.k==='goblins'?0:(l?-1:1)*8),Math.max(y+T*(ranged(h)?2.4:h.k==='goblins'?0.8:1.4),17*T))) return;
+  }
+  // a new push: when saved up, or sooner when the other side has just spent, or one of its towers is down
+  const foeR=R.fog?99:Math.min(PG.rally.max,PG.rally.start+(R.rally&&R.rally[foe]||0)+pgRallyMade(t)-C.side[foe].spent);
+  let save=fast?L.late:L.save; if(foeR<=1.6) save=Math.min(save,6); if(b<3&&!R.bareKeeps) save=Math.min(save,L.press); if(open!=null) save-=1; if(ahead) save=9.6;
+  if(S.rally<save) return;
+  if(ahead){const h=can.find(h=>h.k==='post')||can.filter(h=>!pgSpell(h.c)).sort((x,y)=>x.cost-y.cost)[0]; if(h) play(h,laneX(0)+T*2,23*T); return}
+  const kp=bl.find(b=>b.pg==='keep'), score=l=>{const tw=bl.find(b=>b.pg==='tower'&&pgLane(b.x)===l), on=u=>sum(u.filter(e=>pgLane(e.x)===l),pgWorth);
+    return (tw?-tw.hp/tw.maxHp*3:b<=1||len-t>45||C.extra?-2.2*(kp?kp.hp/kp.maxHp:0):-5)-on(foes)*0.35+on(mine)*0.5};
+  const lane=open!=null?open:score(0)>=score(1)?0:1, y0=t<len&&len-t<12||C.extra&&end-t<14?18.4:27;      // no time left: from the river
+  const h=can.find(h=>h.k==='warrior')||can.find(tough)||(S.rally>=9.3?can.filter(h=>!pgSpell(h.c)&&h.k!=='post').sort((x,y)=>(x.k==='hero')-(y.k==='hero')||y.cost-x.cost)[0]||can.find(h=>h.k==='post'):null);
+  if(h) play(h,h.k==='post'?laneX(lane)+(lane?-2:2)*T:laneX(lane),(h.k==='post'?19:y0)*T);
+}
 function pgAI(o,dt){
+  if(G.cards.side[o].level==='master') return pgMaster(o,dt);
   const S=G.cards.side[o], L=PG_AI[S.level]; S.think-=dt; if(S.think>0) return;
   S.think=L.every*(1+(G.rand()-0.5)*L.jitter);
   const foe=1-o, dir=o===0?-1:1;                           // dir: the way toward the enemy, in y
@@ -3796,7 +3859,7 @@ const BONUS=[
   {after:12,name:'Last Stand',     game:'td',   level:'hard',  seed:5404}
 ];
 ui.supplies={towers:0,heroSlots:1};   // what a bonus level gives you to spend: free towers in tower defence, hero slots in The Gauntlet (the Gold side comes later)
-const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard'};
+const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',master:'Master'};
 const campKey='ddwc.campaign';
 function campLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(campKey)||'null')}catch(_){p=null}
   if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(n=>Number.isInteger(n)&&n>=1&&n<=CAMPAIGN.length):[]; p.bonus=Array.isArray(p.bonus)?p.bonus.filter(n=>Number.isInteger(n)):[]; return p}
@@ -3893,66 +3956,67 @@ function campEnd(e){
 }
 
 /* ---------- The Gauntlet ladder (part of 9) ----------
-   Twelve levels in the open and eight hidden ones. Each is one row: the opponent's strength (opp) and deck theme (deck, see
-   pgThemeDeck), the rules it changes (rules, see pgNewGame), how many hero cards the player may bring (slots, never more than
+   Sixteen levels in the open and ten hidden ones. Each is one row, and every number a level has is in its row: the opponent's
+   strength (opp: easy, normal, hard or master, see PG_AI) and deck theme (deck, see pgThemeDeck), the rules it changes (rules,
+   see pgNewGame; tough is the health of [your, red's] buildings, 1 being the usual), how many hero cards the player may bring (slots, never more than
    ui.heroSlots), and an optional fixed deck the level hands the player (fixed). A hidden level is found by doing something in an
    open level (found: the test, run on the match's own state at its end); the ladder shows only how many have been found until
    then, and once found the level's card says how. Winning a level opens the next. Progress: one key, ddwc.ladder. */
 const PG_MIX=['warrior','marksman','goblins','mage','post','warrior','marksman'];
 const LADDER=[
-  {id:1, name:'The Sparring Yard', opp:'easy',  deck:{heroes:1,plain:PG_MIX}, about:'A mixed deck with one hero.'},
-  {id:2, name:'Goblin Tide',       opp:'easy',  deck:{heroes:1,plain:['goblins','goblins','goblins','goblins','goblins','warrior','marksman']}, rules:{tough:[1,0.85]}, about:'Goblins and more goblins, and one hero.'},
-  {id:3, name:'The Long Bows',     opp:'normal',deck:{heroes:0,plain:['marksman','marksman','marksman','marksman','post','post','post','warrior']}, rules:{tough:[1,0.9]}, about:'Marksmen and watch posts.'},
-  {id:4, name:'Quick Coin',        opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,tough:[1,0.6]}, about:'A mixed deck with one hero.'},
-  {id:5, name:'The Mage Court',    opp:'normal',deck:{heroes:2,cls:'MP',plain:['mage','mage','mage','warrior','marksman','goblins']}, rules:{tough:[1,1.1]}, about:'Mages, and two mage heroes.'},
-  {id:6, name:'One Bridge',        opp:'normal',deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','marksman','marksman','goblins']}, rules:{oneBridge:0,tough:[1,0.7]}, about:'Warriors and marksmen.'},
-  {id:7, name:'Bare Keeps',        opp:'normal',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true}, about:'A mixed deck with two heroes.'},
-  {id:8, name:'Fog on the River',  opp:'hard',  deck:{heroes:2,plain:PG_MIX}, rules:{fog:true,tough:[1,0.7]}, about:'A mixed deck with two heroes.'},
-  {id:9, name:'The Iron Wall',     opp:'hard',  deck:{heroes:1,plain:['post','post','post','warrior','warrior','marksman','marksman']}, rules:{tough:[1,1.3]}, about:'Watch posts behind tougher walls.'},
-  {id:10,name:'First Blood',       opp:'normal',deck:{heroes:1,plain:['goblins','goblins','goblins','marksman','marksman','marksman','warrior']}, rules:{firstBlood:true,tough:[1,0.87]}, about:'Goblins and marksmen.'},
-  {id:11,name:'The Champions',     opp:'hard',  deck:{heroes:4,plain:['warrior','marksman','goblins','mage']}, rules:{tough:[1,1.05]}, about:'Four heroes and few plain cards.'},
-  {id:12,name:'The Warden',        opp:'hard',  deck:{heroes:3,plain:PG_MIX}, rules:{warden:true,tough:[1,0.7]}, about:'A mixed deck with three heroes.'},
+  {id:1, name:'The Sparring Yard', opp:'easy',   deck:{heroes:1,plain:PG_MIX}, about:'A mixed deck with one hero.'},
+  {id:2, name:'Goblin Tide',       opp:'easy',   deck:{heroes:1,plain:['goblins','goblins','goblins','goblins','goblins','warrior','marksman']}, rules:{tough:[1,0.65]}, about:'Goblins and more goblins, and one hero.'},
+  {id:3, name:'The Long Bows',     opp:'normal', deck:{heroes:0,plain:['marksman','marksman','marksman','marksman','post','post','post','warrior']}, rules:{tough:[1,0.75]}, about:'Marksmen and watch posts.'},
+  {id:4, name:'Quick Coin',        opp:'hard',   deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,tough:[0.9,0.6]}, about:'A mixed deck with one hero.'},
+  {id:5, name:'The Mage Court',    opp:'hard',   deck:{heroes:2,cls:'MP',plain:['mage','mage','mage','warrior','marksman','goblins']}, rules:{tough:[0.65,0.95]}, about:'Mages, and two mage heroes.'},
+  {id:6, name:'One Bridge',        opp:'hard',   deck:{heroes:1,plain:['warrior','warrior','warrior','marksman','marksman','marksman','goblins']}, rules:{oneBridge:0,tough:[0.7,0.7]}, about:'Warriors and marksmen.'},
+  {id:7, name:'Bare Keeps',        opp:'hard',   deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,tough:[0.4,0.4]}, about:'A mixed deck with two heroes.'},
+  {id:8, name:'Fog on the River',  opp:'hard',   deck:{heroes:2,plain:PG_MIX}, rules:{fog:true,tough:[0.6,0.75]}, about:'A mixed deck with two heroes.'},
+  {id:9, name:'The Iron Wall',     opp:'hard',   deck:{heroes:1,plain:['post','post','post','warrior','warrior','marksman','marksman']}, rules:{tough:[0.6,1.15]}, about:'Watch posts behind tougher walls.'},
+  {id:10,name:'First Blood',       opp:'hard',   deck:{heroes:1,plain:['goblins','goblins','goblins','marksman','marksman','marksman','warrior']}, rules:{firstBlood:true,rally:[0,2],tough:[0.8,0.5]}, about:'Goblins and marksmen.'},
+  {id:11,name:'The Champions',     opp:'master', deck:{heroes:4,plain:['warrior','marksman','goblins','mage']}, rules:{rally:[0,2],tough:[0.8,0.65]}, about:'Four heroes and few plain cards.'},
+  {id:12,name:'The Warden',        opp:'hard',   deck:{heroes:3,plain:PG_MIX}, rules:{warden:true,tough:[0.65,0.55]}, about:'A mixed deck with three heroes.'},
   // the spell levels: the opponent carries spells; so may you
-  {id:13,name:'The Burning Field', opp:'normal',deck:{heroes:1,plain:['fire','fire','goblins','goblins','warrior','marksman','mage']}, rules:{tough:[1,0.9]}, about:'Two Fire spells behind goblins and a mixed line. Keep your troops apart.'},
-  {id:14,name:'The Menders',       opp:'hard',  deck:{heroes:1,cls:'WGB',plain:['mend','mend','warrior','warrior','warrior','marksman','goblins']}, rules:{tough:[1,0.65]}, about:'Warriors and a warrior hero, kept on their feet by two Mend spells.'},
-  {id:15,name:'The Frozen Ford',   opp:'normal',deck:{heroes:1,plain:['frost','frost','warrior','marksman','marksman','goblins','mage']}, rules:{oneBridge:1}, about:'Two Frost spells waiting at the one open bridge.'},
-  {id:16,name:'The Arcane Court',  opp:'hard',  deck:{heroes:2,plain:['fire','mend','frost','warrior','marksman','mage']}, rules:{tough:[1,1.7]}, about:'Fire, Mend and Frost, and two heroes.'}
+  {id:13,name:'The Burning Field', opp:'master', deck:{heroes:1,plain:['fire','fire','goblins','goblins','warrior','marksman','mage']}, rules:{tough:[0.95,0.7]}, about:'Two Fire spells behind goblins and a mixed line. Keep your troops apart.'},
+  {id:14,name:'The Menders',       opp:'master', deck:{heroes:1,cls:'WGB',plain:['mend','mend','warrior','warrior','warrior','marksman','goblins']}, rules:{rally:[0,1],tough:[0.75,0.65]}, about:'Warriors and a warrior hero, kept on their feet by two Mend spells.'},
+  {id:15,name:'The Frozen Ford',   opp:'master', deck:{heroes:1,plain:['frost','frost','warrior','marksman','marksman','goblins','mage']}, rules:{oneBridge:1,rally:[0,3],tough:[0.4,0.55]}, about:'Two Frost spells waiting at the one open bridge.'},
+  {id:16,name:'The Arcane Court',  opp:'master', deck:{heroes:2,plain:['fire','mend','frost','warrior','marksman','mage']}, rules:{rally:[0,1],tough:[0.6,0.9]}, about:'Fire, Mend and Frost, and two heroes.'}
 ];
 const LADDER_FIRST=12;                                     // The Long Night asks for the first twelve levels, before the spells
 // the hidden levels, in the order of this table; found(x) gets the end of an open-level match (see ladderFacts)
 const SECRETS=[
   {id:'king',     name:'The Goblin King',   how:'Won Goblin Tide without losing a building.',
    found:x=>x.won&&x.id===2&&x.keptAll,
-   opp:'normal',deck:{heroes:1,king:true,plain:['goblins','goblins','goblins','goblins','goblins','goblins','goblins']}, rules:{quick:true,tough:[1,0.35]}, about:'Seven packs of goblins and the Goblin King himself, behind flimsy goblin walls.'},
+   opp:'master',deck:{heroes:1,king:true,plain:['goblins','goblins','goblins','goblins','goblins','goblins','goblins']}, rules:{quick:true,tough:[0.8,0.45]}, about:'Seven packs of goblins and the Goblin King himself, behind goblin walls.'},
   {id:'lightning',name:'Lightning Round',   how:'Won a ladder level in under 90 seconds.',
    found:x=>x.won&&x.time<90,
-   opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,firstBlood:true,len:60,extra:30}, about:'A 60-second match.'},
+   opp:'hard',deck:{heroes:1,plain:PG_MIX}, rules:{quick:true,firstBlood:true,len:60,extra:30,tough:[0.5,0.5]}, about:'A 60-second match.'},
   {id:'commoners',name:'The Commoners’ War',how:'Won level 5 or later with no hero cards in your deck.',
    found:x=>x.won&&x.id>=5&&x.heroes.length===0,
-   opp:'normal',deck:{heroes:0,plain:['warrior','warrior','marksman','marksman','goblins','goblins','mage','post']}, slots:0,
+   opp:'master',deck:{heroes:0,plain:['warrior','warrior','marksman','marksman','goblins','goblins','mage','post']}, rules:{tough:[0.6,0.6]}, slots:0,
    fixed:['warrior','warrior','marksman','marksman','goblins','goblins','mage','post'], about:'No heroes on either side. Both decks are the same eight plain cards.'},
-  {id:'mirror',   name:'Mirror Match',      how:'Won a ladder level with a deck whose heroes were all of one class.',
-   found:x=>x.won&&x.heroes.length>0&&x.heroes.every(c=>c.cls===x.heroes[0].cls),
-   opp:'hard',mirror:true, about:'The opponent plays your exact deck.'},
+  {id:'mirror',   name:'Mirror Match',      how:'Won a level so even that building health had to decide it.',
+   found:x=>x.won&&x.how==='health',
+   opp:'master',mirror:true, rules:{tough:[0.8,0.8]}, about:'The opponent plays your exact deck.'},
   {id:'quiet',    name:'The Quiet Yard',    how:'Lost the same level three times in a row.',
    found:x=>x.lost&&x.streak>=3,
    quiet:true, opp:'easy', about:'A gentle rematch. Win it and the level you were stuck on counts as won.'},
   {id:'night',    name:'The Long Night',    how:'Won the first twelve levels.',
    found:x=>x.won&&LADDER.filter(L=>L.id<=LADDER_FIRST).every(L=>x.p.won.includes(L.id)),
-   opp:'hard',deck:{heroes:3,plain:PG_MIX}, rules:{fog:true,oneBridge:1,tough:[1,0.6]}, about:'Fog and one bridge together, against three heroes.'},
-  {id:'glass',    name:'The Glass Keeps',   how:'Won First Blood with every one of your buildings at full health.',
-   found:x=>x.won&&x.id===10&&x.fullHealth,
-   opp:'normal',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,halfHp:true}, about:'Keeps only, and every building at half health.'},
-  {id:'warden2',  name:'The Last Warden',   how:'Won The Warden with four or more of your own heroes in your deck.',
-   found:x=>x.won&&x.id===12&&x.heroes.length>=4,
-   opp:'hard',deck:{heroes:4,plain:PG_MIX}, rules:{warden:true,keepHp:1.5,rally:[0,2],tough:[1,0.45]}, about:'Four heroes behind the Warden, a Keep tougher than its towers, and red starts with more Rally.'},
+   opp:'hard',deck:{heroes:3,plain:PG_MIX}, rules:{fog:true,oneBridge:1,tough:[0.6,0.8]}, about:'Fog and one bridge together, against three heroes.'},
+  {id:'glass',    name:'The Glass Keeps',   how:'Won First Blood with two of your buildings untouched.',
+   found:x=>x.won&&x.id===10&&x.untouched>=2,
+   opp:'master',deck:{heroes:2,plain:PG_MIX}, rules:{bareKeeps:true,halfHp:true}, about:'Keeps only, and every building at half health.'},
+  {id:'warden2',  name:'The Last Warden',   how:'Won The Warden without losing a building.',
+   found:x=>x.won&&x.id===12&&x.keptAll,
+   opp:'hard',deck:{heroes:4,plain:PG_MIX}, rules:{warden:true,keepHp:1.5,rally:[0,1],tough:[0.75,0.4]}, about:'Four heroes behind the Warden, a Keep tougher than its towers, and red starts with more Rally.'},
   // the two spell secrets
   {id:'winter',   name:'The Long Winter',   how:'Froze six or more enemy troops with one Frost.',
    found:x=>x.spells&&x.spells.frozeMax[0]>=6,
-   opp:'hard',deck:{heroes:2,plain:['frost','frost','warrior','warrior','marksman','marksman']}, rules:{fog:true,tough:[1,1]}, about:'Fog over the river, and an opponent that freezes as well as you do.'},
-  {id:'ash',      name:'The Ash Plain',     how:'Won a level with Fire felling ten or more enemy troops.',
-   found:x=>x.won&&x.spells&&x.spells.fireKills[0]>=10,
-   opp:'normal',deck:{heroes:1,plain:['fire','fire','goblins','goblins','mage','mage','marksman']}, rules:{quick:true,bareKeeps:true,tough:[1,1]}, about:'Keeps only, Rally twice as fast, and Fire on both sides.'}
+   opp:'master',deck:{heroes:2,plain:['frost','frost','warrior','warrior','marksman','marksman']}, rules:{fog:true,tough:[0.8,0.8]}, about:'Fog over the river, and an opponent that freezes as well as you do.'},
+  {id:'ash',      name:'The Ash Plain',     how:'Won a level with Fire felling twenty-five or more enemy troops.',
+   found:x=>x.won&&x.spells&&x.spells.fireKills[0]>=25,
+   opp:'master',deck:{heroes:1,plain:['fire','fire','goblins','goblins','mage','mage','marksman']}, rules:{quick:true,bareKeeps:true,tough:[0.4,0.4]}, about:'Keeps only, Rally twice as fast, and Fire on both sides.'}
 ];
 const TWIST={quick:['Quick','Rally refills twice as fast from the start.'],
   firstBlood:['First blood','The first building to fall decides the match.'],
@@ -3979,9 +4043,14 @@ function ladderRules(def,p){
   return R;
 }
 const ladderTwists=R=>Object.keys(TWIST).filter(k=>R[k]!=null&&R[k]!==false);
-// the handicap in plain words: red's buildings tougher or weaker than usual, red's extra starting Rally
+// the handicap in plain words: buildings tougher or weaker than usual on either side, red's extra starting Rally
 function ladderHandicap(R){const t=R.tough&&R.tough[1]||1, k=R.keepHp||1, out=[];
-  if(t!==1) out.push('Red’s towers and Keep have '+Math.round(t*100)+'% of their usual health'+(k!==1?', and its Keep '+Math.round(t*k*100)+'%':'')+'.');
+  const u=R.tough&&R.tough[0]||1, pc=x=>Math.round(x*100)+'%', of=k!==1&&!R.bareKeeps?', and its Keep '+pc(t*k):'', what=R.bareKeeps?'Keep':'towers and Keep', has=R.bareKeeps?'has':'have', its=R.bareKeeps?'its':'their';
+  if(u===t&&t!==1&&!of) out.push(R.bareKeeps?'Both Keeps have '+pc(t)+' of their usual health.':'Every building has '+pc(t)+' of its usual health.');
+  else if(t!==1||u!==1){
+    if(u!==1) out.push('Your '+what+' '+has+' '+pc(u)+' of '+its+' usual health'+(t!==1?', red’s '+pc(t)+of:'')+'.');
+    else out.push('Red’s '+what+' '+has+' '+pc(t)+' of '+its+' usual health'+of+'.');
+    if(t===1&&of) out.push('Red’s Keep has '+pc(k)+' of its usual health.')}
   else if(k!==1) out.push('Red’s Keep has '+Math.round(k*100)+'% of its usual health.');
   if(R.rally&&R.rally[1]) out.push('Red starts with '+R.rally[1]+' more Rally.');
   return out.join(' ')}
@@ -3993,8 +4062,8 @@ function ladderLine(def,p){
 // the facts the hidden levels are found by, from the match's own state at its end
 function ladderFacts(e,id,p){
   const C=G.cards, me=[...C.side[0].hand,...C.side[0].queue].filter(Boolean), start=C.rules&&C.rules.bareKeeps?1:3, mine=pgBuildings(0);
-  return {id,p,won:e.winner===0,lost:e.winner===1,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
-    fullHealth:mine.length>=start&&mine.every(b=>b.hp>=b.maxHp),streak:p.streak&&p.streak.id===id?p.streak.n:0};
+  return {id,p,won:e.winner===0,lost:e.winner===1,how:e.how,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
+    untouched:mine.filter(b=>b.hp>=b.maxHp).length,streak:p.streak&&p.streak.id===id?p.streak.n:0};
 }
 // at the end of a ladder match: record the win or the losing streak, and find hidden levels. Returns the names found.
 function ladderEnd(e){

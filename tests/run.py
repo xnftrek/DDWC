@@ -497,6 +497,34 @@ def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
     rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
 
+# ---------- the Gauntlet ladder: how each hidden level is found, and old progress ----------
+# For each hidden level: the level it is found on, what to do to the match before it ends, how it ends, and a near miss.
+LADDER_JS = r"""()=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push([n,!!c,c?'':d||'']);
+ const red=()=>pgBuildings(1), drop=(o,s)=>{const b=G().ents.find(e=>e.owner===o&&e.pg===s);kill(b)}, heroes=n=>{const S=G().cards.side[0],d=[...S.hand,...S.queue];d.forEach((c,i)=>{if(i<n)d[i]=pgHeroCard(1816+i);else if(c.k==='hero')d[i]={k:'warrior'}});S.hand=d.slice(0,S.hand.length);S.queue=d.slice(S.hand.length)};
+ const spells=o=>{G().cards.spells=Object.assign({cast:{},fireHit:[0,0],fireKills:[0,0],healed:[0,0],frozen:[0,0],frozeMax:[0,0]},o)}, all=LADDER.map(L=>L.id);
+ // id: [level, set the match so it is found, set it so it just misses]; each may return {how,winner,p (progress before)}
+ const RIG={king:[2,()=>0,()=>drop(0,'tower')],lightning:[4,()=>{G().time=80},()=>{G().time=95}],commoners:[5,()=>heroes(0),()=>heroes(1)],
+  mirror:[3,()=>({how:'health'}),()=>({how:'time'})],quiet:[9,()=>({winner:1,p:{won:[],found:[],streak:{id:9,n:2},stuck:null}}),()=>({winner:1,p:{won:[],found:[],streak:{id:9,n:1},stuck:null}})],
+  night:[12,()=>({p:{won:all.filter(i=>i<12),found:[]}}),()=>({p:{won:all.filter(i=>i<11),found:[]}})],
+  glass:[10,()=>{pgBuildings(0)[0].hp--},()=>{pgBuildings(0)[0].hp--;pgBuildings(0)[1].hp--}],warden2:[12,()=>0,()=>drop(0,'tower')],
+  winter:[8,()=>spells({frozeMax:[6,0]}),()=>spells({frozeMax:[5,9]})],ash:[13,()=>spells({fireKills:[25,0]}),()=>spells({fireKills:[24,40]})]};
+ Object.assign(RIG,window.RIG2?window.RIG2(RIG,{drop,heroes,spells,red}):{});
+ const play=(id,f)=>{localStorage.removeItem('ddwc.ladder');RG.start({mode:'ladder',id,seed:3});RG.drive(6);const r=f()||{};if(r.p)localStorage.setItem('ddwc.ladder',JSON.stringify(r.p));pgEnd(r.winner!=null?r.winner:0,r.how||'time');return ladderLoad().found};
+ for(const S of SECRETS){const R=RIG[S.id]; if(!R){chk('found · '+S.name,false,'no rig for '+S.id+' in tests/run.py');continue}
+   const miss=play(R[0],R[2]).includes(S.id), hit=play(R[0],R[1]).includes(S.id), card=document.querySelector('.result').innerText.includes(S.name);
+   mainMenu();ui.mode='cards';freePlay();const tile=!!document.querySelector('[data-lad="'+S.id+'"]');
+   chk('found · '+S.name+' · '+S.how,hit&&!miss&&card&&tile,(hit?'':'not found; ')+(miss?'found on a near miss; ':'')+(card?'':'not on the result card; ')+(tile?'':'not on the ladder page'))}
+ localStorage.setItem('ddwc.ladder',window.OLD);const p=ladderLoad(),o=JSON.parse(window.OLD);
+ chk('old progress · every win and secret from before is kept',JSON.stringify([p.won,p.found,p.stuck])===JSON.stringify([o.won,o.found,o.stuck]),JSON.stringify(p));
+ return out}"""
+# what the ladder wrote before the retune: played on a page of main at ce02a8f and copied from its storage
+OLD_LADDER = '{"won":[1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,"king","mirror"],"found":["lightning","mirror","king","winter","ash","quiet","glass","night"],"streak":{"id":16,"n":1},"stuck":9}'
+def t_ladder(b, url, quick):
+    pg = Page(b, url); pg.load(); pg.ev("(o)=>{window.OLD=o}", OLD_LADDER); rows = [('ladder', n, ok, d) for n, ok, d in pg.ev(LADDER_JS)]
+    pg.load(keep=True); n = pg.ev("[ladderLoad().found.length,(ui.mode='cards',freePlay(),document.querySelectorAll('.lvl.bonus').length)]")
+    rows.append(('ladder', 'found levels are still there after a reload', n == [8, 8], str(n)))
+    rows += extra_rows(pg, 'ladder'); pg.close(); return rows, None
+
 def extra_rows(pg, where, errors=True):
     rows = []
     if errors and pg.errors: rows.append(('page errors', where, False, '; '.join(dict.fromkeys(pg.errors))[:300]))
@@ -504,7 +532,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'sound': 'sound', 'clarity': 'clarity'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'ladder': 'ladder', 'sound': 'sound'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -515,7 +543,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -554,8 +582,9 @@ def main():
     if want('scenery'): jobs.append(('scenery', (o.quick,)))
     if want('sound'): jobs.append(('sound', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
+    if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'sound': 9, 'clarity': 4}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 4, 'ladder': 3, 'sound': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -574,7 +603,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
