@@ -140,6 +140,36 @@
   ],
   "fp": "b70a883fe0fc92a0"
  },
+ "ladder 17": {
+  "end": "lost",
+  "how": "keep",
+  "t": 155.37,
+  "units": [
+   4,
+   11
+  ],
+  "fp": "eb6dd2fbdf8ee32d"
+ },
+ "ladder 18": {
+  "end": "lost",
+  "how": "keep",
+  "t": 70.83,
+  "units": [
+   2,
+   3
+  ],
+  "fp": "18798480ce503e60"
+ },
+ "ladder 19": {
+  "end": "lost",
+  "how": "keep",
+  "t": 86.53,
+  "units": [
+   1,
+   6
+  ],
+  "fp": "ded0c4df37a3e36e"
+ },
  "ladder 2": {
   "end": "lost",
   "how": "time",
@@ -150,6 +180,106 @@
   ],
   "fp": "ebeb0616066b8064"
  },
+ "ladder 20": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   5,
+   7
+  ],
+  "fp": "2dfb685e2728affb"
+ },
+ "ladder 21": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   4
+  ],
+  "fp": "927ce7502e8a5285"
+ },
+ "ladder 22": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   6
+  ],
+  "fp": "4526ba3187e0a650"
+ },
+ "ladder 23": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   15
+  ],
+  "fp": "20a36e6ee4448ae4"
+ },
+ "ladder 24": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   5,
+   4
+  ],
+  "fp": "f36fb29e6a98f3d3"
+ },
+ "ladder 25": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   2,
+   8
+  ],
+  "fp": "bcb94edc19a9155c"
+ },
+ "ladder 26": {
+  "end": "lost",
+  "how": "keep",
+  "t": 103.53,
+  "units": [
+   4,
+   9
+  ],
+  "fp": "2e732c09e3b4cc69"
+ },
+ "ladder 27": {
+  "end": "lost",
+  "how": "keep",
+  "t": 119.2,
+  "units": [
+   3,
+   7
+  ],
+  "fp": "2d6b48e4a5f8e93a"
+ },
+ "ladder 28": {
+  "end": "lost",
+  "how": "keep",
+  "t": 133.83,
+  "units": [
+   4,
+   5
+  ],
+  "fp": "a82e04653f6f5355"
+ },
+ "ladder 29": {
+  "end": "lost",
+  "how": "keep",
+  "t": 95.5,
+  "units": [
+   2,
+   3
+  ],
+  "fp": "7b60552a32007143"
+ },
  "ladder 3": {
   "end": "lost",
   "how": "time",
@@ -159,6 +289,16 @@
    6
   ],
   "fp": "6c200417ea6f89b0"
+ },
+ "ladder 30": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   7
+  ],
+  "fp": "ae420d6e8d51621c"
  },
  "ladder 4": {
   "end": "won",
@@ -230,6 +370,16 @@
   ],
   "fp": "b84b1a06737ff2d8"
  },
+ "ladder choir": {
+  "end": "lost",
+  "how": "keep",
+  "t": 69.1,
+  "units": [
+   2,
+   11
+  ],
+  "fp": "c78b279926dfaeda"
+ },
  "ladder commoners": {
   "end": "lost",
   "how": "keep",
@@ -240,6 +390,16 @@
   ],
   "fp": "00d53706cd8395c5"
  },
+ "ladder den": {
+  "end": "lost",
+  "how": "extra",
+  "t": 224.83,
+  "units": [
+   5,
+   10
+  ],
+  "fp": "478337d4b8950c26"
+ },
  "ladder glass": {
   "end": "lost",
   "how": "keep",
@@ -249,6 +409,16 @@
    2
   ],
   "fp": "137ee9e3c08f7d2d"
+ },
+ "ladder hands": {
+  "end": "lost",
+  "how": "keep",
+  "t": 156,
+  "units": [
+   7,
+   9
+  ],
+  "fp": "50250eda4aafada9"
  },
  "ladder king": {
   "end": "lost",
@@ -280,6 +450,16 @@
   ],
   "fp": "1a07e3cb8ae5230a"
  },
+ "ladder moonless": {
+  "end": "lost",
+  "how": "keep",
+  "t": 60.47,
+  "units": [
+   2,
+   6
+  ],
+  "fp": "4620c043abecaf2b"
+ },
  "ladder night": {
   "end": "lost",
   "how": "time",
@@ -299,6 +479,26 @@
    1
   ],
   "fp": "fc92bd3c5bb0a063"
+ },
+ "ladder silence": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   15
+  ],
+  "fp": "a823b76867cd9003"
+ },
+ "ladder straight": {
+  "end": "lost",
+  "how": "keep",
+  "t": 58.1,
+  "units": [
+   3,
+   8
+  ],
+  "fp": "ba8d7e35521c3f43"
  },
  "ladder warden2": {
   "end": "lost",

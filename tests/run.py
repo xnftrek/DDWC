@@ -46,11 +46,15 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('gauntlet normal', {'mode': 'gauntlet', 'level': 'normal', 'seed': 31}, 400),
                 ('ladder 8 (fog)', {'mode': 'ladder', 'id': 8, 'seed': 81}, 400),
                 ('ladder 16 (spells on both sides)', {'mode': 'ladder', 'id': 16, 'seed': 161, 'deck': 'spells'}, 400),
+                ('ladder 21 (the beast)', {'mode': 'ladder', 'id': 21, 'seed': 211}, 400),
+                ('ladder 25 (a boss that comes back)', {'mode': 'ladder', 'id': 25, 'seed': 251, 'deck': 'spells'}, 400),
+                ('ladder 27 (the echo)', {'mode': 'ladder', 'id': 27, 'seed': 271}, 400),
                 ('warband 5 · full band', {'mode': 'warband', 'id': 5, 'heroes': 4}, 900)]
 
 # Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
 QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('tower defence', RESUME_SPECS[2][1], 4000),
               ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', RESUME_SPECS[5][1], 400),
+              ('gauntlet · ladder 20 (boss)', {'mode': 'ladder', 'id': 20, 'seed': 201, 'deck': 'spells'}, 400), ('gauntlet · ladder 26 (the stone)', {'mode': 'ladder', 'id': 26, 'seed': 261}, 400), ('gauntlet · ladder 29 (second face)', {'mode': 'ladder', 'id': 29, 'seed': 291}, 400), ('gauntlet · ladder 30 (boss, crumbling walls)', {'mode': 'ladder', 'id': 30, 'seed': 301}, 400),
               ('campaign bonus gauntlet', {'mode': 'bonus', 'i': 1, 'seed': 5}, 400)] + \
              [(f'warband {i}', {'mode': 'warband', 'id': i, 'heroes': n}, 900) for i, n in [(1, 2), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (6, 1)]]
 
@@ -220,11 +224,37 @@ LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push
    if(R.warden&&!(G().ents.some(e=>e.guard&&e.owner===1)&&blds(1).find(e=>e.pg==='keep').awake)) bad.push('no warden');
    if(R.halfHp&&blds(0).some(e=>e.hp*2>e.maxHp+1)) bad.push('not at half health');
    if(R.firstBlood&&!C.fb) bad.push('no first-blood check');
+   if(typeof PGT!=='undefined'){const K=k=>G().terrain[idx(k,PG.river[0])]!==WATER, open=pgCrossings(R).flatMap(([a,b])=>Array.from({length:b-a+1},(_,i)=>a+i));
+     for(let x=0;x<PG.w;x++) if(K(x)!==open.includes(x)) bad.push('river at column '+x);
+     if(C.side.some(S=>S.hand.length!==(R.hand||PG.hand)||S.hand.length+S.queue.length!==PG.deck)) bad.push('hand of '+C.side[0].hand.length);
+     if(R.night){const b=blds(0).find(e=>e.pg==='tower');if(b&&pgGun(b).range>=PG.tower.range) bad.push('towers see as far as by day')}
+     if(R.feast&&pgCostOf({k:'hero'})!==PGT.feast) bad.push('a hero costs '+pgCostOf({k:'hero'}));
+     if(R.boss){const u=G().byId.get(C.boss.id);if(!u||!u.guard||u.maxHp<=UNIT[u.type].hp) bad.push('no boss')}
+     if(!!R.relic!==!!C.relic||!!R.beast!==!!C.beast) bad.push('stone or beast');
+     if(R.might&&G().players[1].shop[0]!==R.might) bad.push('red’s strength');
+     for(const k of ladderTwists(R)) for(const n of [0,1]) if(!twistText(k,n,R)||/undefined|NaN|\[object/.test(twistText(k,n,R))) bad.push('the words for '+k)}
    const t0=C.side[1].rally;RG.drive(30);
    if(R.fog&&!G().fog.vis.some((v,i)=>!v)) bad.push('fog shows everything');
    if(!G().over&&C.side[1].played<1) bad.push('opponent played nothing in 30s');
    if(R.len&&G().time>R.len+(R.extra||0)+1) bad.push('clock');
    chk('ladder '+(typeof id==='number'?id+' · ':'')+def.name, !bad.length, bad.join('; '))}
+ // what each twist of the second tier does, made to happen
+ if(typeof PGT!=='undefined'){const put=(t,o,x,y)=>spawnUnit(t,o,x,y), T32=32, run=(id,f)=>{RG.start({mode:'ladder',id,seed:4});G().cards.side.forEach(S=>S.level=null);return f(G(),G().cards)}, lad=(n,id,f)=>{let r;try{r=run(id,f)}catch(e){r=String(e)}chk('twist · '+n,r===true,String(r))};
+  const at=k=>LADDER.find(L=>(L.rules||{})[k]!=null).id;
+  lad('the middle bridge leads straight to the Keep',LADDER.find(L=>L.rules&&L.rules.board==='three').id,()=>{const u=put('pg_warrior',0,9.5*T32,18*T32);pgMarch(u);return Math.abs(u.order.x-9.5*T32)<T32*2||'marches to '+u.order.x});
+  lad('at night a marksman outranges a tower',at('night'),G=>{const t=G.ents.find(e=>e.pg==='tower'&&e.owner===1),u=put('pg_marksman',0,t.x,(t.ty+2)*T32+147);u.order={t:'attack',target:t.id};DDWC.fast(4);return u.hp===u.maxHp&&t.hp<t.maxHp||'marksman '+u.hp+', tower '+t.hp});
+  lad('living walls mend after a pause',at('knit'),G=>{const t=G.ents.find(e=>e.pg==='tower'&&e.owner===1);t.hp-=100;t.lastHit=G.time;const h=t.hp;DDWC.fast(PGT.knitWait-1);const a=t.hp;DDWC.fast(5);return a===h&&t.hp>h+5||a+' then '+t.hp});
+  lad('siege: level at the bell, red has held',at('siege'),G=>{DDWC.fast(200);return G.over&&G.over.winner===1&&G.over.how==='held'||JSON.stringify(G.over)});
+  lad('crumbling walls end extra time',at('crumble'),(G,C)=>{kill(G.byId.get(C.boss.id));const b=G.ents.find(e=>e.pg==='tower'&&e.owner===1);b.hp-=30;DDWC.fast(400);return G.over&&G.over.winner===0&&G.over.how==='extra'||JSON.stringify(G.over)});
+  lad('the stone goes to the last side alone beside it, and pays',at('relic'),(G,C)=>{delete C.rules.flow;const Q=C.relic,a=put('pg_warrior',0,Q.x,Q.y);a.guard={x:Q.x,y:Q.y};DDWC.fast(1);const o=Q.o;kill(a);DDWC.fast(1);const keeps=Q.o;C.side[0].rally=C.side[1].rally=0;DDWC.fast(PGT.relic.every*2);const more=C.side[0].rally-C.side[1].rally;const b=put('pg_warrior',1,Q.x,Q.y);b.guard={x:Q.x,y:Q.y};DDWC.fast(.2);return o===0&&keeps===0&&Math.abs(more-2)<.1&&Q.o===1||[o,keeps,more,Q.o].join()});
+  lad('the beast fights both sides and pays the one that fells it',at('beast'),(G,C)=>{DDWC.fast(PGT.beast.first+1);const b=G.ents.find(e=>e.owner===2);if(!b)return 'no beast';const both=!!acquire(put('pg_warrior',0,b.x+20,b.y),99)&&!!acquire(put('pg_warrior',1,b.x-20,b.y),99);C.side[0].rally=2;hurt(b,1e5,{owner:0,hp:0,id:0});const r=C.side[0].rally;DDWC.fast(PGT.beast.back+1.5);return both&&r===2+PGT.beast.rally&&C.beast.felled[0]===1&&G.ents.some(e=>e.owner===2)||[both,r,C.beast.felled].join()});
+  lad('the echo answers across the river',at('echo'),(G,C)=>{const S=C.side[0];S.rally=10;const i=S.hand.findIndex(c=>c.k==='warrior'||c.k==='marksman'||c.k==='goblins'||c.k==='mage');pgPlay(0,i,5*T32,20*T32);const n=()=>G.ents.filter(e=>e.kind==='unit'&&e.owner===1).length;DDWC.fast(PGT.echo-.3);const a=n();DDWC.fast(.6);return a===0&&n()>0||a+' then '+n()});
+  lad('red’s second deck comes with its first lost building',at('turn'),(G,C)=>{const S=C.side[1],k=x=>[...x.hand,...x.queue].map(c=>c.k).sort().join(),a=k(S);S.rally=1;kill(G.ents.find(e=>e.pg==='tower'&&e.owner===1));DDWC.fast(.1);return k(S)!==a&&S.rally>=1+PGT.turnRally&&C.turned||a+' / '+k(S)+' / '+S.rally});
+  for(const L of LADDER.filter(L=>L.rules&&L.rules.boss)){const B=L.rules.boss;lad('boss · '+B.name+' ('+B.trick+')',L.id,(G,C)=>{const u=G.byId.get(C.boss.id);
+    if(B.trick==='fire'){const w=[0,1,2].map(i=>put('pg_warrior',0,9*T32+i*12,22*T32));w.forEach(x=>x.guard={x:x.x,y:x.y});DDWC.fast(B.first+.5);const ring=!!C.boss.tell;DDWC.fast(PGT.tell+.5);return ring&&w.every(x=>x.hp<x.maxHp)||ring+' '+w.map(x=>x.hp)}
+    if(B.trick==='back'){DDWC.fast(B.out+.2);const m=!u.guard;kill(u);DDWC.fast(B.back-1);const gone=C.boss.id==null;DDWC.fast(1.5);return m&&gone&&C.boss.id!=null||[m,gone,C.boss.id].join()}
+    const w=put('pg_warrior',0,9*T32,22*T32);kill(w);DDWC.fast(1.2);const g=G.ents.filter(e=>e.type==='pg_goblin'&&e.owner===1).length;kill(u);const w2=put('pg_warrior',0,9*T32,22*T32);DDWC.fast(B.every+1);const g1=G.ents.filter(e=>e.type==='pg_goblin'&&e.owner===1).length;kill(w2);DDWC.fast(1.2);return g===1&&G.ents.filter(e=>e.type==='pg_goblin'&&e.owner===1).length<=g1||g+' '+g1})}
+ }
  if(typeof pgDeckWhy==='function'){                        // the deck rule: at most 2 of each card, at least 4 troop cards
    const d=n=>({heroes:[],plain:Object.assign({goblins:0,warrior:0,marksman:0,mage:0,post:0,fire:0,mend:0,frost:0},n)});
    chk('deck rule · 3 troops, 5 others refused',!!pgDeckWhy(d({warrior:2,goblins:1,post:1,fire:2,mend:2})),'');
@@ -283,6 +313,13 @@ PAGES_JS = {
  'free play · tower defence': "(ui.mode='td',freePlay())",
  'free play · ladder': "(ui.mode='cards',ui.pgLaunch=null,freePlay())",
  'deck page': "deckPage({id:1})",
+ 'ladder, both tiers open': "(LADH([...Array(22).keys()].map(i=>i+1),['mirror','den']),ui.mode='cards',ui.pgLaunch=null,ui.lFold=[true,true],freePlay())",
+ 'ladder, all won': "(LADH([...Array(30).keys()].map(i=>i+1),SECRETS.map(S=>S.id)),ui.mode='cards',ui.lFold=null,freePlay())",
+ 'deck page · a boss': "deckPage({id:25})",
+ 'deck page · eight seats': "deckPage({id:28})",
+ 'match · gauntlet, a boss at night': "(RG.start({mode:'ladder',id:20,seed:5}),RG.drive(30))",
+ 'match · gauntlet, three cards': "(RG.start({mode:'ladder',id:22,seed:5}),RG.drive(20))",
+ 'result card · level 30': "(RG.start({mode:'ladder',id:30,seed:5}),RG.drive(20),pgEnd(0,'extra'))",
  'heroes and shop': "heroesPage()",
  'help': "helpPage()",
  'sound page': "soundPage()",
@@ -309,8 +346,9 @@ PAGES_JS = {
 }
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
+    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null}));window.LADO=()=>localStorage.setItem('ddwc.ladder',old)}")
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match', 'sound page'): continue
+        if quick and name not in ('menu', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
@@ -322,7 +360,7 @@ def t_layout(b, url, size_name, quick, shots):
         if name.startswith(('menu', 'pause page', 'question')) and r['cardScrolls']: bad.append('the card needs scrolling')
         if name.startswith('result') and r['cardScrolls']: bad.append('result card needs scrolling')
         if shots: pg.p.screenshot(path=str(Path(shots) / f"{size_name}-{name.replace(' · ', '-').replace(' ', '_').replace(',', '')}.png"))
-        rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad)))
+        rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad))); pg.ev("LADO();ui.lFold=null")
     rows += extra_rows(pg, 'layout ' + size_name); pg.close(); return rows, None
 
 def t_leave(b, url, size_name, quick):
@@ -489,9 +527,9 @@ CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'
  // Help says what the tables say
  helpPage();const H=document.getElementById('ovCard').innerText.replace(/\s+/g,' '),has=(w,t)=>chk('help · '+w,H.includes(t),'missing: '+t);
  has('ladder levels',LADDER.length+' levels, each a different opponent');has('secrets',SECRETS.length+' more are hidden');has('first attack on Easy','on Easy ('+AI_LEVEL.easy.army+' troops)');
- has('waves',['easy','normal'].map(l=>TD_LEVEL[l].waves).join(', ')+' or '+TD_LEVEL.hard.waves+' waves');has('missions',WB_MISSIONS.length+' missions');has('health decides','more building health wins');for(const b of BONUS)has('bonus '+b.name,b.name);
+ has('waves',['easy','normal'].map(l=>TD_LEVEL[l].waves).join(', ')+' or '+TD_LEVEL.hard.waves+' waves');has('missions',WB_MISSIONS.length+' missions');has('health decides','more building health wins');for(const L of LADDER)for(const k of ladderTwists(ladderRules(L,{})))has('twist '+k+' ('+L.name+')',twistText(k,1,ladderRules(L,{})).replace(/\s+/g,' '));for(const b of BONUS)has('bonus '+b.name,b.name);
  chk('help · nothing undefined',!/undefined|NaN|\[object/.test(H),'');
- deckPage({id:1});chk('deck page · the goal','Have more buildings standing at 3:00. Fell the Keep to win at once.'===document.querySelectorAll('.lline')[1].textContent.replace('Goal: ',''),document.querySelectorAll('.lline')[1].textContent);
+ deckPage({id:1});chk('deck page · the goal',[...document.querySelectorAll('.lline')].some(p=>p.textContent==='Goal: Have more buildings standing at 3:00. Fell the Keep to win at once.'),[...document.querySelectorAll('.lline')].map(p=>p.textContent).join(' | '));
  mainMenu();return out}"""
 def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
@@ -508,7 +546,9 @@ LADDER_JS = r"""()=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push
   night:[12,()=>({p:{won:all.filter(i=>i<12),found:[]}}),()=>({p:{won:all.filter(i=>i<11),found:[]}})],
   glass:[10,()=>{pgBuildings(0)[0].hp--},()=>{pgBuildings(0)[0].hp--;pgBuildings(0)[1].hp--}],warden2:[12,()=>0,()=>drop(0,'tower')],
   winter:[8,()=>spells({frozeMax:[6,0]}),()=>spells({frozeMax:[5,9]})],ash:[13,()=>spells({fireKills:[25,0]}),()=>spells({fireKills:[24,40]})]};
- Object.assign(RIG,window.RIG2?window.RIG2(RIG,{drop,heroes,spells,red}):{});
+ const C=()=>G().cards, noSpells=()=>{const S=C().side[0];for(const L of [S.hand,S.queue])L.forEach((c,i)=>{if(pgSpell(c))L[i]={k:'warrior'}})};
+ Object.assign(RIG,{den:[21,()=>{C().beast.felled=[2,0]},()=>{C().beast.felled=[1,3]}],hands:[20,noSpells,()=>{C().side[0].hand[0]={k:'mend'}}],choir:[26,()=>{C().relic.held=[60,0]},()=>{C().relic.held=[59,90]}],
+  moonless:[18,()=>0,()=>drop(0,'tower')],straight:[17,()=>{drop(1,'keep');return {how:'keep'}},()=>{drop(1,'keep');drop(1,'tower');return {how:'keep'}}],silence:[27,()=>0,()=>drop(0,'tower')]});
  const play=(id,f)=>{localStorage.removeItem('ddwc.ladder');RG.start({mode:'ladder',id,seed:3});RG.drive(6);const r=f()||{};if(r.p)localStorage.setItem('ddwc.ladder',JSON.stringify(r.p));pgEnd(r.winner!=null?r.winner:0,r.how||'time');return ladderLoad().found};
  for(const S of SECRETS){const R=RIG[S.id]; if(!R){chk('found · '+S.name,false,'no rig for '+S.id+' in tests/run.py');continue}
    const miss=play(R[0],R[2]).includes(S.id), hit=play(R[0],R[1]).includes(S.id), card=document.querySelector('.result').innerText.includes(S.name);
