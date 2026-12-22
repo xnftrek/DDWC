@@ -1729,7 +1729,7 @@ function pgAI(o,dt){
   S.think=L.every*(1+(G.rand()-0.5)*L.jitter);
   const foe=1-o, dir=o===0?-1:1;                           // dir: the way toward the enemy, in y
   const ownHalf=y=>pgOwnRow(o,(y/T)|0), riverY=(o===0?PG.river[1]+1:PG.river[0])*T;
-  const laneX=l=>(l?15:4)*T, towerY=(o===0?23:7)*T, backY=towerY-dir*T*2.5;
+  const laneX=l=>(l?15:4)*T, towerY=(o===0?PG.towerRow+1:PG.h-PG.towerRow-1)*T, backY=towerY-dir*T*2.5;
   const ahead=(a,b)=>(a-b)*dir;                            // how far a is ahead of b, toward the enemy
   const R=G.cards.rules, open=R&&R.oneBridge!=null?1-R.oneBridge:null;   // oneBridge: the lane still crossing the river
   const foes=G.ents.filter(e=>e.kind==='unit'&&e.owner===foe&&!e.dead&&pgSees(o,e));
@@ -2706,7 +2706,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 01:54';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 08:24';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
