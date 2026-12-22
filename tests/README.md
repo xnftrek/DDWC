@@ -20,8 +20,8 @@ the folder.
 
 From the repository root (the folder with `index.html`):
 
-    python3 tests/run.py               # everything: about 4 minutes on 2 cores, less with more
-    python3 tests/run.py --quick       # a smaller set: about 1 minute
+    python3 tests/run.py               # everything: about 6 minutes on 2 cores, less with more
+    python3 tests/run.py --quick       # a smaller set: about 1½ minutes
     python3 tests/run.py --only golden,layout
     python3 tests/run.py --shots /tmp/ddwc-shots     # also save a screenshot of every page checked for layout
     python3 tests/run.py -v            # list every check, not only failures
@@ -35,9 +35,11 @@ From the repository root (the folder with `index.html`):
 | golden | 78 seeded matches played to the end (or a time cap) by scripted players: skirmish on every map, size and strength; campaign levels 1, 5 and 10; tower defence at 10, 15 and 20 waves; plain Gauntlet at each strength; every ladder level, open and hidden; every Warband mission with the largest band it allows, and the last with one hero. Each end state is reduced to a fingerprint of the whole match state (random generator included) and compared with `golden.json`. |
 | same seed twice | The same match twice in one page gives the same fingerprint, per mode. |
 | save and resume | Saved at 10%, 50% and 90%, reloaded, resumed through the menu's Resume button: the end equals the unbroken match, result card text included. Skirmish, campaign, tower defence, Gauntlet, a fog ladder level, a ladder level with spells on both sides, a Warband mission. |
-| every level starts | All 12 campaign levels, 4 bonus levels and 20 ladder levels boot and run 30 seconds. Campaign: army limit, tier, enemy, leader rule. Ladder: opponent, red's hero count, and each twist really applied (bridge closed, no towers, warden and champion, half health, fog hides something, first-blood check, the clock), and the opponent plays a card. Warband: each mission with one hero and with four: heroes within the mission's limit, escorts within the budget, the camps, towers and things to find in the table, no blue keep, fog on. |
+| every level starts | All 12 campaign levels, 4 bonus levels and 26 ladder levels boot and run 30 seconds. Campaign: army limit, tier, enemy, leader rule. Ladder: opponent, red's hero count, and each twist really applied (bridge closed, no towers, warden and champion, half health, fog hides something, first-blood check, the clock), and the opponent plays a card. Warband: each mission with one hero and with four: heroes within the mission's limit, escorts within the budget, the camps, towers and things to find in the table, no blue keep, fog on. |
 | broken storage | Bad values in every `ddwc.*` game key (not the wallet's): the menu draws and the Free play (all four modes), ladder, deck, Warband mission list and band page, level select, Help and Heroes pages open without an error. |
-| layout | Menu, Free play (four modes), deck page, the Warband band page, Heroes & shop, Help, level select, three result cards, and the in-match screens of skirmish, tower defence, The Gauntlet and The Warband (four heroes, portrait row), at 1180×820, 820×1180 and 744×1133: no visible button under 44 px, nothing off screen sideways, no sideways scroll; the menu and result cards need no scrolling. |
+| layout | Menu, Free play (four modes), deck page, the Warband band page, Heroes & shop, Help, level select, a level card, four result cards, and the in-match screens of skirmish, tower defence, The Gauntlet (extra time too) and The Warband (four heroes, portrait row), some with a goblin, the Keep or the Forge selected, at 1180×820, 820×1180, 744×1133 and 393×852 (a phone): no visible button under 44 px, nothing off screen, no sideways scroll; the Gauntlet's next card clear of the hand, messages clear of the small map; on the phone the command panel covers at most 35% of the screen; the menu and result cards need no scrolling. |
+| help and leave | At every size, in skirmish, campaign, tower defence, The Gauntlet and The Warband, with real taps: Sound, Pause and Help are whole, on screen and at least 44 px; Pause pauses; Help opens; Leave match reaches the menu. |
+| clarity | The level 1 hints for timber and for the attack come when they should; the line after the first win; every row of the defeat advice; the Gauntlet's health bars show only when they should, and the side ahead is the side the result card names; a locked button says why; Help and the deck page say what the game's tables say. |
 | page errors, outside requests | Collected from every page above. Any is a failure. |
 
 The scripted players are in `harness.js`. They use only the game's own commands; the blue side in The Gauntlet uses the

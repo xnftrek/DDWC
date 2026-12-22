@@ -12,7 +12,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 GOLDEN = HERE / 'golden.json'
-SIZES = {'1180x820': (1180, 820), '820x1180': (820, 1180), '744x1133': (744, 1133)}
+SIZES = {'1180x820': (1180, 820), '820x1180': (820, 1180), '744x1133': (744, 1133), '393x852': (393, 852)}      # the last is a phone
+PANEL_MAX = 0.35                                         # on a phone, the command panel's largest share of the screen
 MAPS = ['wildwood', 'divide', 'crags', 'deepwood']
 
 def find_page(arg):
@@ -188,6 +189,12 @@ PAGES_JS = {
  'match · skirmish, goblin selected': "(RG.start({mode:'skirmish',map:'crags',size:'medium',level:'normal',seed:5}),RG.drive(60),select([DDWC.G.ents.find(e=>e.type==='worker'&&e.owner===0).id]))",
  'match · tower defence': "(RG.start({mode:'td',waves:10,seed:5}),RG.drive(60))",
  'match · gauntlet': "(RG.start({mode:'gauntlet',level:'normal',seed:5}),RG.drive(20))",
+ 'match · skirmish, Forge selected': "(RG.start({mode:'skirmish',map:'wildwood',size:'medium',level:'normal',seed:7}),RG.drive(420),select([DDWC.G.ents.find(e=>e.type==='forge'&&e.owner===0).id]))",
+ 'match · tower defence, goblin selected': "(RG.start({mode:'td',waves:10,seed:5}),RG.drive(60),select([DDWC.G.ents.find(e=>e.type==='worker'&&e.owner===0).id]))",
+ 'match · gauntlet, extra time': "(()=>{for(let s=1;s<60;s++){RG.start({mode:'ladder',id:6,seed:s});RG.drive(200);if(DDWC.G.cards.extra&&!DDWC.G.over)break}})()",
+ 'match · campaign 1, a hint up': "(ui.hintsOff=false,RG.start({mode:'campaign',n:1}),hintTick(),ui.hintsOff=true)",
+ 'level card': "levelCard(5)",
+ 'result card · campaign defeat': "(RG.start({mode:'campaign',n:8}),RG.drive(30),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0)),DDWC.fast(0.1))",
  'free play · warband': "(ui.mode='warband',ui.pgLaunch=null,freePlay())",
  'band page': "(ui.heroSlots=4,ui.heroPool=[1816,...RG.WBB.band(5,4).heroes.slice(1)].map(s=>({slot:s,play:false})),ui.wbPick=null,wbBandPage(5))",
  'match · warband, four heroes': "(RG.start({mode:'warband',id:5,heroes:4}),RG.drive(45))",
@@ -196,18 +203,86 @@ PAGES_JS = {
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes'): continue
+        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
         if r['small']: bad.append('under 44 px: ' + ', '.join(r['small'][:6]))
         if r['off']: bad.append('off screen: ' + ', '.join(r['off'][:6]))
+        if r['over']: bad.append('; '.join(r['over']))
+        if size_name == '393x852' and name.startswith('match') and r['panel'] > PANEL_MAX: bad.append(f"command panel covers {r['panel']:.0%} of the screen")
         if r['sideways']: bad.append('scrolls sideways')
         if name == 'menu' and r['cardScrolls']: bad.append('menu needs scrolling')
         if name.startswith('result') and r['cardScrolls']: bad.append('result card needs scrolling')
         if shots: pg.p.screenshot(path=str(Path(shots) / f"{size_name}-{name.replace(' · ', '-').replace(' ', '_').replace(',', '')}.png"))
         rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad)))
     rows += extra_rows(pg, 'layout ' + size_name); pg.close(); return rows, None
+
+MATCHES = {'skirmish': {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 5}, 'campaign': {'mode': 'campaign', 'n': 1},
+           'tower defence': {'mode': 'td', 'waves': 10, 'seed': 5}, 'gauntlet': {'mode': 'ladder', 'id': 1, 'seed': 5}, 'warband': {'mode': 'warband', 'id': 5, 'heroes': 4}}
+def t_leave(b, url, size_name, quick):
+    """In every mode, with real taps: Sound, Pause and Help are whole and big enough, Help opens, and Leave match (twice) reaches the menu."""
+    rows = []; pg = Page(b, url, SIZES[size_name]); pg.load(); pg.p.set_default_timeout(4000); w, h = SIZES[size_name]
+    for name, spec in MATCHES.items():
+        bad = []
+        try:
+            pg.ev("(s)=>{RG.start(s);RG.drive(5);hideCard()}", spec); pg.p.wait_for_timeout(120)
+            for i in ('bMute', 'bPause', 'bHelp'):
+                r = pg.p.locator('#' + i).bounding_box()
+                if not r or r['x'] < 0 or r['y'] < 0 or r['x'] + r['width'] > w or r['y'] + r['height'] > h: bad.append(i + ' off screen')
+                elif r['width'] < 44 or r['height'] < 44: bad.append(f"{i} {r['width']:.0f}x{r['height']:.0f}")
+            pg.p.tap('#bPause'); bad += [] if pg.ev("ui.paused") else ['Pause did not pause']; pg.p.tap('#bPause')
+            pg.p.tap('#bHelp')
+            if 'Leave match' not in pg.ev("document.getElementById('ovCard').innerText"): bad.append('no Leave match in Help')
+            pg.p.tap('#go2'); pg.p.tap('#go2')
+            if not pg.ev("!!document.getElementById('mFree')&&!ui.started"): bad.append('Leave match did not reach the menu')
+        except Exception as e: bad.append(str(e).split('\n')[0][:120])
+        rows.append(('help and leave', f'{size_name} · {name}', not bad, '; '.join(bad)))
+    rows += extra_rows(pg, 'help and leave ' + size_name); pg.close(); return rows, None
+
+CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,hint=()=>{hintTick();const h=document.getElementById('hint');return h.style.display==='none'?'':h.dataset.id};
+ // hints on level 1: timber when nobody is on the trees; the attack with enough troops, long before red comes
+ ui.hintsOff=false; RG.start({mode:'campaign',n:1}); let k=G().ents.find(e=>e.type==='keep'&&e.owner===0), seen=[];
+ while(G().time<60){if(!k.queue.length)train(0,k,'worker');DDWC.fast(1);const h=hint();if(!seen.includes(h))seen.push(h)}
+ chk('hint · timber when nobody is on the trees',seen.includes('timber'),seen.join(','));
+ for(const w of G().ents.filter(e=>e.owner===0&&e.type==='worker').slice(0,2)) DDWC.gatherTimberNear(w); chk('hint · timber goes once two goblins are on the trees',hint()!=='timber',hint());
+ for(const [t,w] of [['farm',2],['training',3]]){const f=DDWC.findSpot(0,w,w);placeBuilding(t,0,f.tx,f.ty,true)}
+ for(let i=0;i<HINT_ARMY;i++) spawnUnit('warrior',0,k.x+80+i*12,k.y+110); chk('hint · attack at '+HINT_ARMY+' troops, before red sets out',hint()==='attack'&&G().time<G().ai.L.first,hint()+' at '+G().time);
+ ui.hintsOff=true; hintTick();
+ // the first win names what comes next; a defeat gives one line of advice
+ RG.start({mode:'campaign',n:1});RG.drive(5);kill(G().ents.find(e=>e.type==='keep'&&e.owner===1));DDWC.fast(0.1);
+ chk('level 1 won · what comes next',!!document.querySelector('.rnext'),'no line');
+ for(const [m,s] of [['level',{mode:'campaign',n:3}],['td',{mode:'bonus',i:0}]]){RG.start(s);RG.drive(5);kill(G().ents.find(e=>e.type==='keep'&&e.owner===0));DDWC.fast(0.1);
+   const t=document.querySelector('.rtip'); chk('defeat advice · '+m,t&&t.textContent===DEFEAT_TIPS[m][0].text({P:G().players[0],s:G().stats}),t&&t.textContent)}
+ const base=()=>({P:{ore:0,timber:0,up:{weapons:1,armor:1}},s:{trained:[20,0],towers:[9,0]},seen:{farm:1},away:0,home:9});
+ const set={level:[x=>x.s.trained[0]=0,x=>x.seen={},x=>{x.away=8;x.home=2},x=>x.s.trained[0]=6,x=>x.P.ore=900,x=>x.P.up={weapons:0,armor:0},x=>0],td:[x=>x.s.towers[0]=2,x=>x.P.ore=700,x=>x.P.up={weapons:0},x=>0]};
+ for(const m in set) set[m].forEach((f,i)=>{const x=base();f(x);const T=DEFEAT_TIPS[m],at=T.findIndex(t=>t.when(x));chk('defeat advice · '+m+' row '+(i+1),at===i&&!/undefined|NaN/.test(T[i].text(x)),'row '+(at+1)+': '+T[Math.max(0,at)].text(x))});
+ // building health in the Gauntlet: shown only when level near the end, and the side ahead is the side the result names
+ let n=0,wrong=[],early=0,uneven=0,wins=[0,0];
+ for(let s=1;s<=40&&n<6;s++) for(const id of [6,7]){RG.start({mode:'ladder',id,seed:s});const {len,end}=pgClock();
+   RG.drive(len-PG_HP_SHOW-5);hud();if(document.getElementById('pgHp'))early++;
+   RG.drive(len-3);hud();if(!G().over&&pgCount(0)!==pgCount(1)&&document.getElementById('pgHp'))uneven++;
+   RG.drive(end-0.04); if(G().over) continue; hud();const L=document.querySelector('#pgHp .lead'), side=L?(L.classList.contains('b')?0:1):-1;
+   RG.drive(end+2); if(!G().over||G().over.how!=='health') continue; n++;wins[Math.max(0,G().over.winner)]++;
+   const txt=document.querySelector('.rwhere').textContent;
+   if(side!==G().over.winner||!(side===0?/yours had more health/:side===1?/red’s had more health/:/their health/).test(txt)) wrong.push(id+'/'+s+' bar '+side+' result '+G().over.winner+' '+txt)}
+ chk('health bars · the side ahead is the side the result card names ('+n+' matches, blue '+wins[0]+', red '+wins[1]+')',n>=4&&!wrong.length,n+' matches; '+wrong.join(' | '));
+ chk('health bars · not before the last '+PG_HP_SHOW+' s, and not when one side has more buildings',!early&&!uneven,early+' early, '+uneven+' uneven');
+ RG.start({mode:'ladder',id:'lightning',seed:3});RG.drive(10);hud();chk('clock · Lightning Round counts down from its own minute',/^0:5[01]$/.test(document.getElementById('rTime').textContent),document.getElementById('rTime').textContent);
+ // a tap on a locked command button says why, and does nothing else
+ RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'easy',seed:5});RG.drive(2);select([G().ents.find(e=>e.type==='worker'&&e.owner===0).id]);hud();
+ for(const n of ['Tower','Tavern']){[...document.querySelectorAll('#cmds button')].find(b=>b.querySelector('b').textContent===n).click();
+   const t=document.getElementById('toast').textContent;chk('locked button · '+n+' says why',t===n+': '+bldLock(0,n.toLowerCase())&&!ui.placing,t)}
+ // Help says what the tables say
+ helpPage();const H=document.getElementById('ovCard').innerText.replace(/\s+/g,' '),has=(w,t)=>chk('help · '+w,H.includes(t),'missing: '+t);
+ has('ladder levels',LADDER.length+' levels, each a different opponent');has('secrets',SECRETS.length+' more are hidden');has('first attack on Easy','on Easy ('+AI_LEVEL.easy.army+' troops)');
+ has('waves',['easy','normal'].map(l=>TD_LEVEL[l].waves).join(', ')+' or '+TD_LEVEL.hard.waves+' waves');has('missions',WB_MISSIONS.length+' missions');has('health decides','more building health wins');for(const b of BONUS)has('bonus '+b.name,b.name);
+ chk('help · nothing undefined',!/undefined|NaN|\[object/.test(H),'');
+ deckPage({id:1});chk('deck page · the goal','Have more buildings standing at 3:00. Fell the Keep to win at once.'===document.querySelectorAll('.lline')[1].textContent.replace('Goal: ',''),document.querySelectorAll('.lline')[1].textContent);
+ mainMenu();return out}"""
+def t_clarity(b, url, quick):
+    pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
+    rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
 
 def extra_rows(pg, where, errors=True):
     rows = []
@@ -216,7 +291,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'clarity': 'clarity'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -226,7 +301,8 @@ def worker(args):
             t0 = time.time()
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
-                              'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a)}[kind]()
+                              'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
+                              'leave': lambda: t_leave(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -259,8 +335,10 @@ def main():
     if want('levels'): jobs.append(('levels', (o.quick,)))
     if want('storage'): jobs.append(('storage', (o.quick,)))
     if want('layout'): jobs += [('layout', (s, o.quick, o.shots)) for s in SIZES]
+    if want('leave'): jobs += [('leave', (s, o.quick)) for s in SIZES]
+    if want('clarity'): jobs.append(('clarity', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'clarity': 4}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -279,7 +357,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'every level starts', 'broken storage', 'layout', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:

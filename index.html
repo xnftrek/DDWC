@@ -54,7 +54,7 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
   <span class="res" id="wbScore"></span>
   <span class="res" id="rTime">0:00</span>
   <button id="bMute" aria-pressed="false">Sound on</button>
-  <button id="bPause">Pause</button>
+  <button id="bPause" aria-pressed="false">Pause</button>
   <button id="bHelp">Help</button>
 </div>
 
@@ -342,6 +342,95 @@ button.tile.lock{opacity:.4}
 .shop i{font-style:normal;color:var(--ore);letter-spacing:2px}
 .shop small{color:var(--dim)}
 .shop .note{margin:8px 0 0}
+</style>
+<style>
+/* Locked and unaffordable buttons stay tappable, so a tap can say why (cmds uses aria-disabled, not disabled) */
+#cmds button[aria-disabled=true] b,#cmds button[aria-disabled=true] small,#cmds button[aria-disabled=true] .pic{opacity:.45}
+#cmds button[aria-disabled=true] .pic{filter:grayscale(.7)}
+#place{bottom:max(calc(120px + env(safe-area-inset-bottom)),calc(var(--panelH,0px) + 12px))}      /* --panelH: the command panel's height, kept by bindHud */
+#toast.menu{z-index:12}                                                                             /* over a menu page, not behind it */
+/* The Gauntlet: both sides' building health, on one scale, under the building count (extra time, and level near the end) */
+#pgScore{position:relative}
+#pgHp{display:none;width:100%}
+#pgScore.hp{flex-wrap:wrap;justify-content:center;width:178px;row-gap:3px}
+#pgScore.hp #pgHp{display:grid;grid-template-columns:auto 1fr;column-gap:6px;align-items:center}
+#pgHp small{font-weight:400;font-size:12px;color:#c9b89a}
+#pgHp div{display:grid;gap:2px}
+#pgHp s{display:block;height:7px;border:1px solid #21170f;background:linear-gradient(90deg,var(--c) calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%));opacity:.5}
+#pgHp s.b{--c:#4db3ff}#pgHp s.r{--c:#e5574d}#pgHp s.lead{opacity:1;border-color:#ffd257}
+#ov .rnext{margin:0 0 8px;font-size:15px;font-weight:700;color:#ffd257}
+#ov.clean .rtip,#ov.clean .rnext{display:none}
+#ov .rtip{margin:0 0 10px;font-size:14px;line-height:1.35;color:var(--ink)}
+#ov .modes.four{flex-wrap:wrap}
+/* landscape: the Gauntlet's hand sits low, near the thumb; Rally runs the panel's whole height on the board's side */
+@media (min-aspect-ratio:1/1){
+  body.pg #pgHand{align-content:stretch;grid-template-rows:1fr auto auto;grid-template-areas:"rally . ." "rally next next" "rally cards cards"}
+  body.pg #toast:not(.menu){left:calc((100vw - 340px)/2)}                                            /* centred on the board, clear of the hand */
+}
+/* landscape tablets and desktops: the list pages use the width */
+@media (min-aspect-ratio:1/1) and (min-width:1000px){
+  #ov .card.wide{max-width:1080px}
+  .wide .lvls{grid-template-columns:repeat(4,1fr)}
+  .wide .lvls.six{grid-template-columns:repeat(3,1fr)}
+  .wide .maps{grid-template-columns:repeat(4,1fr)}
+  .wide .starts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.wide .starts .go{margin-top:12px!important}
+  .wide .lvl{min-height:64px;padding:5px 10px}
+  .wide h3.cz{margin-top:8px!important}
+}
+/* phones, upright: one compact bar, a grid of small command tiles, messages just above the panel */
+@media (max-width:600px){
+  #top{display:grid;grid-template-columns:auto auto 1fr 46px 46px 46px;grid-template-rows:22px 22px;gap:2px 5px;
+    padding:calc(5px + env(safe-area-inset-top)) calc(8px + env(safe-area-inset-right)) 5px calc(8px + env(safe-area-inset-left))}
+  #top .sp{display:none}
+  #top .res,#top #rTime{min-height:0;height:22px;padding:0 6px 0 4px;border:0;border-image:none;background:#0006;font-size:14px;gap:4px;min-width:62px}
+  #top .res .ri{width:15px;height:15px}
+  #top .res[title="Ore"]{grid-area:1/1}#top .res[title="Timber"]{grid-area:2/1}#top #pSup{grid-area:1/2}#top #rTime{grid-area:2/2}
+  #top button{grid-row:1/3;width:46px;min-width:46px;height:46px;min-height:46px;padding:0;font-size:0;display:flex;align-items:center;justify-content:center}
+  #top button::before{content:'';width:24px;height:24px;background:var(--bi) center/contain no-repeat;image-rendering:pixelated}
+  #bMute{grid-column:4;--bi:var(--px-sound)}#bMute[aria-pressed=true]{--bi:var(--px-mute)}
+  #bPause{grid-column:5;--bi:var(--px-pause)}#bPause[aria-pressed=true]{--bi:var(--px-play)}
+  #bHelp{grid-column:6;--bi:var(--px-help)}
+  body.pg #top,body.wb #top{grid-template-columns:auto 1fr 46px 46px 46px}
+  body.pg #bMute,body.wb #bMute{grid-column:3}body.pg #bPause,body.wb #bPause{grid-column:4}body.pg #bHelp,body.wb #bHelp{grid-column:5}
+  body.pg #pgScore,body.wb #top #wbScore{grid-area:1/1}body.pg #top #rTime,body.wb #top #rTime{grid-area:2/1;justify-self:start}
+  body.pg #pgScore{font-size:14px;height:22px;align-self:start}
+  body.pg #pgScore.hp{width:190px;flex-wrap:nowrap;justify-content:flex-start}
+  body.pg #pgScore.hp #pgHp{position:absolute;left:96px;top:26px;width:98px;grid-template-columns:1fr}#pgHp small{display:none}#pgHp s{height:8px}
+  #mini,#side{top:calc(66px + env(safe-area-inset-top))}
+  #hint{left:calc(82px + env(safe-area-inset-left));right:calc(8px + env(safe-area-inset-right));top:calc(156px + env(safe-area-inset-top));max-width:none;font-size:14px}
+  #toast{white-space:normal;width:max-content;max-width:calc(100vw - 24px);text-align:center}
+  body:not(.pg) #toast:not(.menu){top:auto!important;bottom:calc(var(--panelH,0px) + 10px)}
+  body.placing #toast:not(.menu){bottom:calc(var(--panelH,0px) + 72px)!important}
+  /* the command panel: a thin strip about what is selected, then tiles */
+  #panel{flex-direction:column;align-items:stretch;gap:6px;min-height:0;padding:6px calc(6px + env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) calc(6px + env(safe-area-inset-left))}
+  #info{flex:0 0 auto;min-height:52px;padding:2px 4px;align-items:center}
+  #panel:has(#cmds .x) #info{margin-right:56px}
+  #info .por{flex-basis:42px;height:42px;border-width:4px}#info .por .pic{width:34px;height:34px}
+  #info h3{font-size:14px;margin:0}#info p{font-size:12px;line-height:1.25}#info .bar{height:7px;margin:2px 0}
+  .st{font-size:12.5px;margin-right:8px}.si{width:14px;height:14px}
+  #info .grp{gap:3px}.chip{font-size:12px;padding:0 5px 0 1px}.chip .pic{width:20px;height:20px}
+  #cmds{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;flex:0 0 auto}
+  #cmds:empty{display:none}
+  #cmds button,#cmds button.ic{min-width:0;max-width:none;min-height:74px;padding:1px;border-width:4px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center;position:relative}
+  #cmds button.ic .pic{width:26px;height:26px;align-self:center}
+  #cmds button b{font-size:11.5px;line-height:1.05}
+  #cmds button small{font-size:11px;line-height:1.15;margin:0}
+  #cmds button small i.o,#cmds button small i.t{width:10px;height:10px;margin:0 1px 0 2px}
+  #cmds button[aria-disabled=true] b,#cmds button[aria-disabled=true] small{opacity:.62}
+  #cmds button em{display:none}                                                    /* a tap says why instead */
+  #cmds button[data-why=lock]::after{content:'';position:absolute;right:1px;top:1px;width:14px;height:14px;background:var(--px-lock) center/contain no-repeat;image-rendering:pixelated}
+  #cmds button.wide2{grid-column:span 2;padding:2px 4px}#cmds button.next{grid-column:span 3;max-width:none;padding:2px 4px}
+  #cmds .x{position:absolute;right:calc(6px + env(safe-area-inset-right));top:6px;width:50px!important;min-width:0;min-height:52px!important}
+  #cmds .x small{display:none}#cmds .x b{font-size:18px}
+  /* the Gauntlet's hand: four cards and the next one, side by side */
+  body.pg #pgHand{grid-template-columns:repeat(4,minmax(0,1fr)) minmax(0,.84fr);gap:6px;padding:8px calc(8px + env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) calc(10px + env(safe-area-inset-left))}
+  #pgCards{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+  .pgc{min-width:0;padding:7px 0 3px;border-width:4px}.pgc b{font-size:12.5px;letter-spacing:-.01em}.pgc small{font-size:11px}.pgc .pic{width:42px;height:42px}
+  #pgNext{min-width:0;padding:4px 1px;text-align:center}#pgNext b{font-size:11px;line-height:1.05}
+  /* pages */
+  #ov .modes.four{display:grid;grid-template-columns:1fr 1fr}
+  .wal{flex-wrap:wrap}.wal input{flex:1 1 100%}.wal input::placeholder{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}.wal button{flex:1}
+}
 </style>
 <div id="ov"><div class="card" id="ovCard"></div></div>
 
@@ -1459,7 +1548,7 @@ const PG_CARDS={
   warrior: {name:'Warrior',    cost:3, unit:'pg_warrior',     note:'Tough, fights up close'},
   marksman:{name:'Marksman',   cost:3, unit:'pg_marksman',    note:'Shoots from range'},
   mage:    {name:'Mage',       cost:4, unit:'pg_mage',        note:'Bolts hit an area'},
-  post:    {name:'Watch post', cost:4, bld:true,              note:'A small tower for 30 s'},
+  post:    {name:'Watch post', cost:4, bld:true,              note:'A small tower for 30\u00a0s'},
   hero:    {name:'Hero',       cost:5,                        note:'Your hero, a stronger troop'},
   // spells: they act once where they land, anywhere on the board, and leave nothing behind. r: the circle's radius in pixels
   fire:    {name:'Fire',       cost:3, spell:true, r:58, dmg:110, bld:0.25, note:'Burns enemy troops in a circle; scorches buildings'},
@@ -2462,13 +2551,13 @@ function startPlace(type){
   if(!afford(0,BLD[type].cost)&&!(G.td&&type==='tower'&&G.freeTowers>0)){toast('Not enough resources');return}
   const w=s2w(vw/2,vh/2-40),d=BLD[type];
   ui.placing={type,tx:Math.round(w.x/T-d.w/2),ty:Math.round(w.y/T-d.h/2),ok:false};
-  document.getElementById('place').style.display='flex';
+  document.getElementById('place').style.display='flex';document.body.classList.add('placing');
 }
 function moveGhost(sx,sy,lift){
   const p=ui.placing,d=BLD[p.type],w=s2w(sx,sy-(lift&&ui.touch?56:0));     // lifted above the finger only while dragging
   p.tx=clamp(Math.round(w.x/T-d.w/2),0,MW-d.w);p.ty=clamp(Math.round(w.y/T-d.h/2),0,MH-d.h);
 }
-function cancelPlace(){ui.placing=null;document.getElementById('place').style.display='none'}
+function cancelPlace(){ui.placing=null;document.getElementById('place').style.display='none';document.body.classList.remove('placing')}
 function confirmPlace(){
   const p=ui.placing; if(!p) return;
   const d=BLD[p.type]; if(!areaSeen(p.tx,p.ty,d.w,d.h)){toast('Explore that ground first');return}
@@ -2556,6 +2645,13 @@ const PIX_PAL={k:'#21170f',Y:'#ffe08a',y:'#e8b040',o:'#c8862e',O:'#8a5424',b:'#9
 const PIX={
   ore:["....kkkk....","...kYYyyk...","..kYyyyook..",".kyyyooook..",".kyyoooOOk..","kyyoooOOOOk.","kyoooOOOOOk.",".kooOOOOOk..","..kkkkkkk..."],
   timber:["............","..kkkkkkkk..",".kBbbbbbbkkk","kBbbbbbbkrRk","kbBbbBbbkRrk","kBbbbbbbkrRk",".kBbbbbbbkkk","..kkkkkkkk.."],
+  // the top bar's buttons on a phone, and the mark on a locked tile (k: the one colour)
+  sound:["............","....kk...k..","...kkk.k..k.",".kkkkk..k.k.",".kkkkk..k.k.",".kkkkk..k.k.",".kkkkk..k.k.","...kkk.k..k.","....kk...k..","............"],
+  mute:["............","....kk......","...kkk......",".kkkkk.k..k.",".kkkkk..kk..",".kkkkk..kk..",".kkkkk.k..k.","...kkk......","....kk......","............"],
+  pause:["............","..kkk..kkk..","..kkk..kkk..","..kkk..kkk..","..kkk..kkk..","..kkk..kkk..","..kkk..kkk..","..kkk..kkk..","..kkk..kkk..","............"],
+  play:["...k........","...kkk......","...kkkkk....","...kkkkkkk..","...kkkkkkkk.","...kkkkkkk..","...kkkkk....","...kkk......","...k........"],
+  help:["....kkkk....","...kkkkkk...","...kk..kk...","......kkk...",".....kkk....",".....kk.....",".....kk.....","............",".....kk.....",".....kk....."],
+  lock:["....kkkk....","...ky..yk...","...ky..yk...","..kkkkkkkk..","..kYyyyyok..","..kyykkyok..","..kyykkyok..","..kyyyyook..","..kkkkkkkk.."],
   supply:[".....kk.....","....keek....","...keeeek...","..keEeeEek..",".keeeeeeeek.","kkkkkkkkkkkk",".kwwwwwwwWk.",".kwkkwwwwWk.",".kwkdkwkkWk.",".kwkdkwkdWk.",".kkkkkkkkkk."]
 };
 // the spells' card faces, 13x13 pixel art
@@ -2593,7 +2689,7 @@ function paintPics(root){
 // what is missing to pay for something, in words
 function need(c,P){const o=Math.ceil(c[0]-P.ore),t=Math.ceil((c[1]||0)-P.timber);return 'Need '+[o>0?o+' ore':'',t>0?t+' timber':''].filter(Boolean).join(', ')}
 let toastT=0,cmdSig='',infoSig='',acts=[];
-function toast(msg){if(!HAS_DOM)return;const t=$('toast'),hp=$('hint');t.textContent=msg;t.style.top=hp&&hp.style.display==='flex'?(hp.getBoundingClientRect().bottom+8)+'px':'';   // below a hint plate
+function toast(msg){if(!HAS_DOM)return;const t=$('toast'),hp=$('hint');t.textContent=msg;t.classList.toggle('menu',$('ov').style.display!=='none');t.style.top=hp&&hp.style.display==='flex'?(hp.getBoundingClientRect().bottom+8)+'px':'';   // below a hint plate
   t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
 function say(err){if(err)toast(err)}
 function hud(){
@@ -2617,7 +2713,7 @@ function hud(){
   paintPics($('info'));paintPics($('cmds'));paintPics($('side'));
   // command buttons
   const list=buttons(sel,one,P,used,cap);
-  const sig=list.map(b=>b.k+'|'+(b.icon?1:0)).join(',');
+  const sig='#'+list.map(b=>b.k+'|'+(b.icon?1:0)).join(',');      // never empty, so a new match with nothing selected clears the last one's buttons
   acts=list.map(b=>b.act);
   if(sig!==cmdSig){                                  // a different set of buttons: build them
     cmdSig=sig;
@@ -2625,8 +2721,9 @@ function hud(){
   }
   const els=$('cmds').children;                      // the same set: only state and reasons change, so a tap in progress is never lost
   for(let i=0;i<list.length;i++){const b=list[i],el=els[i]; if(!el) continue;
-    if(el.disabled!==!!b.off) el.disabled=!!b.off;
+    const off=b.off?'true':'false'; if(el.getAttribute('aria-disabled')!==off) el.setAttribute('aria-disabled',off);
     const em=el.lastElementChild, why=(b.why||'').trim(); if(em&&em.textContent!==why) em.textContent=why;
+    const kind=!b.off?'':/^Need /.test(why)?'cost':why?'lock':'wait'; if(el.dataset.why!==kind) el.dataset.why=kind;      // short of resources, locked, or waiting its turn
     const sm=el.querySelector('small'); if(sm&&sm.innerHTML!==(b.sub||'')) sm.innerHTML=b.sub||''}
 }
 function hpBar(e){const f=clamp(e.hp/e.maxHp,0,1);return `<div class="bar"><s class="${f>0.5?'':f>0.25?'mid':'low'}" style="width:${f*100}%"></s></div>`}
@@ -2675,27 +2772,32 @@ function buttons(sel,one,P,used,cap){
       const lock=researchLock(0,key);
       if(lock&&key!=='hall'){const t=r.tier(l); if(t===tier+1&&t<=maxTier()) next.push(rName(key,l)); continue}   // the next tier: one line below
       const c=rCost(key,l), why=maxed?'':lock||(busy?(one.research.key===key?(key==='hall'?'Upgrading…':'Researching…'):one.type==='forge'?' ':d.name+' busy'):!afford(0,c)?need(c,P):'');   // in a busy Forge the one under way says so; the rest just wait
-      out.push({k:'r'+key+l+(busy?one.research.key:'')+(lock?'L':''),icon:RICON[key],label:rName(key,l),sub:maxed?'Maxed':cost(c)+' · '+r.note,why,off:maxed||!!why,act:()=>say(research(0,one,key))})}
+      out.push({k:'r'+key+l+(busy?one.research.key:'')+(lock?'L':''),icon:RICON[key],label:rName(key,l),cls:'wide2',sub:maxed?'Maxed':cost(c)+' · '+r.note,why,off:maxed||!!why,act:()=>say(research(0,one,key))})}
     // what the next Keep upgrade opens here, in one button's space rather than a locked button each
     if(next.length) out.push({k:'n'+tier+next.length,cls:'next',label:'Tier '+(tier+1),sub:next.join(', '),why:'Needs Keep upgrade '+ROMAN[tier],off:true,act:()=>{}})
     if(one.queue.length) out.push({k:'c'+one.queue.length,label:'Cancel last',sub:'Refunds cost',act:()=>cancelLast(0,one)});
   }
   return out;
 }
-function showCard(html,scene){$('ov').classList.remove('clean');$('ovCard').classList.remove('page');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
-function hideCard(){$('ov').style.display='none';ui.paused=false;$('bPause').textContent='Pause'}
-const HELP=`<ul>
-<li><b>Goal:</b> destroy the red Keep before the AI destroys yours. On a medium map the first attack comes at about 13 minutes on Easy (three troops), 10 on Normal and 7 on Hard.</li>
-<li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen.</li>
+function showCard(html,scene){$('ov').classList.remove('clean');$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
+function hideCard(){$('ov').style.display='none';ui.paused=false;pauseLabel()}
+// the Pause button says what a press does; on a phone only its picture shows
+function pauseLabel(){const b=$('bPause');b.textContent=ui.paused?'Resume':'Pause';b.setAttribute('aria-pressed',ui.paused?'true':'false')}
+const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const helpRts=()=>{const A=AI_LEVEL, at=l=>Math.round(A[l].first/60), lim=[0,1,2].map(i=>SUPPLY_MAX+HALL_STEP*i), waves=['easy','normal','hard'].map(l=>TD_LEVEL[l].waves);
+return `<ul>
+<li><b>Goal:</b> destroy the red Keep before the AI destroys yours. Red first attacks after about ${at('easy')} minutes on Easy (${A.easy.army} troops), ${at('normal')} on Normal (${A.normal.army}) and ${at('hard')} on Hard (more, and growing); later where it must chop a way through first. You may attack sooner.</li>
+<li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen. Army selects all your troops.</li>
 <li><b>Order:</b> with units selected, tap ground to move, an enemy to attack, a mine or trees to gather.</li>
-<li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the minimap.</li>
-<li><b>Tower defence:</b> pick it under Mode on the start screen: 10, 15 or 20 waves. Waves march down the road to your Keep; you have towers only (no troops), built in the grass alcoves beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
-<li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
-<li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here).</li>
-<li><b>Watch:</b> goblins swing picks at the mine, axes at trees and hammers at building sites; warriors slash, marksmen loose arrows, mages throw bolts.</li>
-<li><b>Grow:</b> you start with one goblin; train more at the Keep. Farms raise supply up to the army limit of 40. The Training Ground makes troops, the Forge researches upgrades.</li>
-<li><b>Science:</b> the Keep sets your tier. Tier 1: warriors, marksmen, the first weapons and armour, goblin packs. Keep upgrade I (tier 2, limit 60) opens towers, the Tavern and your leader, mages, and more Forge research. Keep upgrade II (tier 3, limit 80) opens the last. A locked button says what it needs. The AI follows the same tree.</li>
-</ul>`;
+<li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the small map.</li>
+<li><b>Grow:</b> you start with one goblin; train more at the Keep. New goblins go to the mine by themselves, so send some to the trees: everything but goblins and Warriors needs timber. Each Farm makes room for ${BLD.farm.supply} more, up to the army limit of ${lim[0]}. The Training Ground makes troops, the Forge researches upgrades.</li>
+<li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here). Tap a dimmed button to see what it needs.</li>
+<li><b>Science:</b> the Keep sets your tier. Tier 1: Warriors, Marksmen, the first weapons and armour, Goblin packs. Keep upgrade I (tier 2, limit ${lim[1]}) opens Towers, the Tavern and your leader, Mages, and more Forge research. Keep upgrade II (tier 3, limit ${lim[2]}) opens the last. The AI follows the same tree.</li>
+<li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
+<li><b>Campaign:</b> ${CAMPAIGN.length} levels on four maps; each win opens the next. A level may set a lower army limit or tier. Your leader’s Tavern opens from level 2, whatever the tier. A bonus level opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}.</li>
+<li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
+<li><b>Stopping:</b> an unfinished match is kept when you close the game; Resume is on the menu. Leaving a match from Help drops it, and so does an update of the game.</li>
+</ul>`};
 // A small picture of a map for the start card: it builds the map with a fixed seed, draws it, and puts the running game back.
 function drawMapThumb(c,id){
   const keep=G, kw=MW, kh=MH; newGame(20261219,'easy',id,ui.size);
@@ -2762,9 +2864,9 @@ function heroesPage(){
 function helpPage(){
   ui.page='help';
   showCard(`${pageHead('Help')}
-  <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${HELP}
-  <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${HELP_PG}
-  <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${HELP_WB}
+  <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${helpRts()}
+  <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${helpPg()}
+  <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${helpWb()}
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
 }
@@ -2773,15 +2875,15 @@ function freePlay(){
   const LA=ui.pgLaunch;
   showCard(`${pageHead(LA?PG_NAME:'Free play',LA?'cBackSel':null)}
   ${LA?`<h2>Bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':ui.mode==='warband'?WB_NAME+' · your heroes against red’s camps':'You are blue, the AI is red'}</h2>
-  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'&&ui.mode!=='warband'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button><button class="modeb" data-mode="warband" aria-pressed="${ui.mode==='warband'}">${WB_NAME}</button></div>`}
+  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes four"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'&&ui.mode!=='warband'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button><button class="modeb" data-mode="warband" aria-pressed="${ui.mode==='warband'}">${WB_NAME}</button></div>`}
   ${ui.mode==='warband'&&!LA?`<p class="note">Lead a small band of heroes and escorts across a fogged map, clear the camps on the way and destroy the enemy keep. No base and no economy: the band is all you have. Win a mission to open the next.</p>${wbListHtml()}`:
   ui.mode==='cards'&&!LA?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Climb the ladder: each level a different opponent, some with a twist.</p>${ladderHtml()}`:
-  ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Destroy the red Keep, or have more buildings standing at 3:00.</p><div id="pgDeck"></div>
+  ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own.</p><p class="lline" style="margin-top:8px"><b>Goal:</b> ${pgGoal()}</p><div id="pgDeck"></div>
   ${(LA?[LA.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
   ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
-  ${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves':'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}`}`,'training');
-  bindBack();
+  <div class="starts">${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves':'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}</div>`}`,'training');
+  bindBack(); if(!LA) $('ovCard').classList.add('wide');
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
   if(ui.mode==='cards'){
@@ -2815,7 +2917,7 @@ function walletUi(){
   let list=[], shop=null, pick=null, busy=false;      // list: [{slot,addr,play}] (addr is null when it came from the snapshot)
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
   let want=null; try{const v=localStorage.getItem('ddwc.leader');if(v!=null&&v!=='')want=+v}catch(_){}   // the leader chosen last time, by slot
-  const restore=()=>{if(pick==null&&want!=null){pick=list.find(h=>h.slot===want)||null}};
+  const restore=()=>{if(pick==null){const w=want==null?HOUSE:want;pick=list.find(h=>h.slot===w)||null}};   // the free leader until the player picks one
   const connected=()=>!!(LIVE&&LIVE.address&&LIVE.address===ui.wallet);
   // One house leader is free for everyone. A wallet's own heroes need at least one hero slot from the Gold shop.
   // What a wallet has bought is read from the chain by its address alone, so a pasted address gets its purchases with no connection.
@@ -2903,17 +3005,21 @@ function walletUi(){
 }
 function hudArt(){                                  // pixel icons for ore, timber and supply, used in the bar, the costs and the cards
   const r=document.documentElement.style; r.setProperty('--px-ore',`url(${pixURL('ore')})`); r.setProperty('--px-timber',`url(${pixURL('timber')})`);
+  for(const n of ['sound','mute','pause','play','help','lock']) r.setProperty('--px-'+n,`url(${pixURL(n)})`);
   for(const el of document.querySelectorAll('[data-px]')) el.style.backgroundImage=`url(${pixURL(el.dataset.px)})`;
 }
 function bindHud(){
   hudArt();
-  $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled||G.over)return;const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
+  $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||G.over)return;
+    if(b.getAttribute('aria-disabled')==='true'){const n=b.querySelector('b').textContent,w=b.querySelector('em').textContent;toast(w?n+': '+w:b.querySelector('small').textContent==='Maxed'?n+' is maxed':'Busy: one research at a time');return}   // a tap on a locked button says why
+    const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
+  if(globalThis.ResizeObserver) new ResizeObserver(()=>document.documentElement.style.setProperty('--panelH',$('panel').offsetHeight+'px')).observe($('panel'));   // messages and the Build here buttons sit above the panel
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
   $('hint').onclick=()=>{const id=$('hint').dataset.id;if(id&&ui.hint)ui.hint.done[id]=1;hintShow(null)};     // one tap puts a hint away
   $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
-  $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;$('bPause').textContent=ui.paused?'Resume':'Pause'};
+  $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;pauseLabel()};
   $('bHelp').onclick=()=>{if(!ui.started||G.over)return;const hh=hintLevel()&&!ui.hintsOff;
-    showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?HELP_PG:G.wb?HELP_WB:HELP}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
+    showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?helpPg():G.wb?helpWb():helpRts()}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
     if(hh) $('hHide').onclick=()=>{hintsOff();const b=$('hHide');b.textContent='Hints hidden';b.disabled=true};
     $('go2').onclick=()=>{const b=$('go2'); if(b.dataset.sure) mainMenu(); else{b.dataset.sure=1;b.textContent='Tap again to leave this match'}}};
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
@@ -2922,13 +3028,15 @@ function bindHud(){
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
+    if(type==='built'&&e.owner===0) (ui.seen=ui.seen||{})[e.type]=1;                // for the advice after a defeat
+    if(type==='death'&&e.type==='keep'&&e.owner===0&&!G.cards) keepFell(e);
     if(type==='over') saveClear();                 // a finished match is not resumed
     if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
     if(type==='over'&&G.cards){sfx(e.winner===0?'victory':'defeat');pgEndCard(e)}
     else if(type==='over'&&G.wb){ui.wbAim=null;sfx(e.winner===0?'victory':'defeat');wbEnd(e)}
     else if(type==='wb') wbToast(e);
     else if(type==='death'&&G.wb&&e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero) toast((e.heroNum?'#'+e.heroNum:'Your captain')+' has fallen');
-    else if(type==='extra') toast('Level at 3:00. Extra time: the first building to fall decides');
+    else if(type==='extra') toast('Level at '+mmss(pgClock().len)+'. Extra time: the first building to fall decides, then health');
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
     else if(type==='over'&&ui.camp){sfx(e.winner===0?'victory':'defeat');campEnd(e)}
@@ -3034,13 +3142,25 @@ function pgFit(){
   cam.z=Math.min(aw/ww,ah/wh);
   cam.x=wx0-(aw/cam.z-ww)/2-ax/cam.z; cam.y=wy0-(ah/cam.z-wh)/2-ay/cam.z;
 }
-let pgSig='',pgHandTop=-1;
+let pgSig='',pgHandTop=-1,pgScoreSig='';
+const PG_HP_SHOW=30;                // seconds before the end when the health bars appear, if the building counts are level
+// when this match's clock runs out (len), and when its extra time does (end); a ladder level may shorten both
+function pgClock(R){R=R||G&&G.cards&&G.cards.rules;const len=R&&R.len||PG.len;return {len,end:len+(R&&R.extra!=null?R.extra:PG.extra)}}
+// the goal in one line, as this match plays
+function pgGoal(R){const {len,end}=pgClock(R||{});
+  return R&&R.firstBlood?'Fell any red building before you lose one.':R&&R.bareKeeps?'Fell the Keep to win at once. If both still stand at '+mmss(end)+', the healthier one wins.':
+    'Have more buildings standing at '+mmss(len)+'. Fell the Keep to win at once.'}
 function pgHud(){
-  const C=G.cards,S=C.side[0];
-  const left=C.extra?PG.len+PG.extra-G.time:PG.len-G.time, s=Math.max(0,Math.ceil(left));
+  const C=G.cards,S=C.side[0],{len,end}=pgClock();
+  const left=(C.extra?end:len)-G.time, s=Math.max(0,Math.ceil(left));
   $('rTime').textContent=(C.extra?'Extra ':'')+((s/60)|0)+':'+String(s%60).padStart(2,'0');
   $('rTime').classList.toggle('hot',C.extra||G.time>=PG.rally.fastAt);
-  $('pgScore').innerHTML=`<i class="b"></i>${pgCount(0)} <span>buildings</span> ${pgCount(1)}<i class="r"></i>`;
+  // level on buildings, and in extra time or its last half minute before: building health is what will decide, so show it
+  const a=pgCount(0),b=pgCount(1),hp=a===b&&(C.extra||G.time>=len-PG_HP_SHOW), score=`<i class="b"></i>${a} <span>buildings</span> ${b}<i class="r"></i>`;
+  let bars='';
+  if(hp){const h=[0,1].map(o=>Math.round(pgHealth(o))), top=Math.max(1,...[0,1].map(o=>pgBuildings(o).reduce((s,x)=>s+x.maxHp,0)));      // one scale for both, so the longer bar is ahead
+    bars=`<span id="pgHp" title="Building health: you ${h[0]}, red ${h[1]}"><small>Health</small><div>${h.map((v,o)=>`<s class="${o?'r':'b'}${v>h[1-o]?' lead':''}" style="--f:${(v/top).toFixed(3)}"></s>`).join('')}</div></span>`}
+  if(pgScoreSig!==score+bars){pgScoreSig=score+bars;$('pgScore').innerHTML=score+bars;$('pgScore').classList.toggle('hp',hp)}
   $('pgRn').textContent=Math.floor(S.rally);
   const segs=$('pgSegs').children; for(let i=0;i<segs.length;i++) segs[i].style.setProperty('--f',clamp(S.rally-i,0,1));
   $('pgRally').classList.toggle('fast',G.time>=PG.rally.fastAt);
@@ -3122,10 +3242,11 @@ function pgCanvas(type,e,P){
 }
 function pgEndCard(e){
   const W=e.winner, mine=W===0, t=((G.time/60)|0)+':'+String(Math.floor(G.time%60)).padStart(2,'0');
+  const {len,end}=pgClock();
   const how={keep:mine?'The red Keep has fallen.':'Your Keep has fallen.',
-    time:(mine?'You':'Red')+' had more buildings standing at 3:00.',
+    time:(mine?'You':'Red')+' had more buildings standing at '+mmss(len)+'.',
     extra:(mine?'Red':'You')+' lost the first building in extra time.',
-    health:W<0?'Level on buildings and on their health at 4:00.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at 4:00.'}[e.how]||'';
+    health:W<0?'Level on buildings and on their health at '+mmss(end)+'.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at '+mmss(end)+'.'}[e.how]||'';
   const L=ui.pgLaunch, again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`, cont=L&&L.onEnd?'<button class="go" id="go3">Continue</button>':'';
   const lad=ui.pgLadder&&ui.pgLadder.id!=null?ui.pgLadder.id:null;
   if(lad!=null){                                         // a ladder level: record it, announce what was found, offer the next
@@ -3143,14 +3264,17 @@ function pgEndCard(e){
   $('go2').onclick=()=>{if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()};
   if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
 }
-const HELP_PG=`<ul>
-<li><b>Goal:</b> destroy the red Keep. At 3:00 the side with more buildings standing wins; if level, extra time, and the first building to fall decides.</li>
-<li><b>Rally:</b> the meter under your cards fills by itself, up to 10, twice as fast in the last minute. Each card costs Rally.</li>
+const helpPg=()=>{const {len,end}=pgClock({}), S=PG_SPELLS.map(k=>PG_CARDS[k]);
+return `<ul>
+<li><b>Goal:</b> ${pgGoal()}</li>
+<li><b>How it ends:</b> a Keep falls, and the match is over. Or at ${mmss(len)} the side with more buildings standing wins. If level, there are ${end-len} more seconds, and the first building to fall decides. If still level at ${mmss(end)}, the side with more building health wins: two bars beside the building count show who is ahead.</li>
+<li><b>Rally:</b> the meter above your cards (beside them when the screen is wide) fills by itself, up to ${PG.rally.max}, and twice as fast from ${mmss(PG.rally.fastAt)} on. Each card costs Rally.</li>
 <li><b>Play a card:</b> tap it, then tap your half of the board (below the river); or drag it onto the board. Troops march down their lane and fight on their own.</li>
-<li><b>Towers:</b> each side has two towers and a Keep. The Keep only starts shooting once one of its towers falls or it is hit.</li>
-<li><b>The ladder:</b> twelve levels, each a different opponent and some with a twist; win one to open the next. Eight more are hidden, and are found by how you play.</li>
-<li><b>Deck:</b> eight cards: your heroes plus plain troops and watch posts. You hold four; the next card is shown, and a played card goes to the back.</li>
-</ul>`;
+<li><b>Spells:</b> ${andList(S.map(c=>c.name))} land anywhere on the board, act once and leave nothing behind. ${S.map(c=>c.name+': '+c.note[0].toLowerCase()+c.note.slice(1)).join('. ')}.</li>
+<li><b>Buildings:</b> each side has two towers and a Keep. The Keep only starts shooting once one of its towers falls or it is hit.</li>
+<li><b>Deck:</b> ${PG.deck} cards: your heroes, plain troops, watch posts and spells; at most ${PG.copies} of each, and at least ${PG_MIN_TROOPS} troop cards. You hold ${PG.hand}; the next card is shown, and a played card goes to the back.</li>
+<li><b>The ladder:</b> under Free play, ${LADDER.length} levels, each a different opponent and some with a twist; win one to open the next. ${SECRETS.length} more are hidden, and are found by how you play.</li>
+</ul>`};
 
 /* ---------- The campaign (part of 9) ----------
    Twelve levels, three per map, each "destroy the enemy Keep"; a bonus level opens after each map. One row per level, so a
@@ -3158,17 +3282,17 @@ const HELP_PG=`<ul>
    science tier; enemy: Easy, Normal or Hard; seed: the same map every time; news: what the card before the level says is new.
    The leader (Tavern) is allowed from level 2 whatever the tier. Progress is kept on the device under one key. */
 const CAMPAIGN=[
-  {name:'First Camp',            map:'wildwood',size:'small', limit:25,tier:1,enemy:'easy',  seed:1101,news:'Goblins, Farms, the Training Ground, Warriors and Marksmen, and the Forge. An army limit of 25.'},
-  {name:'The Red Keep',          map:'wildwood',size:'medium',limit:40,tier:1,enemy:'easy',  seed:1202,news:'Your leader: build a Tavern and summon your hero. The army limit is 40.'},
+  {name:'First Camp',            map:'wildwood',size:'small', limit:25,tier:1,enemy:'easy',  seed:1101,news:'Goblins, Farms, the Training Ground, Warriors and Marksmen, and the Forge.'},
+  {name:'The Red Keep',          map:'wildwood',size:'medium',limit:40,tier:1,enemy:'easy',  seed:1202,news:'Your leader: build a Tavern and summon your hero.'},
   {name:'The Secret',            map:'wildwood',size:'large', limit:40,tier:1,enemy:'normal',seed:1303,news:'A large map, and a Normal enemy.'},
   {name:'Three Passes',          map:'divide',  size:'small', limit:40,tier:1,enemy:'normal',seed:2104,news:'Divide: a forest wall with three passes and a rich mine in the middle.'},
-  {name:'Across the Wall',       map:'divide',  size:'medium',limit:60,tier:2,enemy:'normal',seed:2205,news:'Keep upgrade I: Towers, Mages, and Fletching, Masonry and Forestry at the Forge. The army limit rises to 60.'},
+  {name:'Across the Wall',       map:'divide',  size:'medium',limit:60,tier:2,enemy:'normal',seed:2205,news:'Keep upgrade I: Towers, Mages, and Fletching, Masonry and Forestry at the Forge.'},
   {name:'The Long March',        map:'divide',  size:'large', limit:60,tier:2,enemy:'normal',seed:2306,news:'A large Divide: the enemy is far away.'},
   {name:'Stone and Little Wood', map:'crags',   size:'small', limit:60,tier:2,enemy:'normal',seed:3107,news:'Crags: ridges that can never be cut, plenty of ore and very little timber.'},
   {name:'The Ridge Keep',        map:'crags',   size:'medium',limit:60,tier:2,enemy:'hard',  seed:3208,news:'A Hard enemy: it attacks early and keeps coming.'},
   {name:'Lords of the Crags',    map:'crags',   size:'large', limit:60,tier:2,enemy:'hard',  seed:3309,news:'A large Crags against a Hard enemy.'},
   {name:'The Quiet Wood',        map:'deepwood',size:'small', limit:60,tier:2,enemy:'hard',  seed:4110,news:'Deepwood: forest everywhere. Chop your way to the enemy.'},
-  {name:'Two Axes',              map:'deepwood',size:'medium',limit:80,tier:3,enemy:'hard',  seed:4211,news:'Keep upgrade II: Arcane focus, Ballista, Goblin carts and the third level of weapons and armour. The army limit rises to 80.'},
+  {name:'Two Axes',              map:'deepwood',size:'medium',limit:80,tier:3,enemy:'hard',  seed:4211,news:'Keep upgrade II: Arcane focus, Ballista, Goblin carts and the third level of weapons and armour.'},
   {name:'The Hidden Court',      map:'deepwood',size:'large', limit:80,tier:3,enemy:'hard',  seed:4312,news:'A large Deepwood. The last battle.'}
 ];
 // one bonus level after each map: tower defence on The Road (by its level: 10, 15 or 20 waves) or The Gauntlet
@@ -3202,6 +3326,7 @@ function levelSelect(){
   showCard(`<h1 class="cz">Campaign</h1><h2>Destroy the enemy Keep. Each win opens the next level; a bonus opens after each map.</h2>${groups}
     <button class="go" id="cBack" style="margin-top:14px;background:var(--panel2);border-color:var(--line)">Main menu</button>
     <p style="text-align:center;margin:14px 0 0"><button class="reset" id="cReset">Reset campaign progress</button></p>`,'tavern');
+  $('ovCard').classList.add('wide');
   for(const b of document.querySelectorAll('.lvl[data-n]')) b.onclick=()=>levelCard(+b.dataset.n);
   for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>bonusStart(+b.dataset.b);
   $('cBack').onclick=mainMenu;
@@ -3229,6 +3354,29 @@ function bonusStart(i){
   ui.camp={kind:'bonus',i};
   boot(B.seed,B.level,'road');ui.started=true;hideCard();
 }
+// One line of advice after a defeat in the campaign: the first row whose test holds. x: P the player's stores and research,
+// s the match's tallies, seen what was ever built, away and home the troops far from and near the Keep when it fell.
+const DEFEAT_TIPS={
+  level:[
+    {when:x=>!x.s.trained[0],              text:x=>'No troops were trained. Build a Training Ground early, then Warriors: they need no timber.'},
+    {when:x=>!x.seen.farm,                 text:x=>'No Farm was built, so your side stopped growing at '+BLD.keep.supply+'. Each Farm makes room for '+BLD.farm.supply+' more.'},
+    {when:x=>x.away>=5&&x.away>x.home,     text:x=>'Your Keep fell while '+x.away+' of your troops were away. Leave some at home, or turn back when the alarm sounds.'},
+    {when:x=>x.s.trained[0]<10,            text:x=>'Only '+x.s.trained[0]+' troops were trained in the whole match. Keep the Training Ground busy.'},
+    {when:x=>x.P.ore>=500,                 text:x=>Math.floor(x.P.ore)+' ore lay unspent when your Keep fell. A second Training Ground turns it into troops twice as fast.'},
+    {when:x=>!x.P.up.weapons&&!x.P.up.armor,text:x=>'Your troops fought with plain weapons and armour. The Forge improves both.'},
+    {when:x=>true,                         text:x=>'Meet the first attack at home with your whole army, then strike back while red is weak.'}],
+  td:[
+    {when:x=>x.s.towers[0]<5,              text:x=>'Only '+x.s.towers[0]+' towers were built. Spend everything on towers before the first waves arrive.'},
+    {when:x=>x.P.ore>=300&&x.P.timber<BLD.tower.cost[1],text:x=>'Timber ran out while '+Math.floor(x.P.ore)+' ore lay unspent. Send half your goblins to the trees.'},
+    {when:x=>!x.P.up.weapons,              text:x=>'Your towers’ arrows were never sharpened. Build a Forge between waves.'},
+    {when:x=>true,                         text:x=>'Build where one tower can reach two stretches of the road.'}]
+};
+function defeatTip(){
+  const f=ui.fell||{away:0,home:0}, x={P:G.players[0],s:G.stats||newStats(),seen:ui.seen||{},away:f.away,home:f.home};
+  return DEFEAT_TIPS[G.td?'td':'level'].find(t=>t.when(x)).text(x);
+}
+// where the army was when the Keep fell; called as it falls
+function keepFell(k){let away=0,home=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0&&!e.dead&&e.type!=='worker'){if(Math.hypot(e.x-k.x,e.y-k.y)>T*18)away++;else home++} ui.fell={away,home}}
 // the end of a campaign level or tower-defence bonus: record a win, then Next level / Try again, Level select, Main menu
 function campEnd(e){
   const C=ui.camp, won=e.winner===0, p=campLoad();
@@ -3244,7 +3392,8 @@ function campEnd(e){
     sub=won?'You held all '+Lw.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+Lw.waves+'.';
   }
   showResult(e,name,sub,`${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}
-    <button class="go" id="cSel">Level select</button><button class="go" id="cMain">Main menu</button>`);
+    <button class="go" id="cSel">Level select</button><button class="go" id="cMain">Main menu</button>`,null,
+    won?(C.kind==='level'&&C.n===1?'<p class="rnext">Next: your hero joins the fight.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>`:'');
   if(next) $('cNext').onclick=()=>levelCard(next);
   if($('cAgain')) $('cAgain').onclick=()=>{C.kind==='level'?campStart(C.n):bonusStart(C.i)};
   $('cSel').onclick=levelSelect;$('cMain').onclick=()=>{ui.camp=null;mainMenu()};
@@ -3409,7 +3558,7 @@ function deckPage(spec){
   const line=def?ladderLine(def,p):LEVEL_NAME[spec.quick]+' opponent. A plain match: no twist.';
   const fixed=def&&def.fixed;
   showCard(`${pageHead(title)}
-    <p class="lline">${line}</p>${secret?`<p class="note" style="margin:0 0 8px;text-align:center">Found: ${def.how}</p>`:''}
+    <p class="lline">${line}</p><p class="lline"><b>Goal:</b> ${pgGoal(def?ladderRules(def,p):null)}</p>${secret?`<p class="note" style="margin:0 0 8px;text-align:center">Found: ${def.how}</p>`:''}
     ${fixed?`<h3 class="cz" style="margin:12px 0 6px">Your deck · given by this level</h3><div class="pgfixed">${fixed.map(k=>`<span>${PG_CARDS[k].name}</span>`).join('')}</div>`:'<div id="pgDeck"></div>'}
     <button class="go pgstart" id="dStart" style="margin-top:12px">Start</button>`,'tavern');
   bindBack(); $('pBack').onclick=freePlay;
@@ -3424,14 +3573,14 @@ function deckPage(spec){
    numbers from G.stats, the leader, and the game's address, so a screenshot of a win leads back here. A defeat gets a
    plainer card with the same numbers. "Hide buttons" leaves only the card until the next tap. */
 const GAME_URL='xnftrek.github.io/DDWC';
-function resultHtml(e,name,note,found){
+function resultHtml(e,name,note,found,line){
   const W=e.winner, won=W===0, s=G.stats||newStats(), t=mmss(G.time);
   const tile=(v,l)=>`<div class="rt"><b class="cz">${v}</b><span>${l}</span></div>`;
   let where,tiles,lead=s.hero;
   if(G.cards){const C=G.cards;
     const tw=C.rules?ladderTwists(C.rules):[];
     where=LEVEL_NAME[C.side[1].level]+' opponent'+(tw.length?' · '+tw.map(k=>TWIST[k][0]).join(', '):'');
-    tiles=[tile({keep:'Keep',time:C.rules&&C.rules.len?'At '+mmss(C.rules.len):'At 3:00',extra:'Extra time',health:'Health',first:'First blood'}[e.how]||'–','How it ended'),tile(pgCount(0)+' – '+pgCount(1),'Buildings left · you – red'),
+    tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood'}[e.how]||'–','How it ended'),tile(pgCount(0)+' – '+pgCount(1),'Buildings left · you – red'),
       tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
     if(!lead){const h=[...C.side[0].hand,...C.side[0].queue].find(c=>c&&c.k==='hero');if(h)lead={slot:h.slot,num:h.num,cls:h.cls}}
   }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
@@ -3451,12 +3600,12 @@ function resultHtml(e,name,note,found){
   const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards||G.wb?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
   return `<div class="result ${won?'win':'loss'}"><p class="rbrand cz">DDWC</p>
     <h1 class="cz">${W<0?'Draw':won?'Victory':'Defeat'}</h1><p class="rname">${name}</p><p class="rwhere">${where}${note?'<br>'+note:''}</p>
-    <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${ld}${found&&found.length?`<div class="rfound">${found.map(n=>`<p>Found: <b>${n}</b></p>`).join('')}</div>`:''}${gold}<p class="rurl">${GAME_URL}</p></div>`;
+    <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${line||''}${ld}${found&&found.length?`<div class="rfound">${found.map(n=>`<p>Found: <b>${n}</b></p>`).join('')}</div>`:''}${gold}<p class="rurl">${GAME_URL}</p></div>`;
 }
 // the card with this mode's buttons under it, and Hide buttons last
-function showResult(e,name,note,buttons,found){
+function showResult(e,name,note,buttons,found,line){      // line: one more sentence under the numbers (what comes next, or advice)
   const won=e.winner===0;
-  showCard(resultHtml(e,name,note,found)+`<div class="rbtns">${buttons}<button class="rhide" id="rHide">Hide buttons</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
+  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns">${buttons}<button class="rhide" id="rHide">Hide buttons</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
   $('rHide').onclick=()=>{const ov=$('ov');ov.classList.add('clean');
     setTimeout(()=>window.addEventListener('pointerdown',ev=>{ov.classList.remove('clean');ev.stopPropagation();ev.preventDefault()},{once:true,capture:true}),0)};
 }
@@ -3479,7 +3628,7 @@ function wbListHtml(){
   const p=wbLoad();
   const lv=WB_MISSIONS.map(M=>{const st=p.won.includes(M.id)?'won':wbOpen(p,M)?'open':'locked';
     return `<button class="lvl ${st}" data-wb="${M.id}" ${st==='locked'?'disabled':''}><b>${M.id} · ${M.name}</b><span>${MAPS[M.map].name} · ${M.camps} camps · up to ${M.heroes} heroes</span><i>${st==='won'?'Won':st==='open'?'Open':'Win mission '+(M.id-1)+' first'}</i></button>`}).join('');
-  return `<h3 class="cz" style="margin:12px 0 4px">Missions</h3><p class="secrets">Won: <b>${p.won.length} of ${WB_MISSIONS.length}</b></p><div class="lvls">${lv}</div>
+  return `<h3 class="cz" style="margin:12px 0 4px">Missions</h3><p class="secrets">Won: <b>${p.won.length} of ${WB_MISSIONS.length}</b></p><div class="lvls six">${lv}</div>
     <p style="text-align:center;margin:14px 0 0"><button class="reset" id="wbReset">Reset mission progress</button></p>`;
 }
 function wbListBind(){
@@ -3632,14 +3781,16 @@ function wbEnd(e){
   $('wbList').onclick=()=>{ui.started=false;ui.mode='warband';freePlay()};
   $('go2').onclick=mainMenu;
 }
-const HELP_WB=`<ul>
-<li><b>Goal:</b> lead your band from one end of the map to the enemy keep and destroy it. No base, no goblins: only the band you start with.</li>
-<li><b>Heroes:</b> each fights as the hero of its class. If every hero falls, the mission is lost; a fallen hero is out until the next one.</li>
-<li><b>Abilities:</b> the buttons beside the portraits on the left, or under a selected hero. War cry: allies nearby hit harder for a few seconds. Volley: four arrows at the nearest enemy. Blast: press, then tap a spot near the mage (press twice to aim at the nearest enemies).</li>
+const helpWb=()=>{const A=WB_ABILITY, ab=k=>`${A[k].name} (${UNIT['hero_'+k].cls==='mage'?'Mage':UNIT['hero_'+k].cls==='warrior'?'Warrior':'Marksman'}): ${A[k].note[0].toLowerCase()+A[k].note.slice(1)}, every ${A[k].cd} s`;
+return `<ul>
+<li><b>Goal:</b> lead your band from one end of the map to the red Keep and destroy it. No base, no goblins: only the band you start with. ${WB_MISSIONS.length} missions, under Free play; win one to open the next.</li>
+<li><b>Band:</b> pick your heroes, then spend points on escorts. Each hero place left empty gives ${WB_EMPTY_SLOT} more points.</li>
+<li><b>Heroes:</b> each fights as the hero of its class; Priests fight as Mages, Merchants and Bankers as Warriors. If every hero falls, the mission is lost; a fallen hero is out until the next one.</li>
+<li><b>Abilities:</b> the buttons beside the portraits on the left, or under a selected hero. ${['warrior','marksman','mage'].map(ab).join('. ')}. For the Blast, press the button and then tap a spot near the Mage; press twice to aim at the nearest enemies.</li>
 <li><b>Portraits:</b> tap to select a hero, tap again to centre on it. Select all is above them.</li>
 <li><b>Camps</b> stay where they are and do not chase you across the map; some send a guard back and forth along the road. Idle troops join a fight close by.</li>
 <li><b>To find:</b> a shrine heals the whole band once; prisoners behind a camp join you once that camp is cleared; a chest brings back fallen escorts of the kind you lost most.</li>
-</ul>`;
+</ul>`};
 
 /* ---------- Save and resume (part of 9) ----------
    One match is kept on the device under one key, so a Home Screen app that iOS throws away comes back where it was.
@@ -3733,7 +3884,7 @@ function saveNow(){
   try{
     const L=ui.pgLaunch, s=JSON.stringify({v:SAVE_FORMAT,build:SAVE_BUILD,label:saveLabel(),mw:MW,mh:MH,
       ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,pgBonus:L&&L.bonus!=null?L.bonus:null,heroSlots:L?L.heroSlots:null,
-          pgPrevMode:ui.pgPrevMode||null,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null},
+          pgPrevMode:ui.pgPrevMode||null,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null,seen:ui.seen||{}},
       G:saveEncode(G)});
     localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; return true;
   }catch(_){saveClear();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
@@ -3754,7 +3905,7 @@ function saveResume(){
   const u=s.ui;
   setMapSize(s.mw,s.mh); G=g;
   if(u.mode) ui.mode=u.mode; if(u.level) ui.level=u.level; if(u.pgLevel) ui.pgLevel=u.pgLevel;
-  ui.camp=u.camp||null; ui.pgPrevMode=u.pgPrevMode||null; ui.hint=u.hint||null; ui.pgLadder=u.pgLadder&&ladderDef(u.pgLadder.id)?{id:u.pgLadder.id}:null;
+  ui.camp=u.camp||null; ui.pgPrevMode=u.pgPrevMode||null; ui.hint=u.hint||null; ui.seen=u.seen&&typeof u.seen==='object'?u.seen:{}; ui.fell=null; ui.pgLadder=u.pgLadder&&ladderDef(u.pgLadder.id)?{id:u.pgLadder.id}:null;
   ui.pgLaunch=u.pgBonus!=null&&BONUS[u.pgBonus]?{level:BONUS[u.pgBonus].level,heroSlots:u.heroSlots,bonus:u.pgBonus,onEnd:bonusEnd(u.pgBonus)}:null;
   ui.wbBand=u.wbBand||null;ui.wbAim=null;
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;cmdSig=infoSig='';pgSig='';
@@ -3780,13 +3931,16 @@ if(HAS_DOM){document.addEventListener('visibilitychange',()=>{if(document.visibi
    Display only: the match itself is untouched. */
 const HINTS=[
   {id:'goblin', text:'Tap your Keep and train a Goblin.'},
+  {id:'timber', text:'Send two goblins to the trees. Everything but goblins and Warriors needs timber.'},
   {id:'gather', text:'Tap a goblin, then tap the mine or a tree to gather.'},
   {id:'farm',   text:'Build a Farm to raise your army limit.'},
   {id:'grounds',text:'Build a Training Ground, then train Warriors.'},
   {id:'enemy',  text:'The enemy attacks at about {time}. Have four Warriors ready.'},   // {time}: the enemy's own first-attack time
-  {id:'forge',  text:'Build a Forge to sharpen weapons and thicken armour.'},
-  {id:'attack', text:'When you are ready, select your army and tap the enemy Keep.'}
+  {id:'attack', text:'You have enough troops to attack. Tap Army, then send them to the {where}: red’s Keep is there.',      // until red's Keep has been seen
+                seen:'Tap Army, then tap the red Keep to attack it.'},
+  {id:'forge',  text:'Build a Forge to sharpen weapons and thicken armour.'}
 ];
+const HINT_ARMY=8;                                       // the attack hint comes with this many troops, whatever the clock says
 const hintKey='ddwc.hints';
 try{ui.hintsOff=localStorage.getItem(hintKey)==='off'}catch(_){ui.hintsOff=false}
 function hintsOff(){ui.hintsOff=true;try{localStorage.setItem(hintKey,'off')}catch(_){}hintShow(null)}
@@ -3795,16 +3949,18 @@ const hintLevel=()=>!!(ui.camp&&ui.camp.kind==='level'&&ui.camp.n===1&&G&&!G.car
 // [shows now, done] for one hint; h is what the hints have seen so far in this match
 function hintRule(id,h){
   const P=G.players[0], has=t=>G.ents.some(e=>e.owner===0&&e.kind==='bld'&&e.type===t);
-  let gob=0,army=0; for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){if(e.type==='worker')gob++;else army++}
+  let gob=0,army=0,cut=0;                              // cut: goblins sent to the trees
+  for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){if(e.type!=='worker')army++;else{gob++;if(e.order.t==='gather'&&e.order.res==='timber')cut++}}
   switch(id){
     case 'goblin': return [true,gob>=2];
-    case 'gather': return [gob>=2,h.ore&&h.timber];
+    case 'gather': return [gob>=2,h.ore&&(h.timber||cut>0)];
+    case 'timber': return [gob>=3&&h.ore&&cut<2&&(cut===0||P.timber<BLD.training.cost[1]),cut>=2];                 // nobody on the trees, or too short for a Training Ground
     case 'farm':{const cap=supplyCap(0);return [supplyUsed(0)>=cap-2&&cap<supplyMax(0),has('farm')]}
     case 'grounds':{const c=BLD.training.cost;return [!!h.done.gather&&P.ore>=c[0]&&P.timber>=c[1],has('training')]}   // after the economy hints
     case 'enemy': return [G.ents.some(e=>e.owner===0&&e.type==='training'&&e.done),army>=4];
     case 'forge': return [army>=4,has('forge')];
     case 'attack':{const k=G.ents.find(e=>e.type==='keep'&&e.owner===1);
-      return [!!(G.ai.launched&&!G.ai.attacking),!k||k.hp<k.maxHp||G.ents.some(e=>e.owner===0&&e.kind==='unit'&&e.order&&e.order.target===k.id)]}
+      return [army>=HINT_ARMY,!k||k.hp<k.maxHp||G.ents.some(e=>e.owner===0&&e.kind==='unit'&&e.order&&e.order.target===k.id)]}
   }
   return [false,true];
 }
@@ -3819,9 +3975,11 @@ function hintTick(){
   hintShow(show);
 }
 function hintShow(H){
-  const el=$('hint'), id=H?H.id:''; if(el.dataset.id===id) return; el.dataset.id=id;
+  const el=$('hint'), id=H?H.id:'', k=H&&H.seen?G.ents.find(e=>e.type==='keep'&&e.owner===1):null, key=id+(k&&known(k)?'+':'');      // the attack hint changes once red's Keep has been seen
+  if(el.dataset.key===key) return; el.dataset.key=key; el.dataset.id=id;
   if(!H){el.style.display='none';return}
-  el.firstChild.textContent=H.text.replace('{time}',mmss(G.ai.L.first)); el.style.display='flex';
+  const where=k?(k.y<WH/2?'top':'bottom')+(k.x<WW/2?' left':' right')+' corner':'';
+  el.firstChild.textContent=(key!==id?H.seen:H.text).replace('{time}',mmss(G.ai.L.first)).replace('{where}',where); el.style.display='flex';
 }
 /* ---------- boot and main loop ---------- */
 // rules and maxTier come from a campaign level; free play leaves them out (and remembers its own map and size)
@@ -3833,7 +3991,7 @@ function boot(seed,level,map,size,rules,maxTier){
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from the chain for the loaded wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
-ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;ui.hint=null;ui.saveAt=-1e9;     // a new match replaces the saved one at its first frame
+ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;ui.hint=null;ui.seen={};ui.fell=null;ui.saveAt=-1e9;     // a new match replaces the saved one at its first frame
   if(HAS_DOM){document.body.classList.remove('pg');buildTerrain();cam.z=vw<700?0.7:1;const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);centreOn(k.x,k.y-40);$('place').style.display='none'}
 }
 const STEP=1/30; let acc=0,last=0;
