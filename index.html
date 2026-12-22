@@ -442,6 +442,16 @@ button.tile.lock{opacity:.4}
   #ov .rt b{font-size:21px}#ov .rtiles.n5 .rt:first-child b{font-size:26px}
   .only-wide{display:none}.only-narrow{display:inline}
 }
+/* the pause page, and the question asked before a new match replaces the saved one (over the page it was asked from) */
+#ov .pmenu{display:flex;flex-direction:column;gap:10px}
+#ov .pmenu .go,#ov .pmenu .big{width:100%;min-height:56px;margin:0;font-size:17px;font-weight:700}
+#ov .pmenu .reset{min-height:48px;margin-top:8px;font-size:14px}
+#ov .pmenu .reset[data-sure]{border-color:#e5574d;color:#ffc7a6}
+#ov .psline{margin:-2px 0 0;min-height:20px;text-align:center;font-size:14px;line-height:1.4;color:var(--ink)}
+#ov .psline.bad{color:#ffb08a;font-weight:700}
+#ask{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;background:#0b0e09d0;padding:inherit}
+#ask .card{max-width:440px}
+#ask p{margin:0 0 14px;text-align:center;font-size:15px;line-height:1.45;color:var(--ink)}
 </style>
 <div id="ov"><div class="card" id="ovCard"></div></div>
 
@@ -2793,11 +2803,54 @@ function buttons(sel,one,P,used,cap){
   }
   return out;
 }
-function showCard(html,scene){$('ov').classList.remove('clean');$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
-function hideCard(){$('ov').style.display='none';ui.paused=false;pauseLabel()}
+function showCard(html,scene){askClose();$('ov').classList.remove('clean');$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
+function hideCard(){askClose();$('ov').style.display='none';ui.paused=false;pauseLabel()}
 // the Pause button says what a press does; on a phone only its picture shows
 function pauseLabel(){const b=$('bPause');b.textContent=ui.paused?'Resume':'Pause';b.setAttribute('aria-pressed',ui.paused?'true':'false')}
+/* The pause page: Pause opens it and the match stands still behind it. Save and quit is the way out that keeps the match;
+   "Abandon match" here is the only place in the game that throws one away. saveLine says what the device really holds:
+   ui.savedAt is the match time of the save in the slot (null when there is none), ui.saveFail that the last try failed. */
+function pausePage(){
+  if(!ui.started||!G||G.over) return;
+  showCard(`<h1 class="cz">Paused</h1><h2>${saveEsc(saveLabel())}</h2><div class="pmenu">
+    <button class="go" id="psGo">Resume</button>
+    <button class="big" id="psQuit">Save and quit</button>
+    <button class="big" id="psSave">Save</button>
+    <p class="psline" id="psLine" role="status"></p>
+    <button class="big" id="psHelp">Help</button>
+    <button class="reset" id="psDrop">Abandon match</button></div>`);      // no painted scene: the match shows dimly behind
+  pauseLabel(); saveLine();
+  const calm=()=>{const b=$('psDrop');delete b.dataset.sure;b.textContent='Abandon match'};      // any other button takes back the first tap
+  $('psGo').onclick=hideCard; $('psHelp').onclick=helpCard;
+  $('psSave').onclick=()=>{calm();saveNow();saveLine(true)};
+  $('psQuit').onclick=()=>{calm();if(!saveNow()){saveLine();return} ui.started=false;leaveMatch()};      // ui.started off first: mainMenu drops the save of a running match
+  $('psDrop').onclick=()=>{const b=$('psDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: this match will be lost';return} leaveMatch()};
+}
+function saveLine(now){
+  const el=$('psLine'); if(!el) return; const bad=ui.savedAt==null&&!!ui.saveFail;
+  el.classList.toggle('bad',bad);
+  el.textContent=bad?'Could not save on this device':ui.savedAt==null?'Not saved yet':(now?'Saved at ':'Last saved at ')+mmss(ui.savedAt);
+}
+// from a match to the menu page; a campaign bonus in The Gauntlet would otherwise land on its deck page
+function leaveMatch(){if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()}
+function helpCard(){
+  if(!ui.started||G.over) return; const hh=hintLevel()&&!ui.hintsOff;
+  showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?helpPg():G.wb?helpWb():helpRts()}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Pause page · save or quit</button>`,'tavern');
+  $('go').onclick=hideCard; $('go2').onclick=pausePage;
+  if(hh) $('hHide').onclick=()=>{hintsOff();const b=$('hHide');b.textContent='Hints hidden';b.disabled=true};
+}
+/* Every Start button on the menu pages goes through newMatch: with a saved match on the device it asks once before go()
+   replaces it. The question lies over the page it came from, which stays as it was if the answer is no. */
+function newMatch(go){
+  const sv=saveRead(); if(!sv){go();return}
+  askClose(); const a=document.createElement('div'); a.id='ask'; a.setAttribute('role','alertdialog'); a.setAttribute('aria-labelledby','askText');
+  a.innerHTML=`<div class="card"><h1 class="cz">Saved match</h1><p id="askText">This replaces your saved match: <b>${saveEsc(sv.label)}</b></p><div class="pmenu"><button class="go" id="askYes">Start the new match</button><button class="big" id="askNo">Keep the saved match</button></div></div>`;
+  $('ov').appendChild(a); $('ovCard').inert=true;
+  $('askNo').onclick=askClose; $('askYes').onclick=()=>{askClose();go()};
+}
+function askClose(){const a=$('ask');if(a)a.remove();$('ovCard').inert=false}
 const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const HELP_SAVE='<li><b>Saving:</b> the match saves by itself every half minute and when you close the game. Pause has Save, and Save and quit; Resume is then on the menu. One saved match at a time, on this device only. An update of the game drops it.</li>';
 const helpRts=()=>{const A=AI_LEVEL, at=l=>Math.round(A[l].first/60), lim=[0,1,2].map(i=>SUPPLY_MAX+HALL_STEP*i), waves=['easy','normal','hard'].map(l=>TD_LEVEL[l].waves);
 return `<ul>
 <li><b>Goal:</b> destroy the red Keep before the AI destroys yours. Red first attacks after about ${at('easy')} minutes on Easy (${A.easy.army} troops), ${at('normal')} on Normal (${A.normal.army}) and ${at('hard')} on Hard (more, and growing); later where it must chop a way through first. You may attack sooner.</li>
@@ -2810,7 +2863,7 @@ return `<ul>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Campaign:</b> ${CAMPAIGN.length} levels on four maps; each win opens the next. A level may set a lower army limit or tier. Your leader’s Tavern opens from level 2, whatever the tier. A bonus level opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}.</li>
 <li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
-<li><b>Stopping:</b> an unfinished match is kept when you close the game; Resume is on the menu. Leaving a match from Help drops it, and so does an update of the game.</li>
+${HELP_SAVE}
 </ul>`};
 // A small picture of a map for the start card: it builds the map with a fixed seed, draws it, and puts the running game back.
 function drawMapThumb(c,id){
@@ -2821,7 +2874,7 @@ function drawMapThumb(c,id){
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
   G=keep; setMapSize(kw,kh);
 }
-function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
+function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
 const BUILD='22 Dec 13:15';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
@@ -2876,11 +2929,12 @@ function heroesPage(){
   bindBack(); walletUi();
 }
 function helpPage(){
-  ui.page='help';
+  ui.page='help'; const once=t=>t.replace(HELP_SAVE,'');      // the line on saving stands once on this page, at the end
   showCard(`${pageHead('Help')}
-  <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${helpRts()}
-  <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${helpPg()}
-  <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${helpWb()}
+  <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${once(helpRts())}
+  <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${once(helpPg())}
+  <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${once(helpWb())}
+  <h3 class="cz" style="margin:12px 0 6px">Saving</h3><ul>${HELP_SAVE.replace('<b>Saving:</b> the','The')}</ul>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
 }
@@ -2901,10 +2955,10 @@ function freePlay(){
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
   if(ui.mode==='cards'){
-    for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckWhy(pgDeckState()))return;pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()};
+    for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckWhy(pgDeckState()))return;newMatch(()=>{pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()})};
   }else if(ui.mode==='warband'&&!LA) wbListBind();
   else{
-  for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()};}
+  for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>newMatch(()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()});}
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
     const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;ui.pgLaunch=null;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
@@ -3032,11 +3086,7 @@ function bindHud(){
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
   $('hint').onclick=()=>{const id=$('hint').dataset.id;if(id&&ui.hint)ui.hint.done[id]=1;hintShow(null)};     // one tap puts a hint away
   $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
-  $('bPause').onclick=()=>{if(!ui.started||G.over)return;ui.paused=!ui.paused;pauseLabel()};
-  $('bHelp').onclick=()=>{if(!ui.started||G.over)return;const hh=hintLevel()&&!ui.hintsOff;
-    showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?helpPg():G.wb?helpWb():helpRts()}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Leave match · main menu</button>`,'tavern');$('go').onclick=hideCard;
-    if(hh) $('hHide').onclick=()=>{hintsOff();const b=$('hHide');b.textContent='Hints hidden';b.disabled=true};
-    $('go2').onclick=()=>{const b=$('go2'); if(b.dataset.sure) mainMenu(); else{b.dataset.sure=1;b.textContent='Tap again to leave this match'}}};
+  $('bPause').onclick=pausePage; $('bHelp').onclick=helpCard;
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   wbRowBind();
@@ -3289,6 +3339,7 @@ return `<ul>
 <li><b>Buildings:</b> each side has two towers and a Keep. The Keep only starts shooting once one of its towers falls or it is hit.</li>
 <li><b>Deck:</b> ${PG.deck} cards: your heroes, plain troops, watch posts and spells; at most ${PG.copies} of each, and at least ${PG_MIN_TROOPS} troop cards. You hold ${PG.hand}; the next card is shown, and a played card goes to the back.</li>
 <li><b>The ladder:</b> under Free play, ${LADDER.length} levels, each a different opponent and some with a twist; win one to open the next. ${SECRETS.length} more are hidden, and are found by how you play.</li>
+${HELP_SAVE}
 </ul>`};
 
 /* ---------- The campaign (part of 9) ----------
@@ -3343,7 +3394,7 @@ function levelSelect(){
     <p style="text-align:center;margin:14px 0 0"><button class="reset" id="cReset">Reset campaign progress</button></p>`,'tavern');
   $('ovCard').classList.add('wide');
   for(const b of document.querySelectorAll('.lvl[data-n]')) b.onclick=()=>levelCard(+b.dataset.n);
-  for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>bonusStart(+b.dataset.b);
+  for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>{const i=+b.dataset.b;if(BONUS[i].game==='cards')bonusStart(i);else newMatch(()=>bonusStart(i))};      // the card bonus opens its deck page first
   $('cBack').onclick=mainMenu;
   $('cReset').onclick=()=>{const b=$('cReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all campaign progress';return}
     try{localStorage.removeItem(campKey)}catch(_){} hintsBack(); levelSelect();toast('Campaign progress reset')};
@@ -3354,7 +3405,7 @@ function levelCard(n){
   showCard(`<h1 class="cz">${n} · ${L.name}</h1><h2>${MAPS[L.map].name} · ${SIZES[L.size].name} map · ${LEVEL_NAME[L.enemy]} enemy</h2>
     <ul><li><b>Goal:</b> destroy the enemy Keep.</li><li><b>Army limit:</b> ${L.limit}. <b>Science:</b> ${tierText(L.tier)}.</li><li><b>New here:</b> ${L.news}</li></ul>
     <button class="go" id="cGo">Start</button><button class="go" id="cSel" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Level select</button>`,'training');
-  $('cGo').onclick=()=>campStart(n);$('cSel').onclick=levelSelect;
+  $('cGo').onclick=()=>newMatch(()=>campStart(n));$('cSel').onclick=levelSelect;
 }
 function campStart(n){
   const L=CAMPAIGN[n-1]; ui.camp={kind:'level',n};
@@ -3579,8 +3630,8 @@ function deckPage(spec){
   bindBack(); $('pBack').onclick=freePlay;
   const seed=()=>(Math.random()*1e6)|0;
   $('dStart').onclick=()=>{if(!fixed&&pgDeckWhy(pgDeckState()))return;
-    if(def) ladderBoot(seed(),def.id); else{ui.pgLadder=null;pgBoot(seed(),spec.quick)}
-    ui.started=true;hideCard()};
+    newMatch(()=>{if(def) ladderBoot(seed(),def.id); else{ui.pgLadder=null;pgBoot(seed(),spec.quick)}
+      ui.started=true;hideCard()})};
   if(!fixed) pgDeckBind();
 }
 /* ---------- The result card (part of 9) ----------
@@ -3700,7 +3751,7 @@ function wbBandPage(id){
     redraw()};
   heroPoolFns.band=()=>{if($('wbBand')&&ui.page==='band'){wbBandState(id);redraw()}};
   redraw();
-  $('wbStart').onclick=()=>{const b=ui.wbPick; wbBoot(id,{heroes:b.heroes.slice(),escorts:{...b.escorts}});ui.started=true;hideCard()};
+  $('wbStart').onclick=()=>newMatch(()=>{const b=ui.wbPick; wbBoot(id,{heroes:b.heroes.slice(),escorts:{...b.escorts}});ui.started=true;hideCard()});
 }
 // a mission starts here: the band's heroes as cards (with the wallet's in-play flag), the mission's own seed
 function wbBoot(id,band){
@@ -3805,6 +3856,7 @@ return `<ul>
 <li><b>Portraits:</b> tap to select a hero, tap again to centre on it. Select all is above them.</li>
 <li><b>Camps</b> stay where they are and do not chase you across the map; some send a guard back and forth along the road. Idle troops join a fight close by.</li>
 <li><b>To find:</b> a shrine heals the whole band once; prisoners behind a camp join you once that camp is cleared; a chest brings back fallen escorts of the kind you lost most.</li>
+${HELP_SAVE}
 </ul>`};
 
 /* ---------- Save and resume (part of 9) ----------
@@ -3813,8 +3865,8 @@ return `<ul>
    (the entities in G.byId) as references, the AI's level as its name, paths as flat lists of numbers, and the random
    generator's position. Each entity's sight cache is left out: the game rebuilds the same list the next time it looks.
    With the same inputs a resumed match then plays out exactly as one that was never broken off.
-   Saved when the page is hidden or closed and every 30 seconds of play; cleared when the match ends or is left, and
-   replaced when a new one starts. A save from another build of this script, or in another format, is discarded unread. */
+   Saved when the page is hidden or closed, every 30 seconds of play, and by Save and Save and quit on the pause page;
+   cleared when the match ends or is abandoned, and replaced when a new one starts (newMatch asks first). A save from another build of this script, or in another format, is discarded unread. */
 const SAVE_KEY='ddwc.save', SAVE_FORMAT=1, SAVE_EVERY=30;
 const SAVE_BUILD=(()=>{const t=HAS_DOM&&document.currentScript?document.currentScript.text:'';let h=0x811c9dc5;
   for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return (h>>>0).toString(36)+'.'+t.length})();   // any change to the game's code is a new build
@@ -3901,10 +3953,10 @@ function saveNow(){
       ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,pgBonus:L&&L.bonus!=null?L.bonus:null,heroSlots:L?L.heroSlots:null,
           pgPrevMode:ui.pgPrevMode||null,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null,seen:ui.seen||{}},
       G:saveEncode(G)});
-    localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; return true;
-  }catch(_){saveClear();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
+    localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; ui.savedAt=G.time; ui.saveFail=false; saveLine(); return true;
+  }catch(_){saveClear();ui.saveFail=true;saveLine();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
 }
-function saveClear(){try{localStorage.removeItem(SAVE_KEY)}catch(_){}}
+function saveClear(){ui.savedAt=null;try{localStorage.removeItem(SAVE_KEY)}catch(_){}}
 // the save, if there is a usable one; anything else in the key is removed quietly
 function saveRead(){
   let raw=null; try{raw=localStorage.getItem(SAVE_KEY)}catch(_){return null}
@@ -3924,7 +3976,7 @@ function saveResume(){
   ui.pgLaunch=u.pgBonus!=null&&BONUS[u.pgBonus]?{level:BONUS[u.pgBonus].level,heroSlots:u.heroSlots,bonus:u.pgBonus,onEnd:bonusEnd(u.pgBonus)}:null;
   ui.wbBand=u.wbBand||null;ui.wbAim=null;
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;cmdSig=infoSig='';pgSig='';
-  alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.saveAt=G.time;
+  alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.saveAt=ui.savedAt=G.time; ui.saveFail=false;
   fogCv=null;fogSrc=null;fogVer=-1;PFX.length=0;SWING.clear();SHAKE.clear();acc=0;
   $('place').style.display='none'; buildTerrain();
   if(G.cards){document.body.classList.add('pg');pgFit()}

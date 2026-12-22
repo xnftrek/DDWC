@@ -170,6 +170,24 @@ function playStep(){
 }
 // run to time `until` in whole seconds, or the end
 function drive(until){const G=()=>D().G; while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)} return summary()}
+// ---------- moments worth saving at: play the match once and note, second by second, what is going on ----------
+// Returns the seconds of: the thickest fight, a building half made, a spell in the air, extra time.
+function moments(until){
+  const at={}, best={fight:0}; let hp=new Map();
+  while(!D().G.over&&D().G.time<until-1e-6){
+    playStep(); D().fast(1); const G=D().G, t=Math.round(G.time), now=new Map(); let hurt=0; if(G.over) break;
+    for(const e of G.ents) if(e.hp!=null){now.set(e.id,e.hp); if(hp.has(e.id)&&e.hp<hp.get(e.id)) hurt++}
+    hp=now;
+    if(hurt>best.fight){best.fight=hurt;at['mid-fight']=t}
+    if(at['mid-build']==null&&t>20&&G.ents.some(e=>e.kind==='bld'&&e.owner===0&&e.done===false)) at['mid-build']=t;
+    if(at['spell in the air']==null&&(G.fx.some(f=>f.k==='spell'&&f.t>0.4))) at['spell in the air']=t;
+    if(at['extra time']==null&&G.cards&&G.cards.extra) at['extra time']=t+2;
+  }
+  return {end:summary(),at};
+}
+const ticks=n=>{for(let i=0;i<n&&!D().G.over;i++)tick(1/30)};
+// after a save in the middle of a second: play on to the next whole second, where the scripted player decides again
+function sync(){const t=D().G.time;ticks(Math.round((Math.ceil(t-1e-3)-t)*30))}
 // ---------- checks used by run.py ----------
 const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[],over=[];
   for(const b of document.querySelectorAll('button')){
@@ -191,7 +209,7 @@ const LAYOUT=`(()=>{const vw=innerWidth,vh=innerHeight,small=[],off=[],over=[];
     {const t=id('toast');t.style.transition='none';t.classList.remove('on');t.offsetWidth;t.style.transition=''}
     if(hit(box(id('info')),box(document.querySelector('#cmds .x')))) over.push('Deselect lies over the info box');
   }
-  const card=document.getElementById('ovCard'), ov=document.getElementById('ov').style.display!=='none';
+  const card=document.querySelector('#ask .card')||document.getElementById('ovCard'), ov=document.getElementById('ov').style.display!=='none';
   return {small,off,over,panel:id('panel').offsetHeight/vh,sideways:document.documentElement.scrollWidth>vw+1||ov&&card.scrollWidth>card.clientWidth+1,cardScrolls:ov&&card.scrollHeight>card.clientHeight+1}})()`;
-window.RG={BOT,TDB,WBB,start,drive,blue,summary,fingerprint,S,LAYOUT};
+window.RG={moments,step:playStep,ticks,sync,BOT,TDB,WBB,start,drive,blue,summary,fingerprint,S,LAYOUT};
 })();
