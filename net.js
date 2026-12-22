@@ -7,7 +7,7 @@
 'use strict';
 const C={
   cluster:'devnet',
-  heroRpc:'https://api.mainnet-beta.solana.com',
+  heroRpc:'https://norrie-k6uju1-fast-mainnet.helius-app.com',   // Helius Secure RPC URL: keyless by design, rate-limited per visitor
   shopRpc:'https://api.devnet.solana.com',
   ddCollection:'2scFxeoURimNCY9msxt6pwARLcAuARkWy9ivbvSbTrJu',   // DeFi Dungeons heroes, mainnet
   team:'6CNDzDvwfPvRDJmEcKmAN7RSNzGLhEELe4AgdN79RswZ',
@@ -54,33 +54,24 @@ async function slots(){
   return addrIdx;
 }
 async function heroes(wallet){
-  const idx=await slots(), W=await web3(), team=new W.PublicKey(C.team).toBytes(), out=[];
-  // every Core asset this wallet owns in the DeFi Dungeons collection, straight from the chain
-  const r=await rpc(C.heroRpc,'getProgramAccounts',[C.core,{encoding:'base64',filters:[{memcmp:{offset:1,bytes:wallet}},{memcmp:{offset:34,bytes:C.ddCollection}}]}]);
-  for(const a of r){
-    const s=idx.get(a.pubkey); if(s==null) continue;      // identity is the address; the archive supplies art and class
-    out.push({slot:s,addr:a.pubkey,play:inPlay(bytes(a.account.data[0]),team)});
+  // Every hero this wallet owns in the DeFi Dungeons collection, live from Helius's index of the chain (one quick request per 1,000 heroes).
+  // heroRpc is a Helius "Secure RPC URL": made to sit in a web page, it carries no key. If it fails, the page falls back to the dated snapshot.
+  const idx=await slots(), out=[];
+  for(let page=1;page<=20;page++){
+    const r=await rpc(C.heroRpc,'searchAssets',{ownerAddress:wallet,grouping:['collection',C.ddCollection],page,limit:1000});
+    for(const a of r.items||[]){
+      if(a.burnt||!a.ownership||a.ownership.owner!==wallet) continue;
+      const s=idx.get(a.id); if(s==null) continue;        // identity is the address; the archive supplies art and class
+      out.push({slot:s,addr:a.id,play:inPlay(a)});
+    }
+    if(!r.items||r.items.length<1000) break;
   }
   return out;
 }
-// "in play" = the hero's freeze is on and held by the DeFi Dungeons team's authority
-function inPlay(d,team){
-  try{
-    if(d[0]!==1) return false;
-    const v=new DataView(d.buffer,d.byteOffset); let i=66;
-    i+=4+v.getUint32(i,true); i+=4+v.getUint32(i,true);          // name, uri
-    i+=d[i]===1?9:1;                                              // optional sequence number
-    if(i>=d.length||d[i]!==3) return false;                       // plugin header
-    let j=Number(v.getBigUint64(i+1,true)); if(j>=d.length||d[j]!==4) return false;
-    const n=v.getUint32(j+1,true); j+=5;
-    for(let k=0;k<n;k++){
-      const typ=d[j],auth=d[j+1]; j+=2; let isTeam=false;
-      if(auth===3){isTeam=team.every((b,x)=>d[j+x]===b); j+=32}
-      const off=Number(v.getBigUint64(j,true)); j+=8;
-      if(typ===1&&d[off+1]===1) return auth===2||isTeam;
-    }
-  }catch(_){}
-  return false;
+// "in play" = the hero's freeze is on and held by the DeFi Dungeons team (as the collection's update authority, or by its address)
+function inPlay(a){
+  const f=a.plugins&&a.plugins.freeze_delegate; if(!f||!f.data||f.data.frozen!==true) return false;
+  const au=f.authority||{}; return au.type==='UpdateAuthority'||au.address===C.team;
 }
 
 /* ---- shop: devnet ---- */
