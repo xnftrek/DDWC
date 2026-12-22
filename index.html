@@ -19,6 +19,7 @@
 @font-face{font-family:Cinzel;font-weight:800;font-style:normal;font-display:swap;src:url(fonts/cinzel-800.woff2) format('woff2')}
 :root{--ink:#efe2c4;--dim:#b7a887;--panel:#1d1813;--panel2:#2a231b;--line:#4a3d2c;--ore:#e3ab3c;--timber:#a9713f;--me:#4db3ff;--foe:#e5574d;--ok:#7bd66b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{min-height:calc(100% + env(safe-area-inset-top))}   /* a Home Screen app on iPhone or iPad with a see-through status bar otherwise leaves a dead band along the bottom */
 html,body{margin:0;height:100%;overflow:hidden;background:#11150f;color:var(--ink);font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 button{font:inherit;color:inherit;touch-action:manipulation}
 .cz{font-family:Cinzel,Georgia,serif;letter-spacing:.04em}
@@ -2696,7 +2697,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 00:04';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 00:13';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
