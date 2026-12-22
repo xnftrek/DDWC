@@ -19,8 +19,11 @@
 @font-face{font-family:Cinzel;font-weight:800;font-style:normal;font-display:swap;src:url(fonts/cinzel-800.woff2) format('woff2')}
 :root{--ink:#efe2c4;--dim:#b7a887;--panel:#1d1813;--panel2:#2a231b;--line:#4a3d2c;--ore:#e3ab3c;--timber:#a9713f;--me:#4db3ff;--foe:#e5574d;--ok:#7bd66b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-/* A Home Screen app on iPhone or iPad with a see-through status bar reports the page as shorter than the window by the status bar's height (iPad: page 1000, window 1032), which left a dead strip along the bottom. --vh is the window's real height, set in resize(). */
-html,body{height:var(--vh,100%) !important}
+/* A Home Screen app on iPhone or iPad with a see-through status bar lays the page out shorter than the window by the status bar's height.
+   Measured on Spike's devices: iPad page 1000 in a 1032 window (safe top 32); iPhone page 894 in a 956 window (safe top 62).
+   The first rule makes the window report its real height; the second makes the page fill it. Both are no-ops where the inset is 0. */
+html{min-height:calc(100% + env(safe-area-inset-top))}
+body{height:calc(100% + env(safe-area-inset-top)) !important}
 html,body{margin:0;height:100%;overflow:hidden;background:#11150f;color:var(--ink);font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 button{font:inherit;color:inherit;touch-action:manipulation}
 .cz{font-family:Cinzel,Georgia,serif;letter-spacing:.04em}
@@ -2108,7 +2111,6 @@ function buildTerrain(){
   }
 }
 function resize(){
-  document.documentElement.style.setProperty('--vh',window.innerHeight+'px');
   dpr=Math.min(2,window.devicePixelRatio||1);vw=cv.clientWidth||window.innerWidth;vh=cv.clientHeight||window.innerHeight;
   cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr);clampCam();
 }
@@ -2817,7 +2819,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 12:27';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 12:37';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -2947,8 +2949,8 @@ function walletUi(){
     if(!L){$('wSel').innerHTML='';return}
     const cls=HD.cls[L.slot]; let lock='';
     if(L.slot===HOUSE) lock=' · free leader';
-    else if(!usable(L)) lock='<br><span class="warn">Locked.</span> '+(LIVE?'Your own heroes need a hero slot from the Gold shop'+(shop?' ('+fmt(shop.prices.slotFirst)+' Gold for the first).':'.'):'Your own heroes need the game site and the Gold shop.');
-    $('wSel').innerHTML=`<span class="tile" style="${tileCss(L.slot,52)}"></span><span><b>${ui.leader?'Leader':'Hero'}: #${HD.num[L.slot]} · ${CLS_NAME[cls]}</b><br>${CLS_UNIT[cls]==='hero_merchant'?'Economy leader: goblins carry more':'Fights with a damage aura'}${L.play?' · in play in DeFi Dungeons, +10%':' · not in play, no bonus'}${lock}</span>`;
+    else if(!usable(L)) lock='<br><span class="warn">Locked, so #'+HD.num[HOUSE]+' leads for now.</span> '+(LIVE?'Your own heroes need a hero slot from the Gold shop'+(shop?' ('+fmt(shop.prices.slotFirst)+' Gold for the first).':'.'):'Your own heroes need the game site and the Gold shop.');
+    $('wSel').innerHTML=`<span class="tile" style="${tileCss(L.slot,52)}"></span><span><b>${usable(L)?'Leader':'Picked'}: #${HD.num[L.slot]} · ${CLS_NAME[cls]}</b><br>${CLS_UNIT[cls]==='hero_merchant'?'Economy leader: goblins carry more':'Fights with a damage aura'}${L.play?' · in play in DeFi Dungeons, +10%':' · not in play, no bonus'}${lock}</span>`;
   }
   function showGrid(){
     $('wGrid').innerHTML=list.map((h,i)=>`<button class="tile${h.play?' play':''}${usable(h)?'':' lock'}${pick&&pick.slot===h.slot?' on':''}" data-i="${i}" title="#${HD.num[h.slot]} ${CLS_NAME[HD.cls[h.slot]]}" style="${tileCss(h.slot,52)}"></button>`).join('');
