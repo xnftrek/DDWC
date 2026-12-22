@@ -451,11 +451,21 @@ button.tile.lock{opacity:.4}
 #ov .psline.bad{color:#ffb08a;font-weight:700}
 #ask{position:absolute;inset:0;z-index:1;display:flex;align-items:center;justify-content:center;background:#0b0e09d0;padding:inherit}
 #ask .card{max-width:440px}
+/* the Sound page */
+#ov .svol{display:grid;grid-template-columns:76px 1fr 34px;align-items:center;gap:10px;min-height:48px;font-size:15px;color:var(--ink)}
+#ov .svol input{width:100%;height:44px;margin:0;accent-color:#e8a33d;touch-action:none}#ov .svol output{text-align:right;color:var(--ore)}
+#ov .sdemo{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#ov .slist{display:grid;gap:6px;clear:both}
+#ov .srow{display:flex;gap:6px}#ov .srow .sone{flex:1;min-width:0;min-height:48px;padding:6px 12px;text-align:left;background:#0004;border:1px solid var(--line);border-radius:6px;color:var(--ink);font-size:15px;font-weight:600}
+#ov .sone small{display:block;font-size:12px;font-weight:400;line-height:1.3;color:var(--dim)}#ov .sone:active{background:#fff2}
+#ov .sab{flex:0 0 48px!important;min-width:48px;min-height:48px;padding:0}#ov .shead{display:flex;justify-content:space-between;align-items:center}#ov .sgrp{display:flex;gap:6px}#ov .sone[aria-pressed=true]{border-color:#e8a33d;background:#3a2c12}
+@media (min-width:700px){#ov .slist{grid-template-columns:1fr 1fr}#ov .sdemo{grid-template-columns:repeat(4,1fr)}}
 #ask p{margin:0 0 14px;text-align:center;font-size:15px;line-height:1.45;color:var(--ink)}
 </style>
 <div id="ov"><div class="card" id="ovCard"></div></div>
 
 <script>if(/\.github\.io$|^localhost$|^127\./.test(location.hostname))document.write('<script src="net.js"><\/script>')</script>
+<script src="sound.js"></script>
 <script src="heroes.js"></script>
 <script src="traits.js"></script>
 <script>
@@ -2254,7 +2264,7 @@ function fieldState(all){
     if(!all) for(let i=0;i<N;i++) if(key[i]!==F.key[i]) fieldDirty(i%MW,(i/MW)|0,1,1);
     F.key=key;
   }
-  if(F.ver!==G.treeVer){F.ver=G.treeVer; for(let i=0;i<N;i++){const t=G.terrain[i]===TREE?1:0; if(t!==F.trees[i]){F.trees[i]=t;fieldDirty(i%MW,(i/MW)|0,1,2)}}}
+  if(F.ver!==G.treeVer){F.ver=G.treeVer; for(let i=0;i<N;i++){const t=G.terrain[i]===TREE?1:0; if(t!==F.trees[i]){F.trees[i]=t;const x=(i%MW+.5)*T,y=(((i/MW)|0)+.5)*T;if(!t&&seeAt(x,y))sfx('treefall',x,y);fieldDirty(i%MW,(i/MW)|0,1,2)}}}
 }
 function fieldDirty(tx,ty,a,b){for(let y=Math.max(0,ty-1);y<=Math.min(MH-1,ty+a);y++)for(let x=Math.max(0,tx-1);x<=Math.min(MW-1,tx+b);x++){const i=y*MW+x;if(!FD.inDirty[i]){FD.inDirty[i]=1;FD.dirty.push(i)}}}
 let fieldT=0;
@@ -2458,7 +2468,7 @@ function drawToken(u,im,R,selected){
   if(work){c01=(t*1.5)%1;ang=swingAng(c01);lean=c01<0.18?2:0;
     const prev=SWING.get(u.id);SWING.set(u.id,c01);
     if(prev!=null&&c01<prev&&!ui.paused){const dx=act.tx-x,dy=act.ty-u.y,l=Math.hypot(dx,dy)||1,hx=x+dx/l*15,hy=u.y-4+dy/l*10;
-      sfx(act.a,hx,hy);                               // mine, chop or build, on the strike
+      sfx(act.a==='build'?'hammer':act.a,hx,hy); if(act.a==='chop'&&Math.random()<.06) sfx('creak',hx,hy,{when:.2});      // on the strike
       if(act.a==='mine') chips(hx,hy,5,['#e8b040','#ffe08a','#896b52','#ad906e'],110);
       else if(act.a==='chop'){chips(hx,hy,5,['#b9775a','#7b4c3f','#7fa734','#d7c39a'],110);SHAKE.set(act.tile,G.time)}
       else chips(hx,hy+6,4,['#d7c39a','#ad906e','#efe2c4'],80)}
@@ -2516,6 +2526,7 @@ function unitSprite(u){
   return cvs;
 }
 function drawUnit(u,selected){
+  hearUnit(u);
   if(u.frozen&&u.frozen>G.time){drawUnitInner(u,selected);    // frozen by Frost: an icy ring and a pale wash
     const r=u.r+5;ctx.fillStyle='rgba(159,220,255,.28)';ctx.beginPath();ctx.arc(u.x,u.y-4,r+3,0,7);ctx.fill();
     ctx.strokeStyle='rgba(223,244,255,.95)';ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(u.x,u.y-4,r+3,0,7);ctx.stroke();return}
@@ -2558,6 +2569,7 @@ function drawBuilding(b,selected){
   }
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,w-2,h-2)}
   if(b.ghost) return;
+  hearBld(b);
   if(selected||b.hp<b.maxHp) drawHp(b.x,y-top-8,w*0.8,b.hp/b.maxHp);
   const p=!b.done?b.prog:b.queue.length?b.qprog:b.research?b.research.prog:-1;
   if(p>=0){ctx.fillStyle='#000a';ctx.fillRect(x+6,y+h-9,w-12,6);ctx.fillStyle=!b.done?'#e3ab3c':c.body;ctx.fillRect(x+7,y+h-8,(w-14)*clamp(p,0,1),4)}
@@ -2693,7 +2705,7 @@ function render(){
     if(fog&&(f.k==='shot'?f.owner!==0&&!seeAt(f.x0,f.y0)&&!seeAt(f.x1,f.y1):!seeAt(f.x,f.y))) continue;   // fights out of sight stay hidden
     if(f.k==='shot'){
       const p=1-clamp(f.t/(f.d||0.14),0,1), dx=f.x1-f.x0, dy=f.y1-f.y0, an=Math.atan2(dy,dx);
-      if(!f.seen){f.seen=1; if(!f.far) chips(f.x1,f.y1,3,['#ffffff','#ffe08a','#dfe6ea'],90); sfx(!f.far?'sword':f.st==='mage'?'bolt':'arrow',f.far?f.x0:f.x1,f.far?f.y0:f.y1)}
+      if(!f.seen){f.seen=1; if(!f.far) chips(f.x1,f.y1,3,['#ffffff','#ffe08a','#dfe6ea'],90); hearShot(f)}
       if(!f.far){                                   // melee: a white crescent across the target
         ctx.save();ctx.translate(f.x1,f.y1);ctx.rotate(an);ctx.strokeStyle=`rgba(255,255,255,${1-p})`;ctx.lineWidth=3;ctx.beginPath();ctx.arc(-6,0,11,-1.1+p,1.1+p*0.4);ctx.stroke();ctx.restore();
       }else if(f.st==='mage'){                       // a bolt that bursts
@@ -2707,7 +2719,7 @@ function render(){
     }
     else if(f.k==='spell'){
       const a=clamp(f.t/0.9,0,1), col=SPELL_RGB[f.s], R=f.r*(1.15-a*0.35);
-      if(!f.seen){f.seen=1;sfx('sp_'+({cry:'mend',blast:'fire'}[f.s]||f.s),f.x,f.y);
+      if(!f.seen){f.seen=1;hearSpell(f);
         if(f.s==='fire') chips(f.x,f.y,26,['#ffe08a','#ff9a3c','#e5574d','#8a5424'],260);
         else if(f.s==='mend') for(let i=0;i<14;i++)PFX.push({x:f.x+(Math.random()-.5)*f.r*1.6,y:f.y+(Math.random()-.5)*f.r*1.2,vx:0,vy:-60-Math.random()*40,t:0.6+Math.random()*0.3,c:i%2?'#7bd66b':'#ffffff'});
         else if(f.s==='blast') chips(f.x,f.y,24,['#ffffff','#ff9ae2','#b04dd6','#ff9a3c'],240);
@@ -2767,88 +2779,106 @@ function renderMini(){
   mctx.strokeStyle='#fff';mctx.lineWidth=2;mctx.strokeRect(cam.x/T*sx,cam.y/T*sy,vw/cam.z/T*sx,vh/cam.z/T*sy);
 }
 
-/* ---------- Sound (part of 7): synthesised with Web Audio, no audio files ----------
-   Nothing is created until the first tap, because iPad Safari only lets audio start inside one.
-   Sounds are triggered by what the renderer draws, so you hear what you could see: work and fights on screen,
-   nothing from inside the fog, and nothing while paused. The simulation is untouched. */
-const SFX={ctx:null,out:null,noise:null,muted:false,last:{},busy:[],count:{}};
+/* ---------- Sound (part of 7) ----------
+   The sounds themselves, and how they are played, are in sound.js. This part listens to the game and calls them.
+   It only reads: nothing here changes the match or takes a number from G.rand. Work and fights sound when they are drawn, so
+   you hear what you could see, nothing from inside the fog, and nothing while paused. If sound.js is missing, all is silent. */
+const SND=typeof DDWC_SOUND==='undefined'?null:DDWC_SOUND;
+const SFX={muted:false};
 try{SFX.muted=localStorage.getItem('ddwc.mute')==='1'}catch(_){}
-// each kind: shortest gap between two plays (s), loudness, rough length (s) for the voice limit, and whether it is an alert that always plays
-const SFX_KIND={mine:{gap:.07,vol:.5,len:.12},chop:{gap:.07,vol:.62,len:.16},build:{gap:.07,vol:.5,len:.1},
-  sword:{gap:.05,vol:.7,len:.3},arrow:{gap:.05,vol:.75,len:.18},bolt:{gap:.08,vol:.65,len:.35},
-  complete:{gap:.3,vol:.9,len:.7,ui:true},
-  sp_fire:{gap:.1,vol:.8,len:.6},sp_mend:{gap:.1,vol:.6,len:.6},sp_frost:{gap:.1,vol:.7,len:.6},alarm:{gap:2,vol:1,len:1.1,ui:true},victory:{gap:1,vol:1,len:2.2,ui:true},defeat:{gap:1,vol:1,len:2.4,ui:true}};
-function noiseBuf(ac){const b=ac.createBuffer(1,ac.sampleRate,ac.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return b}
-function env(g,t,a,d,peak){g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(peak,t+a);g.gain.exponentialRampToValueAtTime(0.0001,t+a+d)}
-function tone(ac,out,t,type,f0,f1,a,d,peak,lp){
-  const o=ac.createOscillator(),g=ac.createGain();o.type=type;o.frequency.setValueAtTime(f0,t);if(f1!==f0)o.frequency.exponentialRampToValueAtTime(f1,t+a+d);
-  env(g,t,a,d,peak);let n=o;if(lp){const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=lp;o.connect(f);n=f}
-  n.connect(g);g.connect(out);o.start(t);o.stop(t+a+d+0.03);
+if(SND) SND.st.muted=SFX.muted;
+function audioUnlock(){if(SND)SND.unlock()}
+// kind: a row of KIND in sound.js. x,y: where in the world it comes from, to pan it and to soften it when it is off screen
+function sfx(kind,x,y,o){
+  if(!SND||SFX.muted) return false; o=o||{}; let pan=0,gain=o.gain==null?1:o.gain;
+  if(x!=null){const sx=(x-cam.x)*cam.z,sy=(y-cam.y)*cam.z,off=Math.max(0,sx-vw,-sx,sy-vh,-sy); pan=clamp(sx/vw*2-1,-1,1)*(G&&G.cards?.35:.6); if(off>0){gain*=clamp(1-off/420,0,1)*.7;if(gain<.05)return false}
+    gain*=clamp(.72+cam.z*.28,.8,1)}                                     // a little closer when the camera is
+  return SND.play(kind,{pan,gain,rate:o.rate,when:o.when});
 }
-function hiss(ac,out,t,nb,type,f0,f1,q,a,d,peak){
-  const s=ac.createBufferSource(),f=ac.createBiquadFilter(),g=ac.createGain();s.buffer=nb;f.type=type;f.Q.value=q;
-  f.frequency.setValueAtTime(f0,t);if(f1!==f0)f.frequency.exponentialRampToValueAtTime(f1,t+a+d);
-  env(g,t,a,d,peak);s.connect(f);f.connect(g);g.connect(out);s.start(t,Math.random()*0.5);s.stop(t+a+d+0.03);
-}
-const notes=(ac,out,t,type,fs,step,d,peak,lp)=>fs.forEach((f,i)=>tone(ac,out,t+i*step,type,f,f,0.008,d,peak,lp));
-// recipes: (context, destination, start time, noise buffer, a random 0..1 for a little variety)
-const SFX_VOL=0.65;   // overall loudness, 0 to 1
-const RECIPE={
-  mine(ac,o,t,nb,r){const v=0.94+r*0.12;tone(ac,o,t,'triangle',1500*v,1500*v,0.002,0.07,0.32);tone(ac,o,t,'sine',2200*v,2200*v,0.002,0.04,0.12);hiss(ac,o,t,nb,'bandpass',3200,3200,2,0.001,0.03,0.5)},
-  chop(ac,o,t,nb,r){const v=0.92+r*0.16;hiss(ac,o,t,nb,'bandpass',560*v,300*v,1.3,0.002,0.13,0.9);tone(ac,o,t,'sine',200*v,110*v,0.002,0.1,0.55)},
-  build(ac,o,t,nb,r){const v=0.92+r*0.16;tone(ac,o,t,'triangle',360*v,170*v,0.001,0.07,0.6);hiss(ac,o,t,nb,'highpass',1900,1900,0.7,0.001,0.02,0.35)},
-  sword(ac,o,t,nb,r){const v=0.95+r*0.1;hiss(ac,o,t,nb,'bandpass',1300,4200,0.8,0.01,0.08,0.3);
-    tone(ac,o,t+0.03,'sine',980*v,980*v,0.001,0.12,0.14);tone(ac,o,t+0.03,'sine',1450*v,1450*v,0.001,0.08,0.07);tone(ac,o,t+0.03,'sine',1960*v,1960*v,0.001,0.05,0.03)},
-  arrow(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'bandpass',2600*v,700*v,1.2,0.005,0.16,0.9);tone(ac,o,t,'triangle',250*v,180*v,0.002,0.12,0.3)},
-  bolt(ac,o,t,nb,r){const v=0.95+r*0.1;tone(ac,o,t,'sine',520*v,1500*v,0.02,0.28,0.35);tone(ac,o,t,'sine',1040*v,3000*v,0.02,0.2,0.08);hiss(ac,o,t,nb,'bandpass',5200,5200,3,0.01,0.25,0.14)},
-  sp_fire(ac,o,t,nb,r){const v=0.94+r*0.12;hiss(ac,o,t,nb,'lowpass',2400*v,500*v,0.9,0.01,0.5,1);tone(ac,o,t,'sawtooth',150*v,60*v,0.01,0.4,0.25,700)},
-  sp_mend(ac,o,t){notes(ac,o,t,'sine',[659,784,988,1319],0.06,0.3,0.22)},
-  sp_frost(ac,o,t,nb,r){const v=0.96+r*0.08;for(const [f,d] of [[2093,0],[2637,0.05],[3136,0.1]])tone(ac,o,t+d,'sine',f*v,f*v*0.97,0.002,0.4,0.16);hiss(ac,o,t,nb,'highpass',6000,6000,0.7,0.01,0.3,0.3)},
-  complete(ac,o,t){notes(ac,o,t,'triangle',[523,659,784,1047],0.09,0.38,0.32)},
-  alarm(ac,o,t){tone(ac,o,t,'sawtooth',196,196,0.06,0.34,0.32,900);tone(ac,o,t+0.34,'sawtooth',262,262,0.06,0.62,0.34,900);tone(ac,o,t+0.34,'sawtooth',131,131,0.06,0.62,0.18,600)},
-  victory(ac,o,t){notes(ac,o,t,'triangle',[392,523,659,784],0.12,0.3,0.3);for(const f of [523,659,784,1047])tone(ac,o,t+0.5,'triangle',f,f,0.02,1.5,0.18);tone(ac,o,t+0.5,'sawtooth',262,262,0.02,1.5,0.1,1200)},
-  defeat(ac,o,t){notes(ac,o,t,'triangle',[392,349,311],0.34,0.4,0.28);tone(ac,o,t+1.02,'triangle',262,247,0.02,1.3,0.3);tone(ac,o,t+1.02,'sawtooth',131,123,0.02,1.3,0.14,500)}
-};
-function audioUnlock(){
-  const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
-  try{
-    if(!SFX.ctx){
-      const c=new AC(),comp=c.createDynamicsCompressor(),m=c.createGain();
-      comp.threshold.value=-14;comp.ratio.value=6;m.gain.value=SFX.muted?0:SFX_VOL;
-      const soft=c.createBiquadFilter();soft.type='lowpass';soft.frequency.value=2300;soft.Q.value=0.5;   // takes the metallic edge off everything (Spike, 22 Dec)
-      m.connect(soft);soft.connect(comp);comp.connect(c.destination);
-      SFX.ctx=c;SFX.out=m;SFX.noise=noiseBuf(c);
-      const s=c.createBufferSource();s.buffer=c.createBuffer(1,1,22050);s.connect(c.destination);s.start(0);   // older iPads only unlock once a sound starts inside the tap
-    }
-    if(SFX.ctx.state!=='running') SFX.ctx.resume().catch(()=>{});
-  }catch(_){}
-}
-// x,y: where in the world the sound comes from, to pan it left or right and soften it when it is off screen
-function sfx(kind,x,y){
-  const c=SFX.ctx, k=SFX_KIND[kind]; if(!c||c.state!=='running'||SFX.muted||!k) return;
-  const now=c.currentTime; if(now<(SFX.last[kind]||-9)+k.gap) return;
-  SFX.busy=SFX.busy.filter(e=>e>now); if(!k.ui&&SFX.busy.length>=14) return;
-  SFX.last[kind]=now;SFX.busy.push(now+k.len);SFX.count[kind]=(SFX.count[kind]||0)+1;
-  let gain=k.vol,pan=0;
-  if(x!=null){const sx=(x-cam.x)*cam.z,sy=(y-cam.y)*cam.z,off=Math.max(0,Math.hypot(sx-vw/2,sy-vh/2)-Math.hypot(vw,vh)/2);
-    pan=clamp(sx/vw*2-1,-1,1)*0.6;gain*=clamp(1-off/700,0.12,1)}
-  const g=c.createGain();g.gain.value=gain;
-  if(c.createStereoPanner){const p=c.createStereoPanner();p.pan.value=pan;g.connect(p);p.connect(SFX.out)} else g.connect(SFX.out);
-  RECIPE[kind](c,g,now+0.005,SFX.noise,Math.random());
-}
+const uiSfx=(kind,o)=>{if(SND&&!SFX.muted) SND.play(kind,o)};
+// why something was refused: an empty purse when it is ore or timber, otherwise a friendly no
+const refuse=msg=>uiSfx(/\b(ore|timber|resources)\b/i.test(msg)&&/need|not enough/i.test(msg)?'purse':'nope');
 function setMuted(m){
   SFX.muted=m;try{localStorage.setItem('ddwc.mute',m?'1':'0')}catch(_){}
-  if(SFX.ctx) SFX.out.gain.setTargetAtTime(m?0:SFX_VOL,SFX.ctx.currentTime,0.02);
-  if(HAS_DOM) for(const id of ['bMute','sMute']){const b=$(id);if(b){b.textContent=m?'Sound off':'Sound on';b.setAttribute('aria-pressed',m?'true':'false')}}
+  if(SND) SND.mute(m);
+  if(HAS_DOM) for(const id of ['bMute','sMute','snMute']){const b=$(id);if(b){b.textContent=m?'Sound off':'Sound on';b.setAttribute('aria-pressed',m?'true':'false')}}
 }
 if(HAS_DOM){
-  for(const ev of ['pointerdown','pointerup','touchend','click','keydown']) window.addEventListener(ev,audioUnlock,{capture:true,passive:true});
-  document.addEventListener('visibilitychange',()=>{const c=SFX.ctx;if(!c)return;if(document.hidden)c.suspend().catch(()=>{});else c.resume().catch(()=>{})});
+  const touched=()=>{sndTouch=performance.now();audioUnlock()};
+  for(const ev of ['pointerdown','pointerup','touchend','click','keydown']) window.addEventListener(ev,touched,{capture:true,passive:true});
+  document.addEventListener('visibilitychange',()=>{if(SND)SND.hide(document.hidden)});
+  // every button answers: with its own sound if what it did had one, otherwise with a tap of wood
+  window.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('button');if(!b||!SND||b.closest('#pgCards')||b.dataset.snd!=null)return;if(performance.now()-SND.st.uiAt>60)uiSfx('button')});
+}
+let sndTouch=-1e9;                                                       // when a finger last did something: only then does a new selection answer
+const byHand=()=>performance.now()-sndTouch<90;
+function pickSound(ids){
+  if(!SND||!ids.length||!ui.started||!byHand()) return; const es=ids.map(id=>G.byId.get(id)).filter(Boolean), e=es[0]; if(!e) return;
+  if(e.kind==='mine'){uiSfx('s_mine');return}
+  if(e.kind==='bld'){uiSfx(e.done?'s_'+e.type:'hammer');return}
+  if(e.owner!==0){uiSfx('button');return}
+  const us=es.filter(x=>x.kind==='unit'); uiSfx(us.length>3?'p_army':us.every(u=>UNIT[u.type].worker)?'p_goblin':'p_one'); if(us.length===2||us.length===3) uiSfx('p_one',{when:.09,gain:.7});
+}
+/* What each unit and building was doing the last time it was drawn, to hear what changed: a load picked up or put down, a blow
+   that landed. Kept here, never on the entity. */
+const HEARD=new Map(); let heardG=null;
+function heard(e){if(heardG!==G){heardG=G;HEARD.clear()}let h=HEARD.get(e.id);if(!h)HEARD.set(e.id,h={carry:e.carry||0,hit:e.lastHit});return h}
+function hearUnit(u){
+  const h=heard(u); if(ui.paused) return;
+  if(UNIT[u.type].worker){const c=u.carry||0; if(c&&!h.carry){if(Math.random()<.35)sfx('heave',u.x,u.y)}else if(!c&&h.carry&&Math.random()<.45)sfx('mutter',u.x,u.y); h.carry=c;
+    if(u.lastHit>h.hit)sfx('squeak',u.x,u.y)}
+  h.hit=u.lastHit;
+}
+function hearBld(b){const h=heard(b); if(!ui.paused&&b.lastHit>h.hit){sfx(b.type==='farm'||b.type==='training'||b.type==='tavern'?'woodhit':'stonehit',b.x,b.y);SND&&SND.fight(.6)} h.hit=b.lastHit}
+function hearShot(f){                                                    // a blow or a shot, the first time it is drawn
+  if(SND) SND.fight(1);
+  if(!f.far){sfx(Math.random()<.09?'ring':'sword',f.x1,f.y1);return}
+  if(f.st==='mage'){sfx('bolt',f.x0,f.y0);return}
+  sfx(f.st==='tower'?'towershot':'bow',f.x0,f.y0); sfx('tok',f.x1,f.y1,{when:f.d||.2,gain:f.st==='tower'?1.15:.9});
+}
+function hearSpell(f){
+  const k={cry:'warcry',blast:'blast',fire:'fire',mend:'mend',frost:'frost'}[f.s]; if(f.s==='mend'&&G.wb) return;      // the shrine has a voice of its own
+  sfx(k,f.x,f.y); if(f.s==='frost'&&SND) SND.muffle(1.1); if(SND) SND.fight(f.s==='mend'?0:6);
+}
+function hearDeath(e){
+  if(e.kind==='bld'){
+    if(e.type==='keep'||e.pg==='keep'){uiSfx('keepfall');if(SND)SND.hush(.12,1.5);return}
+    if(e.owner!==0&&!seeAt(e.x,e.y)) return; sfx('crumble',e.x,e.y); if(e.pg==='tower') uiSfx(e.owner===1?'cheer':'groan',{when:.45}); return;
+  }
+  if(e.owner!==0&&!seeAt(e.x,e.y)) return; HEARD.delete(e.id);
+  if(UNIT[e.type].hero){if(e.owner===0&&!G.cards){uiSfx('herofall');if(SND)SND.hush(.18,.9)}else{sfx('herofall',e.x,e.y,{gain:.5});sfx('fall',e.x,e.y)}return}
+  sfx('fall',e.x,e.y); if(UNIT[e.type].worker) sfx('squeak',e.x,e.y);
+}
+const CARD_IN={goblins:'in_goblins',warrior:'in_warrior',marksman:'in_marksman',mage:'in_mage',hero:'in_hero',post:'in_post'};
+function hearCard(e){const k=CARD_IN[e.c.k]; if(e.o===0){uiSfx('card_down');if(k)sfx(k,e.x,e.y,{when:.07})}else if(k&&seeAt(e.x,e.y))sfx(k,e.x,e.y,{gain:.5})}
+// Rally and the clock in The Gauntlet: a tick for each whole point, a glow when it is full, and the room leaning in
+let hearPg={g:null,n:0,lean:false};
+function hearHand(left){
+  if(!SND) return; const S=G.cards.side[0], n=Math.floor(S.rally); if(hearPg.g!==G) hearPg={g:G,n,lean:false};
+  if(n>hearPg.n){uiSfx('rally',{rate:Math.pow(2,[0,0,2,4,7,9,12,14,16,19,21][n]/12)*.75});if(n>=PG.rally.max)uiSfx('rally_full',{when:.12})} hearPg.n=n;
+  const on=!ui.paused&&!G.over&&ui.started, C=G.cards; SND.loop('lean',on&&!C.extra&&left<=30?SND.KIND.lean.v:0,'fx',1.2); SND.loop('drumroll',on&&C.extra?SND.KIND.drumroll.v:0,'fx',.3);
+}
+// an end: the Keep's fall is heard out before the horns or the last notes
+function hearEnd(won,how,found){const d=how==='keep'||!G.cards&&!G.wb?1.5:.25; uiSfx(won?'victory':'defeat',{when:d}); if(found&&found.length) uiSfx('secret',{when:d+3})}
+let hornAt=-99,hornX=0,hornY=0;
+function hearAlarm(a){                                                   // the horn comes from where the trouble is, and is not repeated for the same trouble within 45 seconds
+  if(!SND) return; if(G.time<hornAt) hornAt=-99; if(G.time-hornAt<45&&Math.hypot(a.x-hornX,a.y-hornY)<T*14) return;
+  hornAt=G.time;hornX=a.x;hornY=a.y; SND.play('alarm',{pan:clamp((a.x-(cam.x+vw/cam.z/2))/(vw/cam.z/2),-1,1)*.75});
+}
+// where we are and what is going on, for the places and the music: called once a frame, cheap when nothing changes
+function hearPlace(){
+  if(!SND||SFX.muted||!SND.st.ctx||ui.demo) return;
+  if(!ui.started||G.over){SND.place(ui.started?null:ui.scene==='training'?'training':'tavern');SND.music(ui.started?'none':'menu');if(G.over){SND.loop('lean',0);SND.loop('drumroll',0)}return}
+  if(hearPlace.g!==G){hearPlace.g=G;hearPlace.war=-99} SND.place(G.cards?'proving':G.map,ui.paused?.4:1);
+  const h=SND.st.heat; if(ui.paused) SND.music('none');
+  else if(G.cards) SND.music(G.cards.extra||pgClock().len-G.time<=30?'none':'cards');
+  else{if(h>12)hearPlace.war=G.time; SND.music(G.time-hearPlace.war<9?'fight':'calm')}
+  if(ui.paused&&G.cards){SND.loop('lean',0,'fx',.3);SND.loop('drumroll',0,'fx',.3)}
 }
 
 /* ---------- 8. Input (touch first, mouse and keyboard also work) ---------- */
 const mySel=()=>ui.sel.map(id=>G.byId.get(id)).filter(e=>e&&e.owner===0);
-function select(ids){ui.sel=ids;if(ui.placing&&!mySel().some(e=>e.type==='worker')) cancelPlace()}
+function select(ids){const was=ui.sel;ui.sel=ids;if(ids.length!==was.length||ids.some((x,i)=>x!==was[i]))pickSound(ids);if(ui.placing&&!mySel().some(e=>e.type==='worker')) cancelPlace()}
 function entityAt(wx,wy){
   let best=null,bd=1e9; const pad=ui.touch?12:5;
   for(const e of G.ents){ if(e.kind!=='unit'||!known(e)) continue; const d=Math.hypot(e.x-wx,e.y-wy); if(d<e.r+pad&&d<bd){bd=d;best=e} }
@@ -2857,7 +2887,7 @@ function entityAt(wx,wy){
   const id=G.occ[idx(tx,ty)], e=id?G.byId.get(id):null;
   return e&&(e.kind==='mine'||known(e))?e:null;        // an enemy building in fog can be tapped only where it was seen
 }
-function ping(x,y,col){G.fx.push({k:'ping',x,y,t:0.45,col:col||'156,255,138'})}
+function ping(x,y,col){uiSfx(!col?'step':col[0]==='2'&&col!=='227,171,60'?'toarms':mySel().some(u=>u.type==='worker')?'towork':'step');G.fx.push({k:'ping',x,y,t:0.45,col:col||'156,255,138'})}
 function command(units,e,wx,wy){
   if(!units.length) return;
   const workers=units.filter(u=>u.type==='worker'), army=units.filter(u=>u.type!=='worker');
@@ -2921,10 +2951,10 @@ function moveGhost(sx,sy,lift){
 function cancelPlace(){ui.placing=null;document.getElementById('place').style.display='none';document.body.classList.remove('placing')}
 function confirmPlace(){
   const p=ui.placing; if(!p) return;
-  const d=BLD[p.type]; if(!areaSeen(p.tx,p.ty,d.w,d.h)){toast('Explore that ground first');return}
+  const d=BLD[p.type]; if(!areaSeen(p.tx,p.ty,d.w,d.h)){toast('Explore that ground first');uiSfx('nope');return}
   const err=build(0,p.type,p.tx,p.ty,mySel().filter(e=>e.type==='worker'));
-  if(err){toast(err);return}
-  cancelPlace();
+  if(err){toast(err);refuse(err);return}
+  uiSfx('stake'); cancelPlace();
 }
 // Pointer position in the canvas's own coordinates. The page can be resized or embedded, so never assume the canvas sits at 0,0.
 function pt(e){const r=cv.getBoundingClientRect();return {x:(e.clientX-r.left)*(vw/(r.width||vw)),y:(e.clientY-r.top)*(vh/(r.height||vh))}}
@@ -3052,7 +3082,7 @@ function need(c,P){const o=Math.ceil(c[0]-P.ore),t=Math.ceil((c[1]||0)-P.timber)
 let toastT=0,cmdSig='',infoSig='',acts=[];
 function toast(msg){if(!HAS_DOM)return;const t=$('toast'),hp=$('hint');t.textContent=msg;t.classList.toggle('menu',$('ov').style.display!=='none');t.style.top=hp&&hp.style.display==='flex'?(hp.getBoundingClientRect().bottom+8)+'px':'';   // below a hint plate
   t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
-function say(err){if(err)toast(err)}
+function say(err){if(err){toast(err);refuse(err)}else uiSfx('queue')}
 function hud(){
   if(G.cards){pgHud();if(wbRowSig)wbHud();return}
   const P=G.players[0];
@@ -3140,7 +3170,7 @@ function buttons(sel,one,P,used,cap){
   }
   return out;
 }
-function showCard(html,scene){askClose();$('ov').classList.remove('clean');$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
+function showCard(html,scene){askClose();ui.scene=scene||null;$('ov').classList.remove('clean');$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
 function hideCard(){askClose();$('ov').style.display='none';ui.paused=false;pauseLabel()}
 // the Pause button says what a press does; on a phone only its picture shows
 function pauseLabel(){const b=$('bPause');b.textContent=ui.paused?'Resume':'Pause';b.setAttribute('aria-pressed',ui.paused?'true':'false')}
@@ -3155,10 +3185,11 @@ function pausePage(){
     <button class="big" id="psSave">Save</button>
     <p class="psline" id="psLine" role="status"></p>
     <button class="big" id="psHelp">Help</button>
+    ${SND?'<button class="big" id="psSound">Sound</button>':''}
     <button class="reset" id="psDrop">Abandon match</button></div>`);      // no painted scene: the match shows dimly behind
   pauseLabel(); saveLine();
   const calm=()=>{const b=$('psDrop');delete b.dataset.sure;b.textContent='Abandon match'};      // any other button takes back the first tap
-  $('psGo').onclick=hideCard; $('psHelp').onclick=helpCard;
+  $('psGo').onclick=hideCard; $('psHelp').onclick=helpCard; if(SND) $('psSound').onclick=()=>soundPage(pausePage);
   $('psSave').onclick=()=>{calm();saveNow();saveLine(true)};
   $('psQuit').onclick=()=>{calm();if(!saveNow()){saveLine();return} ui.started=false;leaveMatch()};      // ui.started off first: mainMenu drops the save of a running match
   $('psDrop').onclick=()=>{const b=$('psDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again: this match will be lost';return} leaveMatch()};
@@ -3170,6 +3201,62 @@ function saveLine(now){
 }
 // from a match to the menu page; a campaign bonus in The Gauntlet would otherwise land on its deck page
 function leaveMatch(){if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()}
+/* ---------- The Sound page (part of 9): volumes, and a bench to listen on ----------
+   Every sound can be played alone; where the maker was unsure there are two, A and B, and the one tapped last is the one the game
+   uses. Volumes and choices are kept on the device (ddwc.sound). ["name in sound.js", "label", "what to listen for"] */
+const SOUND_LIST=[
+  ['Work',[['chop','Axe in a tree','A hollow tock, and the trunk answering'],['creak','A tree creaks','Now and then'],['treefall','A tree falls','Creak, leaves, a soft thump'],['mine','Pick on ore','Gravel. A has one small coin in it, B is stone only'],['hammer','Hammer on timber','Uneven, sometimes two'],['built','Building finished','A last knock, a settle, a flourish']]],
+  ['Goblins',[['p_goblin','Picked','“Eh?”'],['towork','Sent to work','“Aye”'],['heave','Lifts a load','A grunt'],['mutter','Puts it down','Pleased with itself'],['squeak','Is hit','A squeak']],'goblin'],
+  ['Buildings, when tapped',[['s_keep','Keep','A heavy door'],['s_forge','Forge','Bellows, and hot iron'],['s_farm','Farm','A hen and a gate'],['s_tavern','Tavern','A mug and low talk'],['s_training','Training Ground','A bark and a shuffle'],['s_tower','Tower','A bowstring tested'],['s_mine','Mine','Loose stone']]],
+  ['War',[['sword','A blow','A is mostly shield and cloth, B has more steel'],['ring','Steel rings','Once in a while'],['bow','Bow','The string, and a thin hiss'],['tok','Arrow lands','Tok'],['bolt','Mage’s bolt','A breath, a whoomp, a crackle'],['towershot','Tower shoots','A heavier bow, with stone'],['stonehit','Stone is hit',''],['woodhit','Timber is hit',''],['fall','A troop falls','Short and soft'],['herofall','Your hero falls','A low bell; all else drops away'],['crumble','A building falls','A groan, rubble, dust'],['keepfall','A Keep falls','']]],
+  ['Orders',[['p_one','Pick one','Kit shifting'],['p_army','Pick many','More of it'],['step','Move','Two steps off'],['toarms','Attack','A drum and a breath'],['stake','Place a building','A stake driven in'],['queue','Order paid for',''],['trained','Troop ready',''],['nope','Not there','A friendly no'],['purse','Not enough','An empty purse'],['button','Any button','A tap of wood']]],
+  ['The Gauntlet',[['card_up','Card picked up',''],['card_down','Card dropped','A slap'],['card_no','Card refused',''],['in_goblins','Goblins arrive',''],['in_warrior','Warrior arrives',''],['in_marksman','Marksman arrives',''],['in_mage','Mage arrives',''],['in_hero','Hero arrives','Two notes on a horn'],['in_post','Watch post',''],['rally','Rally, one point','Higher as it fills'],['rally_full','Rally full','A warm glow'],['fire','Fire','A match, a roar, embers'],['mend','Mend','Relief'],['frost','Frost','Ice creaks; all goes dull'],['cheer','Red loses a tower',''],['groan','You lose one','']]],
+  ['The Warband',[['warcry','War cry','One voice, then the band'],['volley','Volley','Many strings, a rain of landings'],['blast','Blast',''],['shrine','Shrine','Held and calm'],['freed','Prisoners freed','A ragged cheer'],['chest','Chest','A lid, and coins'],['camp','Camp cleared','']]],
+  ['Warnings and endings',[['alarm','Your base is attacked','A is two notes on a horn, B is a ram’s horn that bends'],['wave','A wave comes','Drums, then a horn'],['ready','Research done',''],['heroin','Your hero arrives',''],['victory','Victory','A village, not an orchestra'],['defeat','Defeat','Low and kind'],['secret','A secret found','A shiver']]],
+  ['Gold',[['gold','Gold is spent','Coins, a flare, then quiet. A is a full pour, B is a small purse and a longer glow']]]
+];
+// whole scenes, played with the same limits as a real match: [seconds, how many, function]
+const DEMOS={
+  base:{name:'A busy base',len:14,place:'wildwood',music:'none',run(at,P){for(let t=.2;t<13.5;t+=.33)at(t+Math.random()*.2,()=>P(['chop','chop','mine','mine','hammer'][(Math.random()*5)|0]));for(const [t,k] of [[1.5,'heave'],[3,'mutter'],[4.6,'creak'],[5.5,'mutter'],[7,'treefall'],[8.2,'heave'],[9.4,'mutter'],[11,'built']])at(t,()=>P(k,0))}},
+  small:{name:'Four against four',len:12,place:'wildwood',music:'fight',run:(at,P)=>brawl(at,P,.4,11,t=>5)},
+  battle:{name:'Twenty against twenty',len:24,place:'crags',music:'fight',run(at,P){brawl(at,P,.5,22,t=>t<5?6+t*5:t<17?34:Math.max(4,34-(t-17)*7));at(7,()=>P('alarm',.7));at(12,()=>P('crumble',-.3));at(15.5,()=>{P('herofall',0);SND.hush(.18,.9)});at(22.5,()=>P('victory',0))}},
+  cards:{name:'The Gauntlet, last minute',len:22,place:'proving',music:'none',run(at,P){brawl(at,P,1,20,t=>6);at(0,()=>SND.loop('lean',SND.KIND.lean.v,'fx',.8));at(12,()=>{SND.loop('lean',0,'fx',.3);SND.loop('drumroll',SND.KIND.drumroll.v,'fx',.2)});
+    for(let i=0;i<8;i++)at(1+i*1.35,()=>uiSfx('rally',{rate:.75*Math.pow(2,[2,4,7,9,12,14,16,19][i]/12)}));for(const [t,k] of [[2,'card_up'],[2.8,'card_down'],[2.9,'in_warrior'],[6,'card_down'],[6.05,'in_goblins'],[9.4,'fire'],[13.5,'card_down'],[13.6,'in_hero'],[16,'frost'],[19,'crumble'],[19.5,'cheer']])at(t,()=>{P(k,0);if(k==='frost')SND.muffle(1.1)});at(21.5,()=>SND.loop('drumroll',0,'fx',.3))}}
+};
+// each place and each piece of music on its own
+for(const [k,name,about] of [['wildwood','Wildwood','Leaves and birds'],['divide','The Divide','Running water, reeds'],['crags','Crags','Dry wind, a hawk far off'],['deepwood','Deepwood','Hushed, a drip, something in the ferns'],['road','The Road','A creaking sign, a cart'],['proving','The Gauntlet','People in the stands'],['tavern','The tavern','Fire, talk, a mug'],['training','The training ground','A distant drill']])
+  DEMOS['p_'+k]={name,about,group:'place',len:14,place:k,run(){SND.st.place=null;SND.place(k);if(SND.st.ctx)SND.st.oddAt=SND.PLACES[k].odd.map((o,i)=>SND.st.ctx.currentTime+2.5+i*3.5)}};
+for(const [k,name,about,len] of [['menu','The menu tune','Flute and lute',62],['calm','While you build','A few bars, then a long rest',24],['cards','The Gauntlet','The same tune, livelier',20],['fight','While you fight','Drums and a low string',16]])
+  DEMOS['m_'+k]={name,about,group:'music',len,place:null,music:k,run(at){SND.st.band.rest=0;if(k==='fight')for(let i=0;i<len*2;i++)at(i/2,()=>{SND.st.heat=Math.max(SND.st.heat,16)})}};
+function brawl(at,P,t0,t1,rate){let t=t0;while(t<t1){const n=rate(t);t+=(-Math.log(1-Math.random()*.95))/n;const q=Math.random();at(t,()=>{SND.fight(1);const p=Math.random()*1.2-.6;if(q<.5)P(q<.03?'ring':'sword',p);else if(q<.72){P('bow',p);SND.play('tok',{pan:-p,when:.2})}else if(q<.82)P('bolt',p);else if(q<.9)P('fall',p);else P('stonehit',p)})}}
+function demoStop(){const d=ui.demo;if(!d)return;ui.demo=null;d.ids.forEach(clearTimeout);if(SND){SND.loop('lean',0,'fx',.2);SND.loop('drumroll',0,'fx',.2);SND.st.heat=0}for(const b of document.querySelectorAll('[data-demo]')){b.setAttribute('aria-pressed','false')}}
+function demoPlay(k){const D=DEMOS[k],ids=[],P=(n,pan)=>SND.play(n,{pan:pan==null?Math.random()*1.4-.7:pan});demoStop();ui.demo={k,ids};SND.place(D.place);SND.music(D.music||'none');
+  D.run((t,f)=>ids.push(setTimeout(f,t*1000)),P);ids.push(setTimeout(demoStop,D.len*1000));for(const b of document.querySelectorAll('[data-demo]'))b.setAttribute('aria-pressed',b.dataset.demo===k?'true':'false')}
+const soundLine=()=>{const p=SND.st.pref;return 'DDWC sound · effects '+p.fx+' · places '+p.place+' · music '+p.music+' · '+SND.groups().map(g=>g+' '+(p.pick[g]||'a').toUpperCase()).join(' · ')};
+function soundPage(back){
+  ui.page='sound'; const p=SND.st.pref, groups=new Set(SND.groups());
+  const ab=(g,n)=>['a','b'].map(c=>`<button class="modeb sab" data-snd="${n}" data-g="${g}" data-c="${c}" aria-pressed="${(p.pick[g]||'a')===c}" aria-label="${n} ${c.toUpperCase()}">${c.toUpperCase()}</button>`).join('');
+  showCard(`${pageHead('Sound')}
+  <p class="foot" style="margin:0 0 10px"><button class="buy" id="snMute" data-snd="" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
+  ${[['fx','Effects','sword'],['place','Places',null],['music','Music',null]].map(([k,l])=>`<label class="svol"><b>${l}</b><input type="range" min="0" max="100" step="5" value="${p[k]}" data-vol="${k}" aria-label="${l} volume"><output>${p[k]}</output></label>`).join('')}
+  <h3 class="cz" style="margin:14px 0 6px">Hear a whole scene</h3><div class="modes sdemo">${Object.entries(DEMOS).filter(([k,d])=>!d.group).map(([k,d])=>`<button class="modeb" data-snd="" data-demo="${k}" aria-pressed="false">${d.name}</button>`).join('')}</div>
+  <p class="note">Tap a sound to hear it alone. Where there is an A and a B, the one you tapped last is the one the game uses.</p>
+  ${SOUND_LIST.map(([title,rows,g])=>`<h3 class="cz${g?' shead':''}" style="margin:14px 0 4px">${title}${g?`<span class="sgrp">${ab(g,rows[0][0])}</span>`:''}</h3><div class="slist">${rows.map(([n,l,d])=>`<div class="srow"><button class="sone" data-snd="${n}">${l}${d?`<small>${d}</small>`:''}</button>${!g&&groups.has(n)?ab(n,n):''}</div>`).join('')}</div>`).join('')}
+  ${[['place','The places'],['music','Music']].map(([g,t])=>`<h3 class="cz" style="margin:14px 0 4px">${t}</h3><div class="slist">${Object.entries(DEMOS).filter(([k,d])=>d.group===g).map(([k,d])=>`<div class="srow"><button class="sone" data-snd="" data-demo="${k}" aria-pressed="false">${d.name}<small>${d.about}</small></button></div>`).join('')}</div>`).join('')}
+  <h3 class="cz" style="margin:14px 0 6px">Your choices</h3><p class="note" id="snLine" style="user-select:text;-webkit-user-select:text;font-size:13px"></p><button class="big" id="snCopy" style="width:100%;min-height:52px">Copy my choices</button>`,'tavern');
+  bindBack(); $('ovCard').classList.add('wide'); const line=()=>{$('snLine').textContent=soundLine()}; line();
+  if(back) $('pBack').onclick=back; const leave=$('pBack').onclick; $('pBack').onclick=()=>{demoStop();leave()};
+  $('snMute').onclick=()=>{setMuted(!SFX.muted);audioUnlock();if(SFX.muted)demoStop()}; setMuted(SFX.muted);
+  for(const r of document.querySelectorAll('[data-vol]')) r.oninput=()=>{SND.set(r.dataset.vol,+r.value);r.nextElementSibling.textContent=r.value;line();if(r.dataset.vol==='fx')SND.play('p_one',{v:0})};
+  $('ovCard').onclick=e=>{const b=e.target.closest('[data-snd]'); if(!b||b.id==='snMute'||ui.page!=='sound') return;
+    if(SFX.muted){toast('Sound is off');return}
+    if(b.dataset.demo){if(ui.demo&&ui.demo.k===b.dataset.demo)demoStop();else demoPlay(b.dataset.demo);return}
+    if(b.dataset.g){SND.choose(b.dataset.g,b.dataset.c);for(const o of document.querySelectorAll('[data-g="'+b.dataset.g+'"]'))o.setAttribute('aria-pressed',o.dataset.c===b.dataset.c?'true':'false');line()}
+    demoStop(); hearOne(b.dataset.snd)};
+  $('snCopy').onclick=()=>{const t=soundLine();(navigator.clipboard?navigator.clipboard.writeText(t):Promise.reject()).then(()=>toast('Copied'),()=>toast('Press and hold the line above to copy it'))};
+}
+// one sound on the bench: again and again until it has been made (the first tap may be a moment early)
+function hearOne(n){let k=0;const go=()=>{if(ui.page!=='sound')return;if(!SND.play(n,{force:true})&&k++<25){SND.want([n],true);setTimeout(go,80)}else if(n==='frost')SND.muffle(1.1)};go()}
 function helpCard(){
   if(!ui.started||G.over) return; const hh=hintLevel()&&!ui.hintsOff;
   showCard(`<h1 class="cz">How to play</h1><h2>Paused</h2>${G.cards?helpPg():G.wb?helpWb():helpRts()}<button class="go" id="go">Back to the fight</button>${hh?'<button class="go" id="hHide" style="margin-top:8px">Hide hints</button>':''}<button class="go" id="go2" style="margin-top:8px">Pause page · save or quit</button>`,'tavern');
@@ -3241,7 +3328,7 @@ function menuPage(){
     <button class="big" id="mHelp">Help<small>How to play</small></button>
   </div>
   ${HD?`<button class="leadln" id="mLeader">${leaderLine()}</button>`:''}
-  <p class="foot"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button></p>
+  <p class="foot"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button> <button class="buy" id="sPage" style="min-height:44px;min-width:120px">Sound page</button></p>
   <p class="note" id="build" style="opacity:.75;text-align:center">Build ${BUILD}<br><span id="diag" style="font-size:10px;opacity:.7"></span></p>`,'training');
   // screen facts, to chase the dead band along the bottom of the Home Screen app: remove once solved
   {const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.appendChild(p);
@@ -3251,7 +3338,8 @@ function menuPage(){
   if(HD){$('mHeroes').onclick=heroesPage; $('mLeader').onclick=heroesPage}
   if(sv){$('rGo').onclick=saveResume;
     $('rDrop').onclick=()=>{const b=$('rDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to discard';return} saveClear();menuPage()}}
-  $('sMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
+  $('sMute').onclick=()=>{setMuted(!SFX.muted);audioUnlock()};setMuted(SFX.muted);
+  if(SND) $('sPage').onclick=()=>soundPage(); else $('sPage').remove();
 }
 // keep the leader line in step with the hero list as walletUi loads it (ui.leader is set just after the list is drawn)
 const heroPoolFns={};
@@ -3417,12 +3505,12 @@ function hudArt(){                                  // pixel icons for ore, timb
 function bindHud(){
   hudArt();
   $('cmds').addEventListener('click',e=>{const b=e.target.closest('button');if(!b||G.over)return;
-    if(b.getAttribute('aria-disabled')==='true'){const n=b.querySelector('b').textContent,w=b.querySelector('em').textContent;toast(w?n+': '+w:b.querySelector('small').textContent==='Maxed'?n+' is maxed':'Busy: one research at a time');return}   // a tap on a locked button says why
+    if(b.getAttribute('aria-disabled')==='true'){const n=b.querySelector('b').textContent,w=b.querySelector('em').textContent;toast(w?n+': '+w:b.querySelector('small').textContent==='Maxed'?n+' is maxed':'Busy: one research at a time');refuse(w||'');return}   // a tap on a locked button says why
     const f=acts[+b.dataset.i];if(f){f();cmdSig=''}});
   if(globalThis.ResizeObserver) new ResizeObserver(()=>document.documentElement.style.setProperty('--panelH',$('panel').offsetHeight+'px')).observe($('panel'));   // messages and the Build here buttons sit above the panel
   $('pOk').onclick=confirmPlace;$('pNo').onclick=cancelPlace;
   $('hint').onclick=()=>{const id=$('hint').dataset.id;if(id&&ui.hint)ui.hint.done[id]=1;hintShow(null)};     // one tap puts a hint away
-  $('bMute').onclick=()=>{audioUnlock();setMuted(!SFX.muted)};setMuted(SFX.muted);
+  $('bMute').onclick=()=>{setMuted(!SFX.muted);audioUnlock()};setMuted(SFX.muted);
   $('bPause').onclick=pausePage; $('bHelp').onclick=helpCard;
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
@@ -3432,30 +3520,32 @@ function bindHud(){
   hooks.onEvent=(type,e)=>{
     if(type==='built'&&e.owner===0) (ui.seen=ui.seen||{})[e.type]=1;                // for the advice after a defeat
     if(type==='death'&&e.type==='keep'&&e.owner===0&&!G.cards) keepFell(e);
+    if(type==='death') hearDeath(e); else if(type==='card') hearCard(e);
+    else if(type==='trained'&&e.owner===0){if(UNIT[e.type].hero)uiSfx('heroin');else sfx(UNIT[e.type].worker?'mutter':'trained',e.x,e.y)}
     if(type==='over') saveClear();                 // a finished match is not resumed
     if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
-    if(type==='over'&&G.cards){sfx(e.winner===0?'victory':'defeat');pgEndCard(e)}
-    else if(type==='over'&&G.wb){ui.wbAim=null;sfx(e.winner===0?'victory':'defeat');wbEnd(e)}
+    if(type==='over'&&G.cards) pgEndCard(e)
+    else if(type==='over'&&G.wb){ui.wbAim=null;hearEnd(e.winner===0,e.how);wbEnd(e)}
     else if(type==='wb') wbToast(e);
     else if(type==='death'&&G.wb&&e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero) toast((e.heroNum?'#'+e.heroNum:'Your captain')+' has fallen');
     else if(type==='extra') toast('Level at '+mmss(pgClock().len)+'. Extra time: the first building to fall decides, then health');
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
-    else if(type==='over'&&ui.camp){sfx(e.winner===0?'victory':'defeat');campEnd(e)}
-    else if(type==='over'){const won=e.winner===0;sfx(won?'victory':'defeat');
+    else if(type==='over'&&ui.camp){hearEnd(e.winner===0);campEnd(e)}
+    else if(type==='over'){const won=e.winner===0;hearEnd(won);
       showResult(e,G.td?'Tower defence':'Skirmish',G.td?(won?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):won?'The red Keep has fallen.':'Your Keep has fallen.',
         `<button class="go" id="go">${won?'Play again':'Try again'}</button><button class="go" id="go2">Main menu</button>`);
       $('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()};$('go2').onclick=mainMenu}
-    else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('complete')}
-    else if(type==='break') toast('Wave '+e.n+' beaten. Build before the next one');
-    else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));sfx('alarm')}
-    else if(type==='research'&&e.owner===0) toast('Upgrade complete');
+    else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('built',e.x,e.y)}
+    else if(type==='break'){toast('Wave '+e.n+' beaten. Build before the next one');uiSfx('camp')}
+    else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));uiSfx('wave')}
+    else if(type==='research'&&e.owner===0){toast('Upgrade complete');uiSfx('ready')}
     else if(type==='death'&&e.owner===0&&e.kind==='bld') toast(BLD[e.type].name+' destroyed');
     else if(type==='trained'&&e.owner===0&&UNIT[e.type].hero) toast('Your hero has arrived');
   };
 }
 let alarmSeen=0;
-function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+12){alarmSeen=a.time;toast('Your base is under attack');sfx('alarm')}}
+function alarmCheck(){const a=G.players[0].alarm;if(a&&a.bld&&a.time>alarmSeen+12){alarmSeen=a.time;toast('Your base is under attack');hearAlarm(a)}}
 
 /* ---------- The Proving Ground on screen (part of 9): the hand, the Rally meter, placing a card, the deck screen, the end card ---------- */
 Object.assign(UNIT_CLASS,{pg_goblin:'Merchant',pg_warrior:'Warrior',pg_marksman:'Marksman',pg_mage:'Mage',pg_hero_warrior:'Warrior',pg_hero_marksman:'Marksman',pg_hero_mage:'Mage'});
@@ -3554,7 +3644,7 @@ function pgGoal(R){const {len,end}=pgClock(R||{});
     'Have more buildings standing at '+mmss(len)+'. Fell the Keep to win at once.'}
 function pgHud(){
   const C=G.cards,S=C.side[0],{len,end}=pgClock();
-  const left=(C.extra?end:len)-G.time, s=Math.max(0,Math.ceil(left));
+  const left=(C.extra?end:len)-G.time, s=Math.max(0,Math.ceil(left)); hearHand(left);
   $('rTime').textContent=(C.extra?'Extra ':'')+((s/60)|0)+':'+String(s%60).padStart(2,'0');
   $('rTime').classList.toggle('hot',C.extra||G.time>=PG.rally.fastAt);
   // level on buildings, and in extra time or its last half minute before: building health is what will decide, so show it
@@ -3609,8 +3699,8 @@ function pgOverlay(){
 function pgTry(i,x,y){
   if(ui.paused||G.over) return;
   const c=G.cards.side[0].hand[i], err=pgPlay(0,i,x,y);
-  if(err){toast(err);return}
-  ui.pgSel=null;ui.pgAim=null;if(!pgSpell(c)) sfx(c.k==='hero'?'complete':'build',x,y);   // a spell sounds when its effect is drawn
+  if(err){toast(err);uiSfx('card_no');return}
+  ui.pgSel=null;ui.pgAim=null;
 }
 const pgOverBoard=e=>{const hb=$('pgHand').getBoundingClientRect(),tb=$('top').getBoundingClientRect();
   return !(e.clientX>=hb.left&&e.clientX<=hb.right&&e.clientY>=hb.top&&e.clientY<=hb.bottom)&&e.clientY>tb.bottom};
@@ -3623,7 +3713,7 @@ function pgBindHand(){
   });
   box.addEventListener('pointermove',e=>{
     if(!d||e.pointerId!==d.id) return;
-    if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)>12){d.moved=true;ui.pgSel=d.i}
+    if(!d.moved&&Math.hypot(e.clientX-d.sx,e.clientY-d.sy)>12){d.moved=true;if(ui.pgSel!==d.i)uiSfx('card_up');ui.pgSel=d.i}
     if(d.moved){const P=pt(e),w=s2w(P.x,P.y-(d.touch?44:0));ui.pgAim={x:w.x,y:w.y,over:pgOverBoard(e)}}   // lifted above the finger
   });
   const up=e=>{
@@ -3631,7 +3721,7 @@ function pgBindHand(){
     if(dd.moved){const a=ui.pgAim;ui.pgAim=null; if(a&&a.over&&e.type!=='pointercancel') pgTry(dd.i,a.x,a.y); else ui.pgSel=null; return}
     if(e.type==='pointercancel') return;
     ui.pgSel=ui.pgSel===dd.i?null:dd.i;                   // a tap picks the card; then tap the board
-    if(ui.pgSel!=null){const c=G.cards.side[0].hand[dd.i],m=pgCostOf(c)-G.cards.side[0].rally; if(m>0) toast('Need '+Math.ceil(m)+' more Rally')}
+    if(ui.pgSel!=null){uiSfx('card_up');const c=G.cards.side[0].hand[dd.i],m=pgCostOf(c)-G.cards.side[0].rally; if(m>0) toast('Need '+Math.ceil(m)+' more Rally')}
   };
   box.addEventListener('pointerup',up);box.addEventListener('pointercancel',up);
 }
@@ -3652,7 +3742,7 @@ function pgEndCard(e){
   const L=ui.pgLaunch, again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`, cont=L&&L.onEnd?'<button class="go" id="go3">Continue</button>':'';
   const lad=ui.pgLadder&&ui.pgLadder.id!=null?ui.pgLadder.id:null;
   if(lad!=null){                                         // a ladder level: record it, announce what was found, offer the next
-    const found=ladderEnd(e), def=ladderDef(lad), next=mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
+    const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
     const fb={first:(mine?'Red':'You')+' lost the first building.'}[e.how];
     showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,fb||how,(next?'<button class="go" id="lNext">Next level</button>':'')+again+'<button class="go" id="lLad">Ladder</button><button class="go" id="go2">Main menu</button>',found);
     if(next) $('lNext').onclick=()=>{ui.started=false;deckPage({id:next})};
@@ -3661,7 +3751,7 @@ function pgEndCard(e){
     $('go2').onclick=mainMenu;
     return;
   }
-  showResult(e,PG_NAME+(L&&L.bonus!=null?' · bonus':''),how,(mine?cont+again:again+cont)+'<button class="go" id="go2">Main menu</button>');
+  hearEnd(mine,e.how); showResult(e,PG_NAME+(L&&L.bonus!=null?' · bonus':''),how,(mine?cont+again:again+cont)+'<button class="go" id="go2">Main menu</button>');
   $('go').onclick=()=>{pgBoot((Math.random()*1e6)|0,ui.pgLevel);ui.started=true;hideCard()};
   $('go2').onclick=()=>{if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()};
   if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
@@ -4110,7 +4200,7 @@ function wbPress(id){
     if(!ui.wbAim||ui.wbAim.id!==id){ui.wbAim={id};toast('Tap a spot for the Blast · press again for the nearest enemies');return}
     ui.wbAim=null;
   }else ui.wbAim=null;
-  const r=wbAbility(id); if(r) toast(r); else{cmdSig='';if(cls==='marksman')sfx('arrow',h.x,h.y)}
+  const r=wbAbility(id); if(r){toast(r);uiSfx('nope')} else{cmdSig='';if(cls==='marksman')sfx('volley',h.x,h.y)}
 }
 function wbAimTap(w){const r=wbAbility(ui.wbAim.id,w.x,w.y); if(r){toast(r);if(!G.byId.get(ui.wbAim.id)||/Ready|No hero/.test(r))ui.wbAim=null}else ui.wbAim=null}
 // the portrait row and the score in the top bar
@@ -4167,11 +4257,11 @@ function wbOverlay(){
 }
 function wbToast(e){
   const W=G.wb; if(!W) return;
-  if(e.k==='camp'&&!e.goal){const n=W.camps.filter(c=>c.cleared&&!c.goal).length;toast('Camp cleared · '+n+' of '+(W.camps.length-1));sfx('complete')}
+  if(e.k==='camp'&&!e.goal){const n=W.camps.filter(c=>c.cleared&&!c.goal).length;toast('Camp cleared · '+n+' of '+(W.camps.length-1));uiSfx('camp')}
   else if(e.k==='camp') toast('The keep’s guard is down');
-  else if(e.k==='shrine') toast('The shrine heals the band');
-  else if(e.k==='prisoners') toast('Prisoners freed: they join the band');
-  else if(e.k==='chest') toast('From the chest: fallen escorts return');
+  else if(e.k==='shrine'){toast('The shrine heals the band');uiSfx('shrine')}
+  else if(e.k==='prisoners'){toast('Prisoners freed: they join the band');uiSfx('freed')}
+  else if(e.k==='chest'){toast('From the chest: fallen escorts return');uiSfx('chest')}
 }
 function wbEnd(e){
   const W=G.wb, M=wbDef(W.mission), won=e.winner===0, p=wbLoad();
@@ -4411,7 +4501,7 @@ function frame(t){
     alarmCheck()}
     if(!G.over&&G.time-ui.saveAt>=SAVE_EVERY) saveNow();
   }
-  hintTick();
+  hintTick(); hearPlace();
   render();hud();
   miniT-=dt;if(miniT<=0){miniT=0.25;renderMini()}
   requestAnimationFrame(frame);
@@ -4427,7 +4517,7 @@ if(HAS_DOM){
 // headless and debugging handle
 globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.round(sec/STEP);for(let i=0;i<n&&!G.over;i++)tick(STEP)},
   train,research,build,RESEARCH,tierOf,unitLock,bldLock,researchLock,supplyMax,gatherOre,gatherTimberNear,sendWave,findSpot,orderMove,orderAttack,supplyUsed,supplyCap,UNIT,BLD,select,tap,startPlace,confirmPlace,cam,
-  sound:{SFX,RECIPE,KIND:SFX_KIND,play:sfx,setMuted},findPathAdj,
+  sound:{SFX,SND,play:uiSfx,setMuted},findPathAdj,
   pg:{PG,PG_CARDS,PG_AI,newGame:pgNewGame,play:pgPlay,deckFrom:pgDeckFrom,canPlace:pgCanPlace,count:pgCount,health:pgHealth}};
 </script>
 </body>
