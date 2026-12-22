@@ -1450,6 +1450,7 @@ function orderAttack(units,t){for(const u of units){u.prev=null;u.order={t:'atta
 const PG_NAME='The Gauntlet';
 const PG={pace:0.75,siege:0.5,   // The Gauntlet only: troops walk at this share of the game's pace, and deal this share of their damage to buildings (Spike, 22 Dec)
   w:19,h:30,river:[14,15],bridges:[[3,5],[13,15]],len:180,extra:60,
+  towerRow:25,   // the towers' row on blue's side (red is mirrored). Was 22, halfway to the river; Spike found that way too far forward. The Keep stands at row 26.
   rally:{start:5,max:10,every:2.8,fastAt:120},
   keep:{hp:1000,dmg:22,range:230,cd:0.9}, tower:{hp:450,dmg:14,range:215,cd:0.8}, post:{hp:600,dmg:20,range:190,cd:0.8,life:30},
   hero:{hp:1.6,dmg:1.3}, copies:2, deck:8, hand:4};
@@ -1537,7 +1538,7 @@ function pgNewGame(seed,levels,decks,heroes,rules){
   for(const o of [0,1]){
     const put=(type,tx,ty,s)=>{const m=o?mirror(tx,ty,BLD[type].w,BLD[type].h):{tx,ty},b=placeBuilding(type,o,m.tx,m.ty,true);b.pg=s;b.hp=b.maxHp=PG[s].hp;return b};
     const k=put('keep',8,26,'keep'); k.awake=false;    // the Keep holds its fire until a tower falls or it is hit
-    if(!(R&&R.bareKeeps)){put('tower',3,22,'tower');put('tower',14,22,'tower')}
+    if(!(R&&R.bareKeeps)){put('tower',3,PG.towerRow,'tower');put('tower',14,PG.towerRow,'tower')}
     if(R){
       if(R.bareKeeps||R.warden&&o===1) k.awake=true;
       if(R.warden&&o===1) k.gun={...PG.keep,dmg:Math.round(PG.keep.dmg*1.5),range:PG.keep.range+20};
@@ -2705,7 +2706,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 01:06';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 01:54';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
