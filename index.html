@@ -771,7 +771,7 @@ function distTo(u,t){
 function goTo(u,x,y){const p=findPath(u.x,u.y,x,y);u.path=p;u.pi=0;return !!p}
 function stepMove(u,dt){
   if(!u.path||u.pi>=u.path.length) return true;
-  const p=u.path[u.pi], dx=p.x-u.x, dy=p.y-u.y, d=Math.hypot(dx,dy), sp=UNIT[u.type].speed*PACE*dt;
+  const p=u.path[u.pi], dx=p.x-u.x, dy=p.y-u.y, d=Math.hypot(dx,dy), sp=UNIT[u.type].speed*PACE*(G.cards?PG.pace:1)*dt;
   if(Math.abs(dx)>0.5) u.face=dx>0?1:-1;
   // a waypoint on the way counts as reached within half a tile: in a crowd at a corner, units pushing each other apart
   // could otherwise never touch it and would stand there for good. Only the end of the path must be reached exactly.
@@ -885,7 +885,7 @@ function strike(src,t,base,splash){
   if(src.kind==='unit'&&heroNear(src.owner,src.x,src.y)) mult+=AURA;
   if(src.bonus) mult+=src.bonus;
   if(src.cry&&src.cry>G.time) mult+=WB_ABILITY.warrior.dmg;   // The Warband: a warrior's war cry
-  const dmg=base*mult;
+  const dmg=base*mult*(G.cards&&src.kind==='unit'&&t.kind==='bld'?PG.siege:1);   // The Gauntlet: troops wear buildings down more slowly
   {const st=src.kind==='bld'?'tower':(UNIT[src.type].cls||src.type), far=src.kind==='bld'||UNIT[src.type].range>60, d=far?0.22:0.16;
    G.fx.push({k:'shot',x0:src.x,y0:src.y-(src.kind==='bld'?40:12),x1:t.x,y1:t.y-(t.kind==='unit'?8:0),t:d,d,st,far,owner:src.owner,splash:splash||0})}
   if(splash){
@@ -941,7 +941,7 @@ function doAttack(u,o,dt){
   }
   if(u.pi>=u.path.length){                          // at the end of the path but still out of reach (a melee unit at a
     const nx=t.kind==='unit'?t.x:clamp(u.x,t.tx*T,(t.tx+t.w)*T), ny=t.kind==='unit'?t.y:clamp(u.y,t.ty*T,(t.ty+t.h)*T);   // building's corner): step straight in
-    const dx=nx-u.x,dy=ny-u.y,l=Math.hypot(dx,dy)||1,sp=Math.min(d.speed*PACE*dt,l); u.x+=dx/l*sp;u.y+=dy/l*sp; return;
+    const dx=nx-u.x,dy=ny-u.y,l=Math.hypot(dx,dy)||1,sp=Math.min(d.speed*PACE*(G.cards?PG.pace:1)*dt,l); u.x+=dx/l*sp;u.y+=dy/l*sp; return;
   }
   stepMove(u,dt);
 }
@@ -1439,7 +1439,8 @@ function orderAttack(units,t){for(const u of units){u.prev=null;u.order={t:'atta
    spawnUnit, with its own table of health, damage, speed and range (the pg_ units), so the skirmish numbers are untouched.
    The board runs bottom (blue) to top (red) in both orientations; only the hand moves, so the picture never turns sideways. */
 const PG_NAME='The Gauntlet';
-const PG={w:19,h:30,river:[14,15],bridges:[[3,5],[13,15]],len:180,extra:60,
+const PG={pace:0.75,siege:0.5,   // The Gauntlet only: troops walk at this share of the game's pace, and deal this share of their damage to buildings (Spike, 22 Dec)
+  w:19,h:30,river:[14,15],bridges:[[3,5],[13,15]],len:180,extra:60,
   rally:{start:5,max:10,every:2.8,fastAt:120},
   keep:{hp:1000,dmg:22,range:230,cd:0.9}, tower:{hp:450,dmg:14,range:215,cd:0.8}, post:{hp:600,dmg:20,range:190,cd:0.8,life:30},
   hero:{hp:1.6,dmg:1.3}, copies:2, deck:8, hand:4};
@@ -2695,7 +2696,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='21 Dec 23:47';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 00:04';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
