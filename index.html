@@ -1949,15 +1949,15 @@ function fogTexture(){
 const hash=(x,y)=>{let h=Math.imul((x|0)+(G?G.seed:0)|0,0x27d4eb2d)^Math.imul((y|0)+7,0x165667b1);h=Math.imul(h^h>>>15,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return((h^h>>>16)>>>0)/4294967296};
 
 /* Pixel art is drawn by code at half resolution and scaled up 2x unsmoothed, so it sits with the 26px hero portraits. */
-function artCanvas(w,h,draw){const c=document.createElement('canvas');c.width=w+2;c.height=h+2;const g=c.getContext('2d');draw((col,x,y,w=1,h=1)=>{g.fillStyle=col;g.fillRect(x+1,y+1,w,h)});
+function artCanvas(w,h,draw,ink){const c=document.createElement('canvas');c.width=w+2;c.height=h+2;const g=c.getContext('2d');draw((col,x,y,w=1,h=1)=>{g.fillStyle=col;g.fillRect(x+1,y+1,w,h)});
   const im=g.getImageData(0,0,w+2,h+2),d=im.data,W=w+2,H=h+2,solid=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&d[(y*W+x)*4+3]>0,out=[];
   for(let y=0;y<H;y++)for(let x=0;x<W;x++)if(!solid(x,y)&&(solid(x-1,y)||solid(x+1,y)||solid(x,y-1)||solid(x,y+1)))out.push((y*W+x)*4);
-  for(const i of out){d[i]=21;d[i+1]=16;d[i+2]=15;d[i+3]=255}
+  for(const i of out){d[i]=ink?ink[0]:21;d[i+1]=ink?ink[1]:16;d[i+2]=ink?ink[2]:15;d[i+3]=255}
   g.putImageData(im,0,0);return c}
-function vnoise(x,y){const xi=Math.floor(x),yi=Math.floor(y),fx=x-xi,fy=y-yi,sm=t=>t*t*(3-2*t),a=hash(xi,yi),b=hash(xi+1,yi),c=hash(xi,yi+1),d=hash(xi+1,yi+1);return a+(b-a)*sm(fx)+(c-a)*sm(fy)+(a-b-c+d)*sm(fx)*sm(fy)}
+const fixed=(x,y)=>{let h=Math.imul(x|0,0x27d4eb2d)^Math.imul((y|0)+7,0x165667b1);h=Math.imul(h^h>>>15,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return((h^h>>>16)>>>0)/4294967296};      // like hash, without the seed: for sprites, which are drawn once and kept
 // shaded, outlined blob: the building block for rocks, tree canopies and the ore mound
 function blob(P,cx,cy,rx,ry,pal,seed){
-  const inside=(x,y)=>{const dx=(x-cx)/rx,dy=(y-cy)/ry;return dx*dx+dy*dy+(hash(x+seed*31,y+seed*17)-.5)*0.28<1};
+  const inside=(x,y)=>{const dx=(x-cx)/rx,dy=(y-cy)/ry;return dx*dx+dy*dy+(fixed(x+seed*31,y+seed*17)-.5)*0.28<1};
   for(let y=Math.floor(cy-ry-1);y<=cy+ry+1;y++) for(let x=Math.floor(cx-rx-1);x<=cx+rx+1;x++){
     if(!inside(x,y)) continue;
     const edge=!inside(x-1,y)||!inside(x+1,y)||!inside(x,y-1)||!inside(x,y+1), t=(x-cx)/rx*0.6+(y-cy)/ry;
@@ -1966,13 +1966,43 @@ function blob(P,cx,cy,rx,ry,pal,seed){
 }
 const STONE=['#d7c39a','#ad906e','#896b52','#3a2c25'], WOOD=['#b9775a','#9e634b','#7b4c3f','#3a231c'], INK='#15100f';
 const ROCKP=['#c9c2b0','#9a917f','#74665b','#15100f'], OREP=['#ad906e','#896b52','#5a3f32','#15100f'];
-const TREEP=[['#7fa734','#47881d','#2c6c4e','#15100f'],['#3f9a6a','#2c6c4e','#2f5344','#15100f'],['#a5b773','#69a512','#47881d','#15100f']];
 const SPRITES={};
-function treeSprite(v){return SPRITES['t'+v]||(SPRITES['t'+v]=artCanvas(20,24,P=>{
-  P(WOOD[3],8,16,4,7);P(WOOD[1],9,16,2,7);
-  if(v===1){for(let j=0;j<16;j++){const w=1+Math.floor(j*0.55);for(let i=-w;i<=w;i++)P(Math.abs(i)===w?TREEP[1][3]:i<-w/3?TREEP[1][0]:i>w/2?TREEP[1][2]:TREEP[1][1],10+i,1+j)}P(TREEP[1][3],2,17,17,1)}
-  else{blob(P,10,10,8.5,8,TREEP[v],v+3);blob(P,7,7,3.2,2.8,[TREEP[v][0],TREEP[v][0],TREEP[v][1],TREEP[v][1]],v+9)}
+/* Trees: a crown of several rounded lobes, or tiers of needles, on a short trunk. The kinds and colours are per map, in LOOK.trees.
+   Each is drawn once per map and in two poses, the second with its top leaning a pixel, so a wood can stir at no cost. */
+const TREE_INK=[20,34,24];
+function crown(P,lobes,pal,seed,lean){
+  const at=(x,y)=>{for(let k=lobes.length-1;k>=0;k--){const [cx,cy,rx,ry]=lobes[k],dx=(x-cx)/rx,dy=(y-cy)/ry;if(dx*dx+dy*dy+(fixed(x+k*37+seed*31,y+seed*17)-.5)*.3<1)return k}return -1};
+  for(let y=0;y<30;y++)for(let x=-1;x<25;x++){const k=at(x,y);if(k<0)continue;
+    const [cx,cy,rx,ry]=lobes[k],t=(x-cx)/rx*.55+(y-cy)/ry-(k===lobes.length-1?.55:k?.12:0),d=fixed(x*3+seed,y*5+seed),u=at(x,y+1);
+    let c=t<-.62?0:t<.12?1:t<.72?2:3; if(d>.86&&c>0)c--; else if(d<.12&&c<3)c++; if(u>=0&&u!==k&&u<k)c=3;
+    P(pal[c],x+(lean&&y<cy+2&&y<12?1:0),y)}
+}
+function treeSprite(look,v,lean){
+    const [kind,pal]=LOOK[look].trees[v%LOOK[look].trees.length], s=v*7+3;
+  return artCanvas(24,29,P=>{
+    const trunk=(x,y,w,h,a,b)=>{P(a,x,y,w,h);P(b,x+w-1,y,1,h);P(b,x-1,y+h-1,w+2,1)};
+    if(kind==='pine'){trunk(11,23,3,6,WOOD[1],WOOD[3]);
+      for(const [top,ht,half] of [[13,12,9],[7,10,7.5],[1,9,5.5]]) for(let j=0;j<ht;j++){const w=Math.max(.5,(j+1)/ht*half)-(j===ht-1?1:0), o=lean&&top<7?1:0;
+        for(let x=Math.ceil(12-w);x<=12+w;x++){const q=(x-12)/w,d=fixed(x*5+s,(top+j)*3+s); let c=q<-.45?0:q<.2?1:q<.7?2:3; if(j>=ht-2)c=Math.min(3,c+1); if(j<2&&top>1)c=3; if(d>.88&&c)c--; P(pal[c],x+o,top+j)}}
+      P(pal[0],12+(lean?1:0),0,1,1)}
+    else if(kind==='birch'){trunk(11,17,2,12,'#e8e2d0','#9a9484');P('#5a5248',11,20,1,1);P('#5a5248',12,24,1,1);crown(P,[[12,12,7.5,8],[8,14,4.5,4.5],[16,11,4.5,5],[11,7,5.5,5]],pal,s,lean)}
+    else if(kind==='willow'){trunk(11,19,3,10,WOOD[2],WOOD[3]);crown(P,[[12,11,10.5,8],[7,9,5.5,5.5],[16,8,6,5.5]],pal,s,lean);
+      for(let x=2;x<23;x++){const l=5+(fixed(x,s)*6|0)-(Math.abs(x-12)<4?4:0);for(let j=0;j<l;j++)if((x+j)%4!==3)P(pal[x%3===0?1:j>l-3?3:2],x,15+j-(Math.abs(x-12)>8?2:0))}}
+    else if(kind==='bush'){trunk(11,24,2,5,WOOD[1],WOOD[3]);crown(P,[[12,19,8,7],[7,20,4.5,4.5],[16,18,5,5],[11,15,5.5,4.5]],pal,s,lean)}
+    else{trunk(11,20,3,9,WOOD[1],WOOD[3]);P(WOOD[2],10,27,1,2);crown(P,[[12,12,10,9.5],[6,14,5.5,5.5],[18,13,5.5,6],[12,17,7,4.5],[10,7,6.5,5.5]],pal,s,lean)}
+  },TREE_INK);
+}
+// a boulder, standing proud of its tile so that what walks behind it is partly covered
+function rockSprite(v){const k='rk'+v;return SPRITES[k]||(SPRITES[k]=artCanvas(18,18,P=>{
+  if(v===0){blob(P,9,10,8,7.5,ROCKP,3);P('#e0dac8',5,5,4,1);P('#74665b',9,8,1,5);P('#74665b',10,12,3,1)}
+  else if(v===1){blob(P,6,12,5.5,5.5,ROCKP,5);blob(P,12,9,5.5,7.5,ROCKP,8);P('#e0dac8',10,4,3,1)}
+  else{blob(P,9,12,8.3,5.5,ROCKP,11);blob(P,7,8,5,4.5,ROCKP,14);P('#e0dac8',5,5,3,1);P('#69a512',3,12,3,1);P('#7fa734',2,11,2,1)}
 }))}
+// the raised edge of a ridge along its far side: five pixels of its top that reach over the tile behind. l, r: that end is open
+function lipSprite(v,l,r){const k='lp'+v+l+r;if(SPRITES[k])return SPRITES[k];const c=document.createElement('canvas');c.width=16;c.height=7;const g=c.getContext('2d'),P=(col,x,y,w=1,h=1)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+  for(let x=0;x<16;x++){const d=fixed(x>>2,v*9+1)>.8?1:0;P(INK,x,d,1,1);P('#c6bca6',x,1+d,1,1);for(let y=2+d;y<7;y++){const q=fixed(x+v*16,y*3);P(q>.7?'#a89d8a':q>.25?'#928777':'#7a6f64',x,y)}}
+  if(l){g.clearRect(0,0,1,2);P(INK,0,2,1,5);P('#c6bca6',1,2,1,5)} if(r){g.clearRect(15,0,1,2);P(INK,15,2,1,5);P('#4c403a',14,2,1,5)}
+  return SPRITES[k]=c}
 function mineSprite(full){const k=full?'m1':'m0';return SPRITES[k]||(SPRITES[k]=artCanvas(32,32,P=>{
   blob(P,16,18,15,12,OREP,5);blob(P,10,12,6,5,OREP,7);
   for(let y=19;y<28;y++)for(let x=11;x<21;x++){const dx=(x-16)/5,dy=(y-23)/4.5;if(dx*dx+dy*dy<1||y>23&&Math.abs(x-16)<5)P('#120e0b',x,y)}
@@ -2058,7 +2088,7 @@ function bldSprite(type,owner){
   });
 }
 // moving parts on a finished building: flags, chimney smoke, firelight
-function waveFlag(x,y,c){for(let i=0;i<7;i++){const dy=Math.round(Math.sin(G.time*5+i*0.8)*1.6),h=i>4?6:8;R4(INK,x+i*2,y+dy-1,2,h+2);R4(i%3?c.body:c.hi,x+i*2,y+dy,2,h)}}
+function waveFlag(x,y,c){for(let i=0;i<7;i++){const dy=Math.round(Math.sin((CALM.matches?0:G.time*5)+i*0.8)*1.6),h=i>4?6:8;R4(INK,x+i*2,y+dy-1,2,h+2);R4(i%3?c.body:c.hi,x+i*2,y+dy,2,h)}}
 function smoke(x,y){for(let i=0;i<3;i++){const ph=(G.time*0.45+i/3)%1;ctx.fillStyle=`rgba(239,226,196,${(1-ph)*0.5})`;ctx.beginPath();ctx.arc(x+Math.sin(ph*5+i*2)*4,y-ph*30,3+ph*6,0,7);ctx.fill()}}
 function bldLife(b,ox,oy){
   const c=TEAM[b.owner],Y=BLD_TOP[b.type],at=(px,py)=>[ox+px*2,oy+py*2];
@@ -2069,59 +2099,305 @@ function bldLife(b,ox,oy){
   else if(b.type==='forge'){const [x,y]=at(25,Y-18);smoke(x,y);const [fx,fy]=at(11,Y+27);ctx.fillStyle=`rgba(255,160,60,${0.18+0.12*Math.sin(G.time*9)+0.06*Math.sin(G.time*23)})`;ctx.beginPath();ctx.arc(fx,fy,17,0,7);ctx.fill()}
 }
 let AW=0,AH=0;
-function buildTerrain(){
-  AW=WW/2;AH=WH/2;terrainCv=document.createElement('canvas');terrainCv.width=AW;terrainCv.height=AH;
-  const g=terrainCv.getContext('2d'),img=g.createImageData(AW,AH),px=img.data;
-  const GR=[[66,126,36],[80,140,32],[92,151,26],[106,162,40]], DI=[[137,107,82],[173,144,110],[196,170,128]];
-  const cliffs=!!(MAPS[G.map]&&MAPS[G.map].cliffs);
-  const spots=G.ents.filter(e=>e.type==='keep').map(e=>[e.x/2,e.y/2,88]).concat(G.ents.filter(e=>e.kind==='mine').map(e=>[e.x/2,e.y/2,34]));
-  for(let y=0;y<AH;y++) for(let x=0;x<AW;x++){
-    const n=vnoise(x/46,y/46)*0.55+vnoise(x/11+50,y/11)*0.3+hash(x,y+9999)*0.15;
-    let dirt=9; for(const [sx,sy,r] of spots){const d=Math.hypot(x-sx,y-sy)/r; if(d<dirt) dirt=d}
-    let c;
-    if(dirt+(vnoise(x/6,y/6+70)-.5)*0.5<1) c=DI[Math.min(2,(n*3.2)|0)];
-    else{c=GR[Math.min(3,(n*4.2)|0)];const h=hash(x*3+1,y*7+2); if(h>0.9982)c=h>0.9991?[255,226,120]:[236,150,190]; else if(h>0.986)c=[44,108,78]; else if(h>0.975)c=[165,183,115]}
-    if(G.noBuild){                                  // the tower defence road: packed dirt with ruts and a ragged edge
-      const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15,rd=(i,j)=>inMap(i,j)&&G.noBuild[idx(i,j)];
-      if(rd(tx,ty)){
-        const edge=(lx<2&&!rd(tx-1,ty))||(lx>13&&!rd(tx+1,ty))||(ly<2&&!rd(tx,ty-1))||(ly>13&&!rd(tx,ty+1));
-        if(!edge||hash(x*3,y*5)<0.55){const m=vnoise(x/7,y/7)*0.7+hash(x,y)*0.3; c=DI[Math.min(2,(m*3.2)|0)];
-          if(vnoise(x/2+40,y/9)>0.82||vnoise(x/9,y/2+40)>0.82) c=[118,92,70]}                        // ruts
+/* ---------- The field (part of 7): ground, small scenery, paths and shadows ----------
+   Decoration only. The match never reads any of this and it never touches G.rand: every choice comes from fhash and the
+   noise table, both made from G.seed, and from what the match state already holds (terrain, buildings, what the player
+   has seen). So the same match, or a resumed one, always shows the same ground.
+   Everything that lies flat is painted once, at half resolution, into terrainCv. When a tree falls or a building is
+   finished, seen or lost, only the tiles it touches are painted again, a few per frame (fieldTick).
+   LOOK holds one row per map: change a colour or a weight here and nowhere else. */
+const LOOK={
+  // grass: four tones, dark to light. patch: a second grass in drifts. litter: ground under and round trees. dirt: three tones. rock: ridge tops
+  // flowers: petal colours. dec: weights in the open. wood: weights near trees. stone: weights near rock. dense: how much of it
+  wildwood:{grass:['#3f7a30','#4f8d30','#61a032','#7ab33e'],patch:['#5d8f34','#74a43a','#8cb644','#a5c65a'],patchAt:.6,litter:['#335f30','#3e6e32','#4a7c34','#5a8a3a'],dirt:['#8b6c52','#ad8f6c','#c6ab82'],
+    flowers:['#ffe27a','#f3a0c0','#ffffff','#b9a0f0'],dec:{tuft1:5,tuft2:5,tuft3:2,flower:7,flowers:4,clover:3,shrub:1.2,pebble:1},wood:{fern:3,shrub:3,shroom:1.3,log:.35,tuft2:4,flower:2,stump:.3},stone:{pebble:4,tuft1:3,scree:2},dense:1,
+    trees:[['oak',['#9cc24a','#6fa32c','#47801f','#2b5a2c']],['oak',['#86b43c','#5b9428','#3c7326','#264f2a']],['pine',['#5aa866','#357f55','#285f48','#1c4038']],['birch',['#c9d465','#9dbb3e','#6f9630','#4a6e2c']],['bush',['#a4c452','#75a634','#4c8426','#2f5d2a']]]},
+  divide:{grass:['#356a4a','#437c49','#548e48','#6ba352'],patch:['#4b6f50','#5a7f51','#6d9055','#83a25f'],patchAt:.55,litter:['#36543c','#42633f','#4f7141','#608048'],dirt:['#75604e','#957d62','#b0987a'],
+    flowers:['#dfe9ff','#8fc0f0','#ffe27a'],dec:{tuft1:5,tuft2:5,tuft3:4,flower:2,clover:2,reed:2,shrub:.8,pebble:1},wood:{reed:7,puddle:2.2,fern:3,tuft3:4,shroom:.8,log:.5},stone:{pebble:4,reed:2,scree:2},dense:1.05,
+    trees:[['willow',['#8fb85a','#64973f','#437536','#2a5232']],['oak',['#6fa552','#4a8440','#336437','#224732']],['pine',['#4f9a70','#2f7259','#24564c','#193a38']],['willow',['#7fab5a','#578a42','#3b6a38','#264a32']],['bush',['#88b25c','#5f9040','#407034','#2a5030']]]},
+  crags:{grass:['#6f7a4a','#7f8a50','#929a5a','#a8ac6a'],patch:['#8f845a','#a39664','#b5a872','#c7ba84'],patchAt:.5,litter:['#5f6844','#6d764a','#7c8450','#8e945c'],dirt:['#786a5e','#968676','#b0a18e'],
+    flowers:['#e8c04a','#f0e0c0'],dec:{dry1:6,dry2:6,tuft1:2,pebble:4,scree:1.2,flower:.8,thistle:1},wood:{dry2:4,shrub:2,log:.8,pebble:2,stump:.6},stone:{scree:7,pebble:6,dry1:3},dense:.95,
+    trees:[['pine',['#93a45c','#6b8048','#4e633e','#354634']],['bush',['#a8ac5e','#808a46','#5e6a3a','#424e32']],['pine',['#7f9a62','#5a784c','#425c40','#2d4034']],['oak',['#aab05a','#828e42','#606e38','#444f30']],['bush',['#b4a85c','#8c8846','#68683a','#4a4c32']]]},
+  deepwood:{grass:['#24523a','#2d613a','#38703b','#478243'],patch:['#3f6a34','#4d7b38','#5e8c3e','#729c48'],patchAt:.52,litter:['#26402f','#2f4c33','#3a5836','#48663c'],dirt:['#5f4c3c','#7a634c','#94795c'],
+    flowers:['#cfe6ff','#e6c8f5'],dec:{fern:5,tuft2:5,tuft3:4,shroom:.9,clover:3,flower:1.5,shrub:1.5,moss:2,log:.12},wood:{fern:9,shroom:1.8,moss:4,log:.45,shrub:2,stump:.6},stone:{moss:4,pebble:3},dense:1.2,
+    trees:[['pine',['#4c9468','#2c6b50','#205042','#163530']],['pine',['#5f9e5c','#3a7648','#295a3e','#1b3e32']],['oak',['#5c9248','#3c7038','#2a5532','#1c3c2c']],['pine',['#3f8468','#265f52','#1c4844','#133032']],['bush',['#6a9c4c','#46783a','#315a32','#20402c']]]},
+  road:{grass:['#4c7c34','#5e8f38','#72a13e','#8ab34c'],patch:['#7c8c44','#91a04e','#a7b25c','#bcc470'],patchAt:.58,litter:['#3b5f32','#476e34','#547c38','#668a40'],dirt:['#8b6c52','#ad8f6c','#c6ab82'],
+    flowers:['#ffe27a','#ffffff','#e88a6a'],dec:{tuft1:5,tuft2:5,tuft3:3,flower:4,clover:2,pebble:2,dry2:1.5,shrub:.6},wood:{fern:2,shrub:3,tuft2:4,shroom:1,log:.6,stump:.5},stone:{pebble:4,scree:3,tuft2:4,dry1:2},dense:.95,
+    trees:[['oak',['#93ba46','#689a2e','#457822','#2a552a']],['pine',['#58a062','#347850','#275a46','#1b3c36']],['oak',['#a8be50','#7c9e36','#567c2a','#36592a']],['bush',['#9cbc4e','#709e34','#4a7c28','#2e582a']],['pine',['#6ba85a','#428048','#2f6040','#204234']]]},
+  proving:{grass:['#437c38','#528d38','#639e3a','#7ab046'],patch:['#4b8846','#5c994a','#6eaa4e','#86bb5a'],patchAt:.62,litter:['#3f7436','#4b8238','#58903a','#689c42'],dirt:['#8b6c52','#ad8f6c','#c6ab82'],
+    grass2:['#67803a','#79913e','#8ca246','#a1b254'],patch2:['#7a8a44','#8c9a4a','#9fac54','#b2bc64'],
+    flowers:['#ffe27a','#ffffff'],dec:{tuft1:6,tuft2:3,flower:2,clover:3},wood:{tuft1:1},stone:{tuft1:1},dense:.8,trees:[['oak',['#9cc24a','#6fa32c','#47801f','#2b5a2c']]]}
+};
+const LOOK_KEYS=['grass','patch','litter','dirt','grass2','patch2'];
+const C32=h=>(255<<24|parseInt(h.slice(5,7),16)<<16|parseInt(h.slice(3,5),16)<<8|parseInt(h.slice(1,3),16))>>>0;
+// Small scenery, one character per pixel. No dark outline and nothing taller than eight pixels, so it never looks like a tree
+// (26 tall) or a boulder, both of which are outlined. l m d: light, mid and dark leaf; f: a petal; the rest are in DEC_PAL.
+const DEC={
+  tuft1:[['l.l','mdm']],
+  tuft2:[['l..l.','.lm.l','.mdm.'],['.l.l.','l.m.l','.mdm.']],
+  tuft3:[['..l..','l.l.l','.ll.m','.mmd.','..d..'],['l...l','.l.l.','.lml.','.mmd.']],
+  dry1:[['h.h','kjk']],
+  dry2:[['h..h.','.h.h.','.jhj.','..k..'],['.h..h','h.h.j','.jkj.']],
+  thistle:[['.V.','.v.','m.m','.d.']],
+  flower:[['f','d'],['.f.','fYf','.d.']],
+  flowers:[['f...f','d.f.d','..d..'],['.f..f.','.d.fd.','f..d..','d.....']],
+  clover:[['l.m.l.','m.lm.m','.m..l.'],['.l.l','m.m.','.l.m']],
+  shrub:[['..lll..','.lllmm.','llmmmmd','lmmmmdd','.ddddd.'],['.ll..l..','lllmlmm.','lmmmmmmd','.mmddmdd','..dddd..']],
+  fern:[['l...l...l','.l..l..l.','..lmlml..','l.mmmmm.l','.lmmdmml.','...ddd...'],['.l...l.','l.l.l.l','.lmmml.','..mdm..']],
+  moss:[['.gggg.','ggGggg','.gGGg.'],['ggg.','gGgg']],
+  shroom:[['.R.','RWR','.E.'],['.R...','RWR.R','.E.rE'],['nn.','.En','..E']],
+  pebble:[['s..','ts.','.ut'],['.s..s','tu.tu'],['st','uu']],
+  scree:[['.ss...s.','sttu.stu','tuu.s.uu','..u.tu..'],['s..ss..','tu.sttu','.s.tuu.']],
+  log:[['.bggbbbGg..','ebcbcbbbcbE','.ccckcccck.'],['..bbbgG..','.bcbbbcbE','.kccckcce']],
+  stump:[['.EEe..','EebeE.','kbbbck','kbcbck','.kckk.']],
+  reed:[['.B...B.','.B.B.B.','lB.B.l.','.l.l.lm','.lmllm.','.lmlmm.','..mmd..'],['..B..B..B','B.B.lB..B','B.l.lB.lB','l.lml.ml.','.lmlmlml.','..mmmdm..'],['B..','B.B','l.B','lml','.md']],
+  puddle:[['..ppppp..','.pqqqppp.','ppqpppppo','.ooooooo.']],
+  milestone:[['.sss.','sttuu','stkuu','sttuu','sktuu','.uuu.']],
+  chip:[['e..b.','.b..e']]
+};
+const DEC_PAL={h:'#d9c98a',j:'#b8a566',k:'#6a5a3c',V:'#b06ad0',v:'#8a4aa8',Y:'#ffd257',g:'#6f9c44',G:'#567f38',R:'#d8543e',r:'#d8543e',W:'#ffffff',E:'#e6d3ac',n:'#b98a5a',s:'#c4bca8',t:'#a0968a',u:'#787066',
+  b:'#83694c',c:'#69523b',e:'#c9ab7e',B:'#6b4630',p:'#4f7f95',q:'#8fbccb',o:'#3b5f6e'};
+const FM=6, FMB=12, FMT=28;                          // art pixels painted outside the map: sides, below, and above the Gauntlet's board
+let FD=null;                                         // what the painter knows about the current map (fieldPrep)
+const NT=new Float32Array(65536); let ntSeed=null;
+function fhash(x,y){let h=Math.imul((x|0)+(FD?FD.seed:0)|0,0x27d4eb2d)^Math.imul((y|0)+7,0x165667b1);h=Math.imul(h^h>>>15,0x85ebca6b);h=Math.imul(h^h>>>13,0xc2b2ae35);return((h^h>>>16)>>>0)/4294967296}
+function ntFill(seed){if(ntSeed===seed)return;ntSeed=seed;const r=rng(seed^0x5ce9e);for(let i=0;i<65536;i++)NT[i]=r()}      // its own generator, never the match's
+// one row of smooth noise at a time: about ten times cheaper than asking for each pixel
+function nrow(out,n,x0,y,fx,fy,ox,oy){
+  const yy=y*fy+oy, yi=Math.floor(yy); let ty=yy-yi; ty=ty*ty*(3-2*ty); const r0=(yi&255)<<8, r1=((yi+1)&255)<<8; let last=NaN,L=0,D=0;
+  for(let i=0;i<n;i++){const xx=(x0+i)*fx+ox, xi=Math.floor(xx);
+    if(xi!==last){last=xi;const a=xi&255,b=(xi+1)&255,l=NT[r0|a]+(NT[r1|a]-NT[r0|a])*ty,r=NT[r0|b]+(NT[r1|b]-NT[r0|b])*ty;L=l;D=r-l}
+    const t=xx-xi; out[i]=L+D*t*t*(3-2*t)}
+}
+const vn=(x,y)=>{const o=vn.o;nrow(o,1,0,0,0,0,x,y);return o[0]};vn.o=new Float32Array(1);
+// The ground as the map was made, before anything was felled: a felled tree leaves a stump, and the rest of the ground never moves.
+function firstTerrain(){
+  if(G.cards||G.wb) return G.terrain.slice();        // nobody chops there
+  const keep=G; G={seed:keep.seed,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),ents:[],byId:new Map(),nextId:1};
+  try{({divide:genDivide,crags:genCrags,deepwood:genDeepwood,road:genRoad}[keep.map]||genMap)(keep.seed);return G.terrain}finally{G=keep}
+}
+const TD_ROADLINE=[[63,6],[50,6],[50,37],[36,37],[36,6],[21,6],[21,21],[8,21]];      // the middle of the road genRoad cuts
+function fieldPrep(){
+  const name=G.cards?'proving':LOOK[G.map]?G.map:'wildwood', L=LOOK[name], t0=firstTerrain(), P={};
+  for(const k of LOOK_KEYS) if(L[k]) P[k]=Uint32Array.from(L[k],C32);
+  FD={G,seed:G.seed,name,L,P,t0,cliffs:!!(MAPS[G.map]&&MAPS[G.map].cliffs),spots:[],spotAt:new Map(),lines:[],lineAt:new Map(),paths:[],blds:[],bldAt:new Map(),key:new Int32Array(N),
+      trees:null,sig:'',ver:-1,dirty:[],inDirty:new Uint8Array(N),nearTree:new Uint8Array(N),nearRock:new Uint8Array(N),props:[],propAt:new Map(),pal:{}};
+  ntFill(G.seed);
+  for(const k in DEC_PAL) FD.pal[k]=C32(DEC_PAL[k]);
+  // steps to the nearest tree and rock, counted to 4
+  for(const [out,kind] of [[FD.nearTree,TREE],[FD.nearRock,ROCK]]){
+    for(let i=0;i<N;i++) out[i]=t0[i]===kind?0:4;
+    for(let i=0;i<N;i++){const x=i%MW; if(x) out[i]=Math.min(out[i],out[i-1]+1); if(i>=MW) out[i]=Math.min(out[i],out[i-MW]+1)}
+    for(let i=N-1;i>=0;i--){const x=i%MW; if(x<MW-1) out[i]=Math.min(out[i],out[i+1]+1); if(i<N-MW) out[i]=Math.min(out[i],out[i+MW]+1)}
+  }
+  const put=(map,o,x0,y0,x1,y1)=>{for(let y=Math.max(0,y0>>4);y<=Math.min(MH-1,y1>>4);y++)for(let x=Math.max(0,x0>>4);x<=Math.min(MW-1,x1>>4);x++){const i=y*MW+x,l=map.get(i);l?l.push(o):map.set(i,[o])}};
+  FD.put=put;
+  for(const e of G.ents) if(e.type==='keep'||e.kind==='mine'){const s={x:e.x/2,y:e.y/2+(e.kind==='mine'?2:6),r:e.kind==='mine'?27:G.cards?40:58}; FD.spots.push(s); put(FD.spotAt,s,s.x-s.r*1.5,s.y-s.r*1.5,s.x+s.r*1.5,s.y+s.r*1.5)}
+  const line=(pts,r)=>{for(let k=0;k<pts.length-1;k++){const [ax,ay]=pts[k],[bx,by]=pts[k+1],o={ax,ay,bx,by,r};FD.lines.push(o);put(FD.lineAt,o,Math.min(ax,bx)-r*1.4,Math.min(ay,by)-r*1.4,Math.max(ax,bx)+r*1.4,Math.max(ay,by)+r*1.4)}};
+  if(G.td) line(TD_ROADLINE.map(([x,y])=>[x*16+8+(x===63?40:0),y*16+8]),24);
+  if(G.cards) boardRoads(line);
+  if(G.cards) boardProps();
+  FD.trees=new Uint8Array(N); for(let i=0;i<N;i++) FD.trees[i]=G.terrain[i]===TREE?1:0; FD.ver=G.treeVer;
+  fieldTrees(); fieldState(true);
+}
+// The Gauntlet: a road from each open bridge past the tower to the Keep, on both halves
+function boardRoads(line){
+  const W=MW*16, H=MH*16, y0=(PG.river[1]+1)*16, ky=26*16+10, R=G.cards.rules;
+  PG.bridges.forEach(([a,b],i)=>{if(R&&R.oneBridge===i) return; const x=(a+b+1)*8, s=x<W/2?1:-1, pts=[[x,y0-18],[x,y0+92],[x+s*10,y0+118],[x+s*34,ky-16],[W/2-s*4,ky]];
+    line(pts,13); line(pts.map(([px,py])=>[px,H-py]),13)});
+}
+function boardProps(){
+  const R=G.cards.rules, open=PG.bridges.filter((b,i)=>!(R&&R.oneBridge===i)), add=(k,x,y)=>{const d=DEC[k],v=(fhash(x,y)*d.length)|0,o={d:d[v],x,y};FD.props.push(o);FD.put(FD.propAt,o,x-12,y-10,x+12,y+4)};
+  for(const side of [0,1]) for(let x=2;x<MW*16-4;x+=5){                                  // reeds along both banks, thick and thin, never at a bridge
+    if(open.some(([a,b])=>x>a*16-9&&x<(b+1)*16+6)||vn(x/17,side*9+3)<.36||fhash(x,side+40)<.2) continue;
+    add('reed',x,side?(PG.river[1]+1)*16+3+((fhash(x,side)*4)|0):PG.river[0]*16-1-((fhash(x,side)*3)|0));
+  }
+}
+/* Worn paths, worked out from the buildings that stand: one flood over the ground from each Keep's door, then a trail back from
+   every finished building and nearby mine. Red's buildings count only once the player has seen them. */
+function fieldPaths(blds){
+  const out=[]; if(G.cards||G.wb) return out;
+  const t0=FD.t0, solid=new Uint8Array(N), mark=e=>{for(let y=e.ty;y<e.ty+e.h;y++)for(let x=e.tx;x<e.tx+e.w;x++)solid[y*MW+x]=1};
+  const mines=G.ents.filter(e=>e.kind==='mine'); blds.forEach(mark); mines.forEach(mark);
+  const door=e=>{for(const [x,y] of [[e.tx+(e.w>>1),e.ty+e.h],[e.tx+e.w,e.ty+e.h-1],[e.tx-1,e.ty+e.h-1],[e.tx+(e.w>>1),e.ty-1]]) if(inMap(x,y)&&!solid[y*MW+x]&&t0[y*MW+x]!==ROCK) return y*MW+x; return -1};
+  const at=i=>[(i%MW)*16+8+(((fhash(i,311)-.5)*8)|0),((i/MW)|0)*16+6+(((fhash(i,733)-.5)*7)|0)];
+  for(const k of blds) if(k.type==='keep'){
+    const s=door(k); if(s<0) continue;
+    const LIM=22, dist=new Map([[s,0]]), from=new Map(), q=[[],[]]; let open=[[0,s]];
+    while(open.length){                                      // small floods: a sorted list is quick enough
+      let b=0; for(let i=1;i<open.length;i++) if(open[i][0]<open[b][0]) b=i; const [d,c]=open[b]; open[b]=open[open.length-1]; open.pop(); if(d>dist.get(c)||d>LIM) continue;
+      const cx=c%MW, cy=(c/MW)|0;
+      for(const [dx,dy,w] of DIRS){const x=cx+dx,y=cy+dy; if(!inMap(x,y)) continue; const n=y*MW+x; if(solid[n]||t0[n]===ROCK||dx&&dy&&(solid[cy*MW+x]||solid[y*MW+cx])) continue;
+        const nd=d+w*(t0[n]===TREE?5:1)*(1+fhash(n,91)*.35); if(nd<(dist.has(n)?dist.get(n):1e9)){dist.set(n,nd);from.set(n,c);open.push([nd,n])}}
+    }
+    const used=new Set([s]);
+    for(const e of [...mines.filter(m=>Math.hypot(m.x-k.x,m.y-k.y)<T*13),...blds.filter(b=>b!==k&&b.owner===k.owner)]){
+      let c=door(e); if(c<0||!dist.has(c)) continue;
+      while(!used.has(c)){used.add(c); const p=from.get(c), [ax,ay]=at(c), [bx,by]=at(p); out.push({ax,ay,bx,by,r:e.kind==='mine'?5.2:4.2}); c=p}
+    }
+  }
+  return out;
+}
+// Reads the state the ground depends on. all: take it as it is (the whole ground is about to be painted); otherwise mark the tiles that changed.
+function fieldState(all){
+  const F=FD, blds=[]; let sig='';
+  for(const e of G.ents) if(e.kind==='bld'&&e.done){const k=known(e); if(k) blds.push(k)}
+  if(fogOn()) for(const m of G.fog.mem.values()) if(!G.byId.has(m.id)&&m.done) blds.push(m);
+  for(const b of blds) sig+=b.type+b.owner+','+b.tx+','+b.ty+';';
+  if(all||sig!==F.sig){
+    F.sig=sig; F.blds=blds.map(b=>({type:b.type,owner:b.owner,tx:b.tx,ty:b.ty,w:b.w,h:b.h})); F.paths=fieldPaths(blds); F.bldAt=new Map(); F.pathAt=new Map();
+    const key=new Int32Array(N);
+    for(const o of F.paths) F.put(F.pathAt,o,Math.min(o.ax,o.bx)-9,Math.min(o.ay,o.by)-9,Math.max(o.ax,o.bx)+9,Math.max(o.ay,o.by)+9);
+    for(const o of F.blds){o.x0=o.tx*16;o.y0=o.ty*16;o.x1=o.x0+o.w*16;o.y1=o.y0+o.h*16;const s=BLD_TOP[o.type]+10;o.sx=s*.42;o.sy=s*.2;F.put(F.bldAt,o,o.x0-10,o.y0-10,o.x1+o.sx+4,o.y1+o.sy+4)}
+    for(const [i,l] of F.pathAt) for(const o of l) key[i]=key[i]+Math.imul(o.ax*31+o.ay*17+o.bx*13+o.by*7+o.r*10|0,0x9E3779B1)|0;
+    for(const [i,l] of F.bldAt) for(const o of l) key[i]=key[i]+Math.imul(o.x0*7+o.y0*3+o.w*5+BLD_TOP[o.type]|0,0x85EBCA6B)|0;
+    if(!all) for(let i=0;i<N;i++) if(key[i]!==F.key[i]) fieldDirty(i%MW,(i/MW)|0,1,1);
+    F.key=key;
+  }
+  if(F.ver!==G.treeVer){F.ver=G.treeVer; for(let i=0;i<N;i++){const t=G.terrain[i]===TREE?1:0; if(t!==F.trees[i]){F.trees[i]=t;fieldDirty(i%MW,(i/MW)|0,1,2)}}}
+}
+function fieldDirty(tx,ty,a,b){for(let y=Math.max(0,ty-1);y<=Math.min(MH-1,ty+a);y++)for(let x=Math.max(0,tx-1);x<=Math.min(MW-1,tx+b);x++){const i=y*MW+x;if(!FD.inDirty[i]){FD.inDirty[i]=1;FD.dirty.push(i)}}}
+let fieldT=0;
+function fieldTick(max){                                // from render: look for changes about four times a second, paint a few tiles a frame
+  const F=FD; if(!F||F.G!==G||!terrainCv) return;
+  if(max||++fieldT>14){fieldT=0;fieldState(false);if(!max) return}
+  if(!F.dirty.length) return;
+  const g=terrainCv.getContext('2d');
+  for(let k=max||2;k>0&&F.dirty.length;k--){const i=F.dirty.shift(); F.inDirty[i]=0; const tx=i%MW,ty=(i/MW)|0; g.putImageData(fieldPaint(tx*16,ty*16,16,16),tx*16+F.ox,ty*16+F.oy)}
+}
+const segDist=(x,y,o)=>{const dx=o.bx-o.ax,dy=o.by-o.ay,l=dx*dx+dy*dy,t=l?Math.max(0,Math.min(1,((x-o.ax)*dx+(y-o.ay)*dy)/l)):0,ex=x-o.ax-t*dx,ey=y-o.ay-t*dy;return Math.sqrt(ex*ex+ey*ey)};
+const shade32=(c,k)=>(255<<24|((c>>>16&255)*k|0)<<16|((c>>>8&255)*k|0)<<8|((c&255)*k|0))>>>0;
+const RK=['#5f544c','#7a6f64','#928777','#a89d8a','#c6bca6'].map(C32), CF=['#3a302b','#4c403a','#62544b'].map(C32), WT=['#1f4a72','#285b88','#34719f','#4a8db6','#7ab6d0','#c8e8f0'].map(C32), BK=['#4a3428','#66482f','#86623f'].map(C32), PL=['#3a231c','#5a3a2c','#8f5f45','#a87254','#bd8767'].map(C32), INK32=C32('#15100f'), KERB=['#8d8478','#aaa08f','#6e665c'].map(C32), RUT=C32('#7a5e46');
+const RA=[new Float32Array(0),0,0,0];
+// the ground of a rectangle, in art pixels of the map, as an ImageData. The same rectangle always comes out the same for the same match state.
+function fieldPaint(x0,y0,w,h){
+  const F=FD,P=F.P,t0=F.t0,W=MW*16,H=MH*16,img=new ImageData(w,h),buf=new Uint32Array(img.data.buffer),seed=F.seed,cards=!!G.cards,road=!!G.td,patchAt=F.L.patchAt;
+  if(RA[0].length<w) for(let i=0;i<4;i++) RA[i]=new Float32Array(w);
+  const [A,B,E,Q]=RA, up1=new Uint8Array(w), up2=new Uint8Array(w), cur=new Uint8Array(w), midY=(PG.river[0]+1)*16, rTop=PG.river[0]*16, rBot=(PG.river[1]+1)*16;
+  for(let y=y0-2;y<y0+h;y++){
+    nrow(A,w,x0,y,1/46,1/46,0,0);nrow(B,w,x0,y,1/10,1/8,50,0);nrow(E,w,x0,y,1/6,1/6,0,70);nrow(Q,w,x0,y,1/64,1/50,130,31);
+    const ty=y>>4, row=(y-y0)*w, vis=y>=y0, my=y<0?0:ty;
+    let ltx=-1,sp,ln,pa,bl,ti=0,terr=0;
+    for(let i=0;i<w;i++){
+      const x=x0+i, tx=x>>4;
+      if(tx!==ltx){ltx=tx;ti=my*MW+tx;terr=t0[ti];sp=F.spotAt.get(ti);ln=F.lineAt.get(ti);pa=F.pathAt.get(ti);bl=F.bldAt.get(ti)}
+      let hh=Math.imul(x+seed|0,0x27d4eb2d)^Math.imul(y+7,0x165667b1);hh=Math.imul(hh^hh>>>15,0x85ebca6b);hh^=hh>>>13;const r=(hh>>>8&65535)/65536, r2=(hh>>>24)/256;
+      const e=E[i]-.5; let c, k=0;                              // k: 0 grass, 1 worn earth, 2 anything else
+      if(terr===ROCK&&F.cliffs){                                // a ridge: its top; the face on the south side; dark at the sides
+        k=2; const lx=x&15,ly=y&15, S=my<MH-1&&t0[ti+MW]!==ROCK, NN=my>0&&t0[ti-MW]!==ROCK, WW_=tx>0&&t0[ti-1]!==ROCK, EE=tx<MW-1&&t0[ti+1]!==ROCK;
+        const m=B[i]*.55+A[i]*.2+r*.25; c=RK[Math.min(3,(m*4.4)|0)]; if(E[i]>.8&&B[i]<.55) c=RK[0];
+        if(S&&ly>=8){const s=((x>>1)*7+(E[i]*9|0))%5; c=ly===8?RK[4]:ly===15?INK32:CF[ly>12?0:s<2?1:2]; if(ly===12&&s>2) c=CF[0]}
+        else if(EE&&lx>=14) c=lx===15?INK32:CF[1]; else if(WW_&&lx<=1) c=lx===0?INK32:RK[4];
+      }else if(cards&&(terr===WATER)){                          // the river: a face of earth under the far bank, a pale shoreline, deeper in the middle
+        k=2; const d=y-rTop, b=rBot-1-y, wob=(E[i]*3)|0;
+        if(d<4+wob) c=BK[d<1?2:d<2+wob?1:0]; else if(d===4+wob) c=WT[0]; else if(b<1+(wob>>1)) c=P.dirt[0]; else if(b===1+(wob>>1)||d===5+wob&&r>.5) c=r>.35?WT[5]:WT[4];
+        else{const deep=Math.min(d-4,b)/12, m=B[i]*.5+E[i]*.3+r*.12-deep*.3; c=WT[m>.52?4:m>.4?3:m>.22?2:m>.08?1:0]}
+      }else if(cards&&y>=rTop&&y<rBot){                         // a bridge: planks, posts and rails, a shadowed side
+        k=2; const ex=PG.bridges.find(([a,b])=>tx>=a&&tx<=b), bx=x-ex[0]*16, bw=(ex[1]-ex[0]+1)*16, yy=y-rTop;
+        c=yy%5===4?PL[1]:PL[2+((Math.imul((yy/5|0)*7+3,(bx/11|0)*13+5)>>>0)%3)]; if((yy%5===0)&&r>.4) c=PL[4];
+        if(bx<4||bx>=bw-4){const q=bx<4?bx:bw-1-bx; c=q===0?INK32:q===3?PL[0]:yy%8<3?PL[4]:PL[2]; if(yy%8===3) c=PL[0]}
+      }else{
+        let f=9,rd=9;
+        if(sp) for(const s of sp){const dx=x-s.x,dy=(y-s.y)*1.25,d=Math.sqrt(dx*dx+dy*dy)/s.r; if(d<f) f=d}
+        if(pa) for(const s of pa){const d=segDist(x,y,s)/s.r; if(d<f) f=d}
+        if(bl) for(const s of bl){const dx=Math.max(s.x0-x,0,x-s.x1),dy=Math.max(s.y0+6-y,0,y-s.y1),d=Math.sqrt(dx*dx+dy*dy)/5; if(d<f) f=d}
+        if(ln) for(const s of ln){const d=segDist(x,y,s)/s.r; if(d<rd) rd=d}
+        if(road&&!G.noBuild[ti]) rd=Math.max(rd,.93);           // the roadbed keeps to the tiles that are really road
+        const fd=f+e*.6, rf=rd+e*(cards?.34:.2);
+        if(rf<1){                                               // a made road: a pale crown, two ruts, stones along the edge
+          k=1; const m=B[i]*.5+r*.5; c=P.dirt[rd<.3?(m>.35?2:1):m>.62?2:m>.25?1:0];
+          if(Math.abs(rd-.46)<.07&&A[i]*.5+B[i]*.5+r*.15>.36) c=RUT; if(rf>.8){const st=NT[(((x>>2)*37+(y/3|0)*101)&65535)]; if(st>.42) c=KERB[(y%3===2||(x&3)===3)?2:st>.75?1:0]}
+        }else if(fd<1){k=1; const m=A[i]*.35+B[i]*.4+r*.25; c=P.dirt[Math.min(2,(m*3.3)|0)]; if(r2>.985) c=F.pal.t; else if(r2<.012) c=shade32(P.dirt[0],.8)}
+        else{
+          // grass. The tile looked up is nudged by the noise, so the edge of a wood's shade or a drift is never a straight line
+          let wx=x+(e*20|0),wy=y+((B[i]-.5)*18|0); wx=wx<0?0:wx>=W?W-1:wx; wy=wy<0?0:wy>=H?H-1:wy; const wi=(wy>>4)*MW+(wx>>4), nt=F.nearTree[wi];
+          const m=A[i]*.42+B[i]*.4+r*.18, half=cards&&y<midY&&P.grass2; let pal=Q[i]*.7+B[i]*.22+E[i]*.08+(r-.5)*.08+(nt<3&&F.name!=='wildwood'?.1:0)>patchAt?(half?P.patch2:P.patch):(half?P.grass2:P.grass);
+          if(nt===0||nt===1&&r2<.5) pal=P.litter; let q=Math.min(3,Math.max(0,(m*4.6-.3)|0));
+          const bh=NT[((x*197+(y>>1)*5639)&65535)]; if(bh>.955) q=(y&1)?Math.max(0,q-1):Math.min(3,q+1);        // blades of grass, two pixels tall
+          if(!F.cliffs&&F.nearRock[wi]===0&&r<.55) c=F.pal[r2<.5?'t':'u']; else c=pal[q];
+          if(Math.min(fd,rf+.12)<1.3&&r>.42) c=r2<.4?P.patch[3]:r2<.7?P.dirt[1]:c;                               // the worn fringe
+        }
+      }
+      cur[i]=k;
+      if(vis){
+        if(k===1&&up1[i]===0) c=shade32(P.dirt[0],.62); else if(k===1&&up2[i]===0) c=shade32(P.dirt[0],.84);        // earth lies lower than the grass: a dark lip on its far side
+        else if(k===0&&up1[i]===1) c=P.patch[3];                                                                     // and a lit one on the near side
+        buf[row+i]=c;
       }
     }
-    if(cliffs){                                     // ridges as raised rock: stone top, lit rim, dark outline, cliff face and shadow on the south side
-      const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15,rk=(dx,dy)=>{const nx=tx+dx,ny=ty+dy;return !inMap(nx,ny)||G.terrain[idx(nx,ny)]===ROCK};
-      if(G.terrain[idx(tx,ty)]===ROCK){
-        const m=vnoise(x/5,y/5)*0.6+hash(x,y)*0.4;
-        c=[[112,99,88],[134,124,109],[152,143,125],[173,165,148]][Math.min(3,(m*4.2)|0)];
-        if(vnoise(x/3+30,y/8+11)>0.8) c=[96,84,76];                                   // cracks
-        if(!rk(0,-1)&&ly<=2) c=[201,194,176];                                         // lit rim on the top edge
-        if(!rk(0,1)&&ly>=10) c=ly>=15?[21,16,15]:[86,74,66];                          // cliff face on the south side
-        if(lx===0&&!rk(-1,0)||lx===15&&!rk(1,0)||ly===0&&!rk(0,-1)) c=[21,16,15];     // outline
-      }else if(ty>0&&rk(0,-1)&&ly<4) c=[c[0]*0.62|0,c[1]*0.62|0,c[2]*0.62|0];          // shadow cast on the grass below a ridge
-    }
-    if(G.cards){                                    // the card board's river, with a plank bridge in each lane
-      const tx=x>>4,ty=y>>4,lx=x&15,ly=y&15;
-      if(G.terrain[idx(tx,ty)]===WATER){const m=vnoise(x/9+G.time,y/4)*0.6+hash(x,y)*0.15;
-        c=m>0.62?[110,178,210]:m>0.45?[62,128,170]:[44,100,146];
-        if(ty===PG.river[0]&&ly<2||ty===PG.river[1]&&ly>13) c=[33,62,82]}
-      else if(ty>=PG.river[0]&&ty<=PG.river[1]){
-        const ex=PG.bridges.find(([a,b])=>tx>=a&&tx<=b), x0=ex[0]*16, x1=(ex[1]+1)*16-1;
-        c=(y%6===0)?[74,47,36]:(x===x0||x===x1||x===x0+1||x===x1-1)?[58,35,28]:hash(x>>1,y)>0.5?[158,99,75]:[185,119,90]}
-    }
-    const i=(y*AW+x)*4;px[i]=c[0];px[i+1]=c[1];px[i+2]=c[2];px[i+3]=255;
+    up2.set(up1);up1.set(cur);
   }
-  g.putImageData(img,0,0);
-  const P=(col,x,y,w=1,h=1)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
-  for(let ty=0;ty<MH;ty++) for(let tx=0;tx<MW;tx++) if(G.terrain[idx(tx,ty)]===ROCK){
-    if(cliffs){                                     // on a ridge, only a few loose boulders of different sizes
-      const h=hash(tx*5+3,ty*9+1); if(h>0.32) continue;
-      const r=3+h*8, ox=((hash(tx,ty+77)-.5)*8)|0, oy=((hash(ty,tx+55)-.5)*6)|0;
-      blob(P,tx*16+8+ox,ty*16+7+oy,r,r*0.8,ROCKP,tx*7+ty); continue;
-    }
-    g.fillStyle='rgba(0,0,0,.22)';g.fillRect(tx*16+2,ty*16+12,13,3);
-    blob(P,tx*16+8,ty*16+8,6.5,5.5,ROCKP,tx*7+ty);
+  fieldStamps(buf,x0,y0,w,h); fieldShade(buf,x0,y0,w,h);
+  return img;
+}
+// small scenery: which piece, if any, each tile of open ground holds. Near a base, a mine or a path there is none.
+function stampsOf(tx,ty,put){
+  const F=FD,i=ty*MW+tx,t=F.t0[i],L=F.L,cx=tx*16+8,cy=ty*16+9; if(t===WATER) return;
+  if(F.cliffs&&t===ROCK){if(fhash(i,7)<.4&&ty<MH-1&&F.t0[i+MW]===ROCK) put(fhash(i,8)<.7?'scree':'pebble',cx+((fhash(i,9)-.5)*8|0),cy); return}
+  if(t===TREE){if(G.terrain[i]===TREE) return; put('stump',treeX(tx,ty)+12,treeY(tx,ty)+27); if(fhash(i,17)>.4) put('chip',cx+((fhash(i,18)-.5)*10|0),cy+5); return}
+  if(G.noBuild&&G.noBuild[i]){if(F.name==='road'&&fhash(i,5)>.8){const e=[[-1,0],[1,0],[0,-1],[0,1]].find(([a,b])=>inMap(tx+a,ty+b)&&!G.noBuild[i+a+b*MW]&&F.t0[i+a+b*MW]!==ROCK); if(e) put('tuft2',cx+e[0]*7,cy+e[1]*6)} return}
+  if(G.cards&&ty>=PG.river[0]&&ty<=PG.river[1]) return;
+  let away=1.6; const l=F.spotAt.get(i); if(l) for(const s of l) away=Math.min(away,Math.hypot(cx-s.x,(cy-s.y)*1.25)/s.r-1.02); if(away<=0) return;
+  if(F.bldAt.has(i)&&F.bldAt.get(i).some(b=>cx>b.x0-10&&cx<b.x1+10&&cy>b.y0-6&&cy<b.y1+10)) return;
+  const nt=F.nearTree[i], nr=t===ROCK?0:F.nearRock[i], W=nt<=1?L.wood:nr<=1?L.stone:L.dec, d=L.dense*(.25+vn(tx/4.3+9,ty/3.7)*1.5)*Math.min(1,.35+away)*(nt<=1||nr<=1?1.25:1);
+  let sum=0; for(const k in W) sum+=W[k];
+  for(let n=0,m=(d*2.3+fhash(i,3)*1.2)|0;n<m;n++){
+    let q=fhash(i*3+n,29)*sum, kind=''; for(const k in W){kind=k;q-=W[k];if(q<0)break}
+    const x=tx*16+2+((fhash(i*5+n,41)*12)|0), y=ty*16+5+((fhash(i*7+n,43)*10)|0); let near=false;
+    const pa=F.pathAt.get(i), ln=F.lineAt.get(i); if(pa) for(const s of pa) if(segDist(x,y-1,s)<s.r+3){near=true;break} if(!near&&ln) for(const s of ln) if(segDist(x,y-1,s)<s.r+4){near=true;break}
+    if(!near) put(kind,x,y);
   }
+  if(F.name==='road'&&fhash(i,61)>.86&&[-1,1].some(a=>inMap(tx+a,ty)&&G.noBuild[i+a])) put('milestone',cx,cy);
+}
+function fieldStamps(buf,x0,y0,w,h){
+  const F=FD,G4=F.P.grass,leaf=[F.P.patch[3],F.P.grass[3],F.P.litter[0]],fl=F.L.flowers;
+  const draw=(d,x,y,col)=>{const dw=d[0].length,dh=d.length,ax=x-(dw>>1)-x0,ay=y-dh+1-y0; if(ax>=w||ay>=h||ax+dw<0||ay+dh<0) return;
+    for(let j=0;j<dh;j++){const yy=ay+j; if(yy<0||yy>=h) continue; const s=d[j]; for(let i=0;i<dw;i++){const ch=s[i],xx=ax+i; if(ch==='.'||xx<0||xx>=w) continue;
+      buf[yy*w+xx]=ch==='l'?leaf[0]:ch==='m'?leaf[1]:ch==='d'?leaf[2]:ch==='f'?col:F.pal[ch]}}
+    const yy=ay+dh; if(dw>2&&yy>=0&&yy<h) for(let i=1;i<=dw;i++){const xx=ax+i; if(xx>=0&&xx<w&&d[dh-1][Math.min(dw-1,i-1)]!=='.') buf[yy*w+xx]=shade32(buf[yy*w+xx],.72)}};       // one row of shade at its foot
+  const put=(k,x,y)=>{const V=DEC[k];draw(V[(fhash(x*3,y*5)*V.length)|0],x,y,C32(fl[(vn(x/40+3,y/40)*fl.length*1.3+fhash(x,y)*.6|0)%fl.length]))};
+  const tx0=Math.max(0,(x0>>4)-1),tx1=Math.min(MW-1,(x0+w-1>>4)+1),ty0=Math.max(0,(y0>>4)-1),ty1=Math.min(MH-1,(y0+h-1>>4)+1);
+  for(let ty=ty0;ty<=ty1;ty++) for(let tx=tx0;tx<=tx1;tx++) stampsOf(tx,ty,put);
+  if(F.props.length){const seen=new Set();for(let ty=ty0;ty<=ty1;ty++)for(let tx=tx0;tx<=tx1;tx++){const l=F.propAt.get(ty*MW+tx);if(l)for(const o of l)seen.add(o)} for(const o of F.props)if(seen.has(o))draw(o.d,o.x,o.y,0)}
+}
+// every shadow falls the same way, right and a little down, and lies on the ground once however many overlap
+function fieldShade(buf,x0,y0,w,h){
+  const F=FD,m=new Uint8Array(w*h), oval=(cx,cy,rx,ry)=>{for(let y=Math.max(0,Math.ceil(cy-ry)-y0);y<=Math.min(h-1,Math.floor(cy+ry)-y0);y++){const k=(y+y0-cy)/ry,s=rx*Math.sqrt(Math.max(0,1-k*k));for(let x=Math.max(0,Math.ceil(cx-s)-x0);x<=Math.min(w-1,Math.floor(cx+s)-x0);x++)m[y*w+x]=1}};
+  const tx0=Math.max(0,(x0>>4)-3),tx1=Math.min(MW-1,(x0+w-1>>4)+1),ty0=Math.max(0,(y0>>4)-2),ty1=Math.min(MH-1,(y0+h-1>>4)+1), rock=(x,y)=>inMap(x,y)&&F.t0[y*MW+x]===ROCK;
+  for(let ty=ty0;ty<=ty1;ty++) for(let tx=tx0;tx<=tx1;tx++){const i=ty*MW+tx,t=G.terrain[i];
+    if(t===TREE){const x=treeX(tx,ty)+11,y=treeY(tx,ty)+26;oval(x+5,y,11,4)}
+    else if(t===ROCK&&!F.cliffs) oval(tx*16+11,ty*16+14,9,3);
+    else if(F.cliffs&&t!==ROCK){const a=rock(tx,ty-1),b=rock(tx-1,ty),c=rock(tx-1,ty-1); if(a||b||c) for(let y=Math.max(0,ty*16-y0);y<Math.min(h,ty*16+16-y0);y++)for(let x=Math.max(0,tx*16-x0);x<Math.min(w,tx*16+16-x0);x++){const lx=x+x0&15,ly=y+y0&15; if(a&&ly<6&&(lx>=ly||b||c)||b&&lx<7&&(ly>=lx-2||a||c)||c&&lx+ly*1.6<8)m[y*w+x]=1}}
+  }
+  for(const e of G.ents) if(e.kind==='mine') oval(e.x/2+5,e.y/2+12,18,6);
+  const seen=new Set(); for(let ty=Math.max(0,y0>>4);ty<=Math.min(MH-1,y0+h-1>>4);ty++) for(let tx=Math.max(0,x0>>4);tx<=Math.min(MW-1,x0+w-1>>4);tx++){const l=F.bldAt.get(ty*MW+tx);if(l)for(const b of l)seen.add(b)}
+  for(const b of seen){                                         // a building's footprint, swept along the light
+    for(let y=Math.max(0,b.y0-y0|0);y<Math.min(h,b.y1+b.sy-y0);y++)for(let x=Math.max(0,b.x0-x0|0);x<Math.min(w,b.x1+b.sx-x0);x++){
+      const px=x+x0,py=y+y0,lo=Math.max(0,(px-b.x1+2)/b.sx,(py-b.y1+2)/b.sy),hi=Math.min(1,(px-b.x0-2)/b.sx,(py-b.y0-b.h*8)/b.sy); if(lo<=hi) m[y*w+x]=1}}
+  for(let i=0;i<m.length;i++) if(m[i]){const c=buf[i];buf[i]=(255<<24|((c>>>16&255)*.72|0)<<16|((c>>>8&255)*.64|0)<<8|((c&255)*.58|0))>>>0}
+}
+function buildTerrain(){
+  fieldPrep(); const F=FD, cards=!!G.cards, top=cards?FMT:FM;
+  AW=WW/2;AH=WH/2;F.ox=FM;F.oy=top;terrainCv=document.createElement('canvas');terrainCv.width=AW+FM*2;terrainCv.height=AH+top+FMB;
+  const g=terrainCv.getContext('2d'); g.putImageData(fieldPaint(0,0,AW,AH),FM,top);
+  fieldRim(g,top);
+}
+// what shows round the map: the ground ends in a cut bank along the bottom and dark sides. The Gauntlet's board has a wall, fences and banners.
+function fieldRim(g,top){
+  const F=FD,P=(c,x,y,w,h)=>{g.fillStyle=c;g.fillRect(x+FM,y+top,w,h)},stone=x=>F.cliffs&&F.t0[(MH-1)*MW+(x>>4)]===ROCK;
+  for(let x=0;x<AW;x++){const s=stone(x),d=2+(vn(x/5,3)*3|0), c=s?['#6d6258','#4c423c','#332c28']:['#6a4a34','#4e3628','#33241c'];
+    P(s?'#8f8474':F.L.litter[1],x,AH,1,d);P(c[0],x,AH+d,1,3);P(c[1],x,AH+d+3,1,2+(fhash(x>>1,9)*2|0));P(c[2],x,AH+8,1,FMB-9);if(fhash(x,77)>.93)P(s?'#8f8474':'#8b6a4c',x,AH+d+1+(fhash(x,78)*4|0),2,1)}
+  if(!G.cards){for(let y=0;y<AH;y+=1){P('#2a231c',-2,y,2,1);P('#2a231c',AW,y,2,1)} P(F.L.litter[0],-2,-2,AW+4,2);P('#1c2018',-2,-3,AW+4,1);return}
+  // the Gauntlet: a stone wall behind the red Keep, fences down both sides with posts in each side's colour
+  P('#15100f',-FM,-15,AW+FM*2,15);
+  for(let x=-FM;x<AW+FM;x+=8){P('#ad906e',x,-14,7,4);P('#d7c39a',x,-14,7,1);P('#896b52',x+4,-9,7,4);P('#ad906e',x+4,-9,7,1);P('#896b52',x,-4,7,3);P('#ad906e',x,-4,7,1)}
+  for(let x=-FM;x<AW+FM;x+=12){P('#15100f',x-1,-20,8,6);P('#ad906e',x,-19,6,5);P('#d7c39a',x,-19,6,1)}
+  P(F.L.litter[0],0,-1,AW,1);
+  const mid=(PG.river[0]+1)*16;
+  for(const x of [-5,AW+1]){P('#3a231c',x,0,4,AH);for(let y=0;y<AH;y+=2)P(y%6?'#7b4c3f':'#9e634b',x+1,y,2,1);
+    for(let y=6;y<AH;y+=24){const c=TEAM[y<mid?1:0];P('#15100f',x-1,y-5,6,9);P('#b9775a',x,y-4,4,7);P(c.body,x,y-4,4,2);P(c.hi,x,y-4,2,1)}}
+  for(const [o,ys] of [[1,[-22]]]) for(const y of ys) for(const x of [22,64,AW-68,AW-26]){const c=TEAM[o];P('#15100f',x-1,y-1,8,20);P(c.body,x,y,6,17);P(c.hi,x,y,1,17);P(c.roof,x+4,y,2,17);P('#ffe08a',x+2,y+5,2,3);P('#15100f',x+2,y+16,2,3)}
+  for(const x of [6,AW-12]){const c=TEAM[0];P('#15100f',x-1,AH+1,8,11);P(c.body,x,AH+2,6,8);P(c.hi,x,AH+2,1,8);P('#ffe08a',x+2,AH+4,2,2)}
 }
 function resize(){
   dpr=Math.min(2,window.devicePixelRatio||1);vw=cv.clientWidth||window.innerWidth;vh=cv.clientHeight||window.innerHeight;
@@ -2189,7 +2465,7 @@ function drawToken(u,im,R,selected){
   }else if(act.a==='attack'){ang=swingAng(act.p);lean=act.p<0.18?3:0}
   const bob=walk?Math.abs(Math.sin(t*11))*2:act.a==='idle'?Math.sin(t*2.4)*0.6:0;
   // ground: shadow, team ring, selection
-  ctx.fillStyle='rgba(0,0,0,.32)';ctx.beginPath();ctx.ellipse(x,fy+1,pw*0.42,pw*0.17,0,0,7);ctx.fill();
+  ctx.fillStyle='rgba(12,16,30,.36)';{const w=pw*0.5,q=x+pw*0.2;ctx.fillRect(q-w*.66,fy-2,w*1.32,2);ctx.fillRect(q-w,fy,w*2,4);ctx.fillRect(q-w*.66,fy+4,w*1.32,2)}      // in pixel steps, falling right like every other shadow
   ctx.strokeStyle=c.body;ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,fy+1,pw*0.46,pw*0.19,0,0,7);ctx.stroke();
   if(hero){ctx.strokeStyle='#f1c453';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,fy+1,pw*0.56,pw*0.24,0,0,7);ctx.stroke()}
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,fy+1,pw*0.66,pw*0.29,0,0,7);ctx.stroke()}
@@ -2249,7 +2525,7 @@ function drawUnitInner(u,selected){
   const sp=unitSprite(u); if(sp){drawToken(u,sp,0,selected);return}
   if(SPR[u.type]){drawToken(u,SPR[u.type],u.r+4,selected);return}
   const d=UNIT[u.type], c=TEAM[u.owner], r=u.r, cls=d.cls||u.type;
-  ctx.fillStyle='rgba(0,0,0,.3)';ctx.beginPath();ctx.ellipse(u.x,u.y+r*0.75,r*0.95,r*0.42,0,0,7);ctx.fill();
+  ctx.fillStyle='rgba(12,16,30,.34)';ctx.beginPath();ctx.ellipse(u.x+r*0.4,u.y+r*0.8,r*1.15,r*0.42,0,0,7);ctx.fill();
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(u.x,u.y+r*0.6,r+5,(r+5)*0.55,0,0,7);ctx.stroke()}
   if(d.hero){ctx.strokeStyle='#f1c453';ctx.lineWidth=3;ctx.beginPath();ctx.arc(u.x,u.y,r+2.5,0,7);ctx.stroke()}
   ctx.fillStyle=c.body;ctx.strokeStyle=c.edge;ctx.lineWidth=2;ctx.beginPath();
@@ -2269,7 +2545,7 @@ function drawUnitInner(u,selected){
 }
 function drawBuilding(b,selected){
   const c=TEAM[b.owner], x=b.tx*T, y=b.ty*T, w=b.w*T, h=b.h*T, sp=bldSprite(b.type,b.owner), top=BLD_TOP[b.type]*2;
-  ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(b.x+4,y+h-3,w*0.54,h*0.2,0,0,7);ctx.fill();
+  if(!b.done){ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(b.x+8,y+h-3,w*0.54,h*0.2,0,0,7);ctx.fill()}      // a finished building's shadow is painted on the ground
   ctx.imageSmoothingEnabled=false;const sw=sp.width*2,sh2=sp.height*2,sx0=x-2,sy0=y-top-2;
   if(b.done){ctx.drawImage(sp,sx0,sy0,sw,sh2);if(!b.ghost)bldLife(b,sx0+2,sy0+2)}       // a ghost is an enemy building as last seen, so nothing moves on it
   else{
@@ -2300,20 +2576,76 @@ function drawRoof(b,selected){
 }
 function drawMine(m,selected){
   const x=m.tx*T,y=m.ty*T;
-  ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(m.x+3,m.y+22,T*0.98,T*0.42,0,0,7);ctx.fill();
   ctx.imageSmoothingEnabled=false;ctx.drawImage(mineSprite(m.amount>0),x-2,y-2,68,68);
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,T*2-2,T*2-2)}
 }
-function drawTree(x,y){
-  const h=hash(x,y), px=x*T-4+((h-.5)*8|0), py=y*T-18+((hash(y,x)-.5)*6|0);
-  const hit=SHAKE.get(idx(x,y)),sx=hit!=null&&G.time-hit<0.16?(Math.sin(G.time*70)*2|0):0;
-  ctx.imageSmoothingEnabled=false;ctx.drawImage(treeShadowed((h*3)|0),px-2+sx,py-2,44,54);
+// where a tree's picture sits, in art pixels: a few pixels off the middle of its tile, so a wood is not a grid
+const treeX=(x,y)=>x*16-5+((fhash(x*7+1,y*3)*7|0)-3), treeY=(x,y)=>y*16-13+((fhash(y*5+2,x*11)*6|0)-2);
+const treeKind=(x,y)=>{const n=vn(x/5+40,y/5+9)*.6+fhash(x,y+500)*.7;return Math.min(4,Math.max(0,((n-.15)*5)|0))};      // kinds stand together in groups
+// each tree's kind, place and turn in the wind, worked out once per map; and each picture without its empty edges
+function fieldTrees(){
+  const F=FD; F.kind=new Uint8Array(N);F.treeX=new Int16Array(N);F.treeY=new Int16Array(N);F.wind=new Float32Array(N);F.wood=[];
+  for(let i=0;i<N;i++) if(F.t0[i]===TREE){const x=i%MW,y=(i/MW)|0;F.kind[i]=treeKind(x,y);F.treeX[i]=treeX(x,y)*2-2;F.treeY[i]=treeY(x,y)*2-2;F.wind[i]=x*.55+y*.3-fhash(x,y)*1.2}
+  for(let v=0;v<5;v++) for(const l of [0,1]) F.wood.push(trimmed('tr'+F.name+v+(l?'l':''),()=>treeSprite(F.name,v,!!l)));
 }
-// a tree with its shadow baked in, so a forest costs one image per tree each frame (Divide's wall puts hundreds on screen)
-function treeShadowed(k){const key='ts'+k;if(SPRITES[key])return SPRITES[key];
-  const c=document.createElement('canvas');c.width=44;c.height=54;const g=c.getContext('2d');
-  g.fillStyle='rgba(0,0,0,.25)';g.beginPath();g.ellipse(24,47,15,6,0,0,7);g.fill();g.imageSmoothingEnabled=false;g.drawImage(treeSprite(k),0,0,44,52);
-  return SPRITES[key]=c;
+const TRIM=new Map();
+function trimmed(key,make){
+  if(TRIM.has(key)) return TRIM.get(key);
+  const c=make(),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data; let x0=99,y0=99,x1=0,y1=0;
+  for(let y=0;y<c.height;y++)for(let x=0;x<c.width;x++)if(d[(y*c.width+x)*4+3]){x0=Math.min(x0,x);x1=Math.max(x1,x);y0=Math.min(y0,y);y1=Math.max(y1,y)}
+  const im=document.createElement('canvas');im.width=x1-x0+1;im.height=y1-y0+1;im.getContext('2d').drawImage(c,-x0,-y0);const s={im,x:x0*2,y:y0*2,w:im.width*2,h:im.height*2};TRIM.set(key,s);return s}
+const CALM=HAS_DOM&&window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):{matches:false};
+function drawTree(x,y){
+  const hit=SHAKE.get(idx(x,y)),sx=hit!=null&&G.time-hit<0.16?(Math.sin(G.time*70)*2|0):0;
+  const i=y*MW+x, lean=!CALM.matches&&Math.sin(G.time*.9-FD.wind[i])>.55?1:0;                    // a breath of wind that crosses the map
+  const s=FD.wood[FD.kind[i]*2+lean];
+  ctx.drawImage(s.im,FD.treeX[i]+s.x+sx,FD.treeY[i]+s.y,s.w,s.h);
+}
+function drawRock(x,y,i){
+  ctx.imageSmoothingEnabled=false;
+  if(!FD.cliffs){const v=(fhash(x*5,y*9)*3)|0,im=rockSprite(v);ctx.drawImage(im,x*T-4+((fhash(y,x+60)*3|0)-1)*2,y*T-8,im.width*2,im.height*2);return}
+  if(y>0&&G.terrain[i-MW]!==ROCK){const l=x>0&&(G.terrain[i-1]!==ROCK||G.terrain[i-MW-1]===ROCK)?1:0,r=x<MW-1&&(G.terrain[i+1]!==ROCK||G.terrain[i-MW+1]===ROCK)?1:0;ctx.drawImage(lipSprite((fhash(x,y)*3)|0,l,r),x*T,y*T-10,T,14)}
+}
+/* Nothing on the field may lose a unit. A roof or a treetop can cover a whole unit standing behind it, so such a unit is drawn once
+   more, faintly, through it, with its health bar; a selected unit whose feet are behind a tree or a rock keeps its ring. */
+const COVER=22;                                       // pixels of a unit that must be behind something before it is drawn through it
+function drawFaint(u,selected){                       // head, tunic in the side's colour and feet, half clear: a fifth of the work of drawing the unit again
+  const d=UNIT[u.type],c=TEAM[u.owner],pw=d.hero?32:d.worker?24:26,x=u.x,fy=u.y+7,im=unitSprite(u)||SPR[u.type];
+  ctx.globalAlpha=.6;R4(INK,x-8,fy-15,16,16);R4(c.body,x-7,fy-14,14,8);R4('#4a3428',x-5,fy-6,4,6);R4('#4a3428',x+1,fy-6,4,6);
+  if(im){const f=u.face<0?1:-1;ctx.translate(x,fy-11);ctx.scale(f,1);if(im.img)ctx.drawImage(im.img,im.sx,im.sy,26,26,-pw/2,-pw,pw,pw);else ctx.drawImage(im,-pw/2,-pw,pw,pw);ctx.scale(f,1);ctx.translate(-x,11-fy)}
+  ctx.globalAlpha=1;
+  if(selected){ctx.strokeStyle='rgba(156,255,138,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(x,fy+1,pw*.66,pw*.29,0,0,7);ctx.stroke()}
+  if(selected||u.hp<u.maxHp) drawHp(x,fy-pw-16,pw*.9,u.hp/u.maxHp);
+}
+function drawCovered(us,bs,sel){
+  for(const u of us){
+    let roof=false; const feet=u.y+8;
+    for(const b of bs) if(b.done&&feet<=(b.ty+1)*T+8&&u.x>b.tx*T-6&&u.x<(b.tx+b.w)*T+6&&feet-(b.ty*T-BLD_TOP[b.type]*2)>COVER){roof=true;break}
+    if(!roof){const tx=(u.x/T)|0,ty=(u.y/T)|0; for(let dy=1;dy<3&&!roof;dy++)for(let dx=-1;dx<2;dx++){const x=tx+dx,y=ty+dy; if(!inMap(x,y)||G.terrain[y*MW+x]!==TREE) continue;
+      const i=y*MW+x,s=FD.wood[FD.kind[i]*2],l=FD.treeX[i]+s.x,t=FD.treeY[i]+s.y; if(u.x>l-6&&u.x<l+s.w+6&&feet-t>COVER){roof=true;break}}}
+    if(roof){drawFaint(u,sel.has(u.id));continue}
+    if(!sel.has(u.id)) continue; const tx=(u.x/T)|0,ty=(u.y/T)|0;
+    for(const [dx,dy] of [[0,1],[-1,1],[1,1]]) if(inMap(tx+dx,ty+dy)&&G.terrain[idx(tx+dx,ty+dy)]!==GRASS){
+      const pw=UNIT[u.type].hero?32:UNIT[u.type].worker?24:26;ctx.strokeStyle='rgba(156,255,138,.7)';ctx.lineWidth=2;ctx.beginPath();ctx.ellipse(u.x,u.y+8,pw*.66,pw*.29,0,.15,2.99);ctx.stroke();break}      // the near half of the ring: the far half shows already
+  }
+}
+/* A little life, drawn each frame and never more than a few dozen small rectangles: light on the water, butterflies by the
+   flowers, now and then a bird crossing. Still when the device asks for reduced motion, and it stands still while paused. */
+function fieldWater(){
+  if(!G.cards) return; const t=CALM.matches?0:G.time, y0=PG.river[0]*T+14, h=PG.river.length*T-22;
+  for(let i=0;i<16;i++){const a=Math.sin(t*1.7+i*2.39); if(a<.25) continue; const x=((fhash(i,5)*WW+t*3)%WW), y=y0+fhash(i,6)*h, w=a>.75?14:8, tx=(x/T)|0;
+    if(G.terrain[idx(tx,(y/T)|0)]!==WATER||G.terrain[idx(Math.min(MW-1,((x+w)/T)|0),(y/T)|0)]!==WATER) continue; ctx.fillStyle=a>.75?'rgba(200,232,240,.55)':'rgba(122,182,208,.55)'; ctx.fillRect(x&~1,y&~1,w,2)}
+}
+function fieldLife(x0,y0,x1,y1){
+  if(G.cards||CALM.matches) return; const t=G.time, S=T*9;
+  for(let sy=Math.floor(y0/S);sy<=y1/S;sy++)for(let sx=Math.floor(x0/S);sx<=x1/S;sx++){
+    if(fhash(sx+70,sy+30)>.55) continue; const a=fhash(sx,sy+90)*6.3, bx=(sx+.2+fhash(sx,sy+7)*.6)*S+Math.sin(t*.5+a)*34+Math.sin(t*1.9+a)*8, by=(sy+.2+fhash(sx+7,sy)*.6)*S+Math.cos(t*.37+a)*24+Math.sin(t*2.7+a)*6, tx=(bx/T)|0, ty=(by/T)|0;
+    if(!inMap(tx,ty)||G.terrain[idx(tx,ty)]!==GRASS||!seeAt(bx,by)) continue;
+    const o=Math.sin(t*13+a)>0?4:2, c=FD.L.flowers[(fhash(sx,sy)*FD.L.flowers.length)|0]; ctx.fillStyle='rgba(12,16,30,.25)';ctx.fillRect(bx+3,by+11,4,2);ctx.fillStyle=c;ctx.fillRect(bx-o,by-2,o,4);ctx.fillRect(bx+2,by-2,o,4);ctx.fillStyle=INK;ctx.fillRect(bx,by-2,2,4)}
+  const n=Math.floor(t/34), k=(t/34-n)*3.2; if(k<1&&fhash(n,12)>.3){                  // a bird, about once a minute
+    const d=fhash(n,13)>.5?1:-1, bx=d>0?-80+(WW+160)*k:WW+80-(WW+160)*k, by=WH*(.15+fhash(n,14)*.7)+Math.sin(k*9)*40; if(bx>x0-60&&bx<x1+60&&by>y0-60&&by<y1+90&&seeAt(bx,by)){
+      const f=Math.sin(t*9)>-.2?1:0; ctx.fillStyle='rgba(12,16,30,.22)';ctx.fillRect(bx+22,by+56,12,3);
+      ctx.fillStyle=INK;ctx.fillRect(bx-5,by-3,10,6);ctx.fillRect(bx-13,by-(f?8:1),9,5);ctx.fillRect(bx+4,by-(f?8:1),9,5);ctx.fillStyle='#efe2c4';ctx.fillRect(bx-4,by-2,8,4);ctx.fillRect(bx-12,by-(f?7:0),8,3);ctx.fillRect(bx+4,by-(f?7:0),8,3);ctx.fillStyle='#e8b040';ctx.fillRect(bx+(d>0?5:-7),by-1,2,2)}}
 }
 // The tower defence gate: two stone pillars on the map's right edge with a red glow between them, brighter while a wave comes out.
 function drawGate(){
@@ -2328,7 +2660,10 @@ function render(){
   if(!G) return;
   ctx.save();ctx.scale(cam.z,cam.z);ctx.translate(-cam.x,-cam.y);
   const x0=Math.max(0,cam.x),y0=Math.max(0,cam.y),x1=Math.min(WW,cam.x+vw/cam.z),y1=Math.min(WH,cam.y+vh/cam.z);
-  if(x1>x0&&y1>y0){ctx.imageSmoothingEnabled=false;ctx.drawImage(terrainCv,x0/2,y0/2,(x1-x0)/2,(y1-y0)/2,x0,y0,x1-x0,y1-y0)}
+  fieldTick();
+  {const F=FD, a=Math.max(-F.ox*2,cam.x), b=Math.max(-F.oy*2,cam.y), c=Math.min(WW+FM*2,cam.x+vw/cam.z), d=Math.min(WH+FMB*2,cam.y+vh/cam.z);      // the ground, with the rim round the map
+    if(c>a&&d>b){ctx.imageSmoothingEnabled=false;ctx.drawImage(terrainCv,a/2+F.ox,b/2+F.oy,(c-a)/2,(d-b)/2,a,b,c-a,d-b)}}
+  fieldWater();
   if(G.td) drawGate();
   const sel=new Set(ui.sel), fog=fogOn();
   const tx0=Math.max(0,(x0/T|0)-1),tx1=Math.min(MW-1,(x1/T|0)+1),ty0=Math.max(0,(y0/T|0)-1),ty1=Math.min(MH-1,(y1/T|0)+1);
@@ -2345,7 +2680,7 @@ function render(){
   const us=G.ents.filter(e=>e.kind==='unit'&&vis(e)&&(e.owner===0||seeAt(e.x,e.y))).sort((a,b)=>a.y-b.y);
   let ui_=0;
   for(let y=ty0;y<=ty1;y++){
-    for(let x=tx0;x<=tx1;x++) if(G.terrain[idx(x,y)]===TREE) drawTree(x,y);
+    ctx.imageSmoothingEnabled=false; for(let x=tx0,i=idx(tx0,y);x<=tx1;x++,i++){const t=G.terrain[i]; if(t===TREE) drawTree(x,y); else if(t===ROCK) drawRock(x,y,i)}
     const lim=(y+1)*T; while(ui_<us.length&&us[ui_].y<lim){drawUnit(us[ui_],sel.has(us[ui_].id));ui_++}
     while(bi<bs.length&&bs[bi].ty+bs[bi].h-1<=y){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
   }
@@ -2392,9 +2727,11 @@ function render(){
     // trees and roofs on the edge rows and columns reach past the map: the edge fog is stretched out to cover them
     ctx.drawImage(fc,0,0,fc.width,1,0,-2*T,WW,2*T);ctx.drawImage(fc,0,fc.height-1,fc.width,1,0,WH,WW,T);
     ctx.drawImage(fc,0,0,1,fc.height,-T,0,T,WH);ctx.drawImage(fc,fc.width-1,0,1,fc.height,WW,0,T,WH);
+    for(const [sx,dx] of [[0,-T],[fc.width-1,WW]]){ctx.drawImage(fc,sx,0,1,1,dx,-2*T,T,2*T);ctx.drawImage(fc,sx,fc.height-1,1,1,dx,WH,T,T)}
     for(const b of bs) if(b.done&&roofHidden(b)) drawRoof(b,sel.has(b.id));
     ctx.imageSmoothingEnabled=false;
   }
+  drawCovered(us,bs,sel); fieldLife(x0,y0,x1,y1);
   // over the fog: rally lines, order pings and the building footprint
   for(const id of ui.sel){const b=G.byId.get(id); if(b&&b.kind==='bld'&&b.owner===0&&b.rally){ctx.strokeStyle='#9cff8a99';ctx.setLineDash([6,6]);ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(b.x,b.y);ctx.lineTo(b.rally.x,b.rally.y);ctx.stroke();ctx.setLineDash([]);ctx.fillStyle='#9cff8a';ctx.beginPath();ctx.arc(b.rally.x,b.rally.y,5,0,7);ctx.fill()}}
   for(const f of G.fx) if(f.k==='ping'){const a=clamp(f.t/0.45,0,1);ctx.strokeStyle=`rgba(${f.col},${a})`;ctx.lineWidth=2.5;ctx.beginPath();ctx.arc(f.x,f.y,6+(1-a)*16,0,7);ctx.stroke()}
