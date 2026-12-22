@@ -19,7 +19,8 @@
 @font-face{font-family:Cinzel;font-weight:800;font-style:normal;font-display:swap;src:url(fonts/cinzel-800.woff2) format('woff2')}
 :root{--ink:#efe2c4;--dim:#b7a887;--panel:#1d1813;--panel2:#2a231b;--line:#4a3d2c;--ore:#e3ab3c;--timber:#a9713f;--me:#4db3ff;--foe:#e5574d;--ok:#7bd66b}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html{min-height:calc(100% + env(safe-area-inset-top))}   /* a Home Screen app on iPhone or iPad with a see-through status bar otherwise leaves a dead band along the bottom */
+/* A Home Screen app on iPhone or iPad with a see-through status bar reports the page as shorter than the window by the status bar's height (iPad: page 1000, window 1032), which left a dead strip along the bottom. --vh is the window's real height, set in resize(). */
+html,body{height:var(--vh,100%) !important}
 html,body{margin:0;height:100%;overflow:hidden;background:#11150f;color:var(--ink);font:14px/1.3 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;overscroll-behavior:none}
 button{font:inherit;color:inherit;touch-action:manipulation}
 .cz{font-family:Cinzel,Georgia,serif;letter-spacing:.04em}
@@ -2103,6 +2104,7 @@ function buildTerrain(){
   }
 }
 function resize(){
+  document.documentElement.style.setProperty('--vh',window.innerHeight+'px');
   dpr=Math.min(2,window.devicePixelRatio||1);vw=cv.clientWidth||window.innerWidth;vh=cv.clientHeight||window.innerHeight;
   cv.width=Math.round(vw*dpr);cv.height=Math.round(vh*dpr);clampCam();
 }
@@ -2808,7 +2810,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 09:45';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 12:12';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -2933,7 +2935,8 @@ function walletUi(){
   const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
   const msg=t=>{$('wMsg').textContent=t};
   function showSel(){
-    const L=pick; ui.leader=L&&usable(L)?{slot:L.slot,num:HD.num[L.slot],cls:HD.cls[L.slot],play:L.play}:null;
+    const L=pick, U=L&&usable(L)?L:list.find(h=>h.slot===HOUSE)||null;   // a hero you cannot field yet leaves the free leader in charge
+    ui.leader=U?{slot:U.slot,num:HD.num[U.slot],cls:HD.cls[U.slot],play:U.play}:null;
     if(!L){$('wSel').innerHTML='';return}
     const cls=HD.cls[L.slot]; let lock='';
     if(L.slot===HOUSE) lock=' · free leader';
