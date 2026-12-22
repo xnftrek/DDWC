@@ -1116,6 +1116,8 @@ function updateBuilding(b,dt){
       }
       if(UNIT[type].worker){
         if(b.owner===1) aiAssign(u);
+        else if(b.rally&&b.rally.res==='ore'){const m=G.byId.get(b.rally.node); gatherOre(u,m&&m.kind==='mine'&&m.amount>0?m:null)}   // a flag on a mine: straight to work (the nearest other mine once it is empty)
+        else if(b.rally&&b.rally.res==='timber') gatherTimber(u,b.rally.tx,b.rally.ty);                                              // a flag on the trees: the nearest tree to it
         else if(b.rally){u.order={t:'move',x:b.rally.x,y:b.rally.y}; if(!goTo(u,b.rally.x,b.rally.y)) gatherOre(u)}
         else gatherOre(u);
       }else if(b.rally){u.order={t:'amove',x:b.rally.x,y:b.rally.y}; if(!goTo(u,b.rally.x,b.rally.y)) u.order={t:'idle'}}
@@ -3164,22 +3166,37 @@ function tap(sx,sy,right){
   const w=s2w(sx,sy), e=entityAt(w.x,w.y), units=mySel().filter(x=>x.kind==='unit'), blds=mySel().filter(x=>x.kind==='bld');
   const now=performance.now();
   if(ui.wbAim){if(right)ui.wbAim=null;else wbAimTap(w);return}           // the Warband: a mage's Blast lands where you tap
-  if(right){ if(units.length) command(units,e,w.x,w.y); else if(blds.length) setRally(blds,w); return }
+  if(right){ if(units.length) command(units,e,w.x,w.y); else if(blds.length) setRally(blds,w,e); return }
+  const mouse=!ui.touch;                                                   // with a mouse the left button only selects, and a click on open ground lets go; the right button orders
   if(e&&e.owner===0&&e.kind==='unit'){
     const dbl=ui.lastTap&&ui.lastTap.id===e.id&&now-ui.lastTap.t<350;
     if(dbl){const a=s2w(0,0),b=s2w(vw,vh);select(G.ents.filter(x=>x.kind==='unit'&&x.owner===0&&x.type===e.type&&x.x>a.x&&x.x<b.x&&x.y>a.y&&x.y<b.y).map(x=>x.id))}
     else select([e.id]);
     ui.lastTap={id:e.id,t:now};return;
   }
+  if(mouse){
+    if(e){select([e.id]);return}
+    if((units.length||blds.some(b=>BLD[b.type].trains))&&(ui.mouseTip=(ui.mouseTip||0)+1)<=3) toast(units.length?'Right-click to send them':'Right-click to set the rally point');
+    select([]);return;
+  }
   if(units.length){
     if(e&&e.kind==='bld'&&e.owner===0&&(e.done||!units.some(u=>u.type==='worker'))){select([e.id]);return}
     command(units,e,w.x,w.y);return;
   }
+  if(blds.some(b=>BLD[b.type].trains)&&(e&&e.kind==='mine'||rallyTree(w))){setRally(blds,w,e);return}   // a finger on a mine or a tree with the Keep selected plants the flag there
   if(e){select([e.id]);return}
   if(blds.length){setRally(blds,w);return}
   select([]);
 }
-function setRally(blds,w){let any=false;for(const b of blds) if(BLD[b.type].trains){b.rally={x:w.x,y:w.y};any=true} if(any){ping(w.x,w.y);toast('Rally point set')}}
+const rallyTree=w=>{const tx=(w.x/T)|0,ty=(w.y/T)|0;return inMap(tx,ty)&&seenTile(tx,ty)&&G.terrain[idx(tx,ty)]===TREE?{tx,ty}:null};
+// A rally flag on a mine or on the trees is remembered as that resource, so goblins trained after it go straight to work there.
+function setRally(blds,w,e){
+  const mine=e&&e.kind==='mine'&&e.amount>0?e:null, tree=mine?null:rallyTree(w); let any=false,goblins=false;
+  for(const b of blds) if(BLD[b.type].trains){
+    b.rally=mine?{x:w.x,y:w.y,res:'ore',node:mine.id}:tree?{x:w.x,y:w.y,res:'timber',tx:tree.tx,ty:tree.ty}:{x:w.x,y:w.y};any=true;
+    if(BLD[b.type].trains.some(t=>UNIT[t].worker)) goblins=true}
+  if(any){ping(w.x,w.y,mine?'227,171,60':tree?'169,113,63':undefined);toast(goblins&&mine?'New goblins will mine here':goblins&&tree?'New goblins will chop here':'Rally point set')}
+}
 function boxSelect(b){
   const a=s2w(Math.min(b.x0,b.x1),Math.min(b.y0,b.y1)), c=s2w(Math.max(b.x0,b.x1),Math.max(b.y0,b.y1));
   let us=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.x>=a.x&&e.x<=c.x&&e.y>=a.y&&e.y<=c.y);
@@ -3548,7 +3565,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='22 Dec 20:40';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 22:31';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3609,7 +3626,7 @@ function helpPage(){
   <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${once(helpPg())}
   <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${once(helpWb())}
   <h3 class="cz" style="margin:12px 0 6px">Saving</h3><ul>${HELP_SAVE.replace('<b>Saving:</b> the','The')}</ul>
-  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects, right-click orders, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
+  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects (on open ground it lets go), right-click orders and sets the rally point, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
 }
 function freePlay(){
