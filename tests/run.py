@@ -2,7 +2,7 @@
 """DDWC regression suite. Loads the game from disk in headless Chromium and checks it plays as it should.
 
   python3 tests/run.py                 everything (about ten minutes on a laptop)
-  python3 tests/run.py --quick         a smaller set (under two minutes)
+  python3 tests/run.py --quick         a smaller set (two to three minutes)
   python3 tests/run.py --only golden,layout
   python3 tests/run.py --update-golden rewrite tests/golden.json (see tests/README.md for when that is right)
 
@@ -47,6 +47,12 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('ladder 8 (fog)', {'mode': 'ladder', 'id': 8, 'seed': 81}, 400),
                 ('ladder 16 (spells on both sides)', {'mode': 'ladder', 'id': 16, 'seed': 161, 'deck': 'spells'}, 400),
                 ('warband 5 · full band', {'mode': 'warband', 'id': 5, 'heroes': 4}, 900)]
+
+# Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
+QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('tower defence', RESUME_SPECS[2][1], 4000),
+              ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', RESUME_SPECS[5][1], 400),
+              ('campaign bonus gauntlet', {'mode': 'bonus', 'i': 1, 'seed': 5}, 400)] + \
+             [(f'warband {i}', {'mode': 'warband', 'id': i, 'heroes': n}, 900) for i, n in [(1, 2), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (6, 1)]]
 
 # ---------- a page ----------
 class Page:
@@ -100,6 +106,100 @@ def t_resume(b, url, name, spec, cap, points):
         ok = B == U and Bc == Uc
         rows.append(('save and resume', f'{name} at {P}s', ok, '' if ok else f'unbroken {U["end"]} {U["t"]}s {U["fp"]}; resumed {B["end"]} {B["t"]}s {B["fp"]}' + ('' if Bc == Uc else '; result card differs')))
     rows += extra_rows(pg, name); pg.close(); return rows, None
+
+def t_quit(b, url, name, spec, cap, only=None):
+    """Pause, Save and quit, Resume with real taps, in the middle of a second of play: the menu names the match, and it ends as the unbroken one."""
+    pg = Page(b, url); pg.p.set_default_timeout(4000); rows = []
+    pg.load(); pg.ev("(s)=>RG.start(s)", spec); M = pg.ev(f"RG.moments({cap})"); U = M['end']; Uc = card_text(pg)
+    at = dict(M['at']); T = U['t']; spare = [('early', round(T * .15)), ('late', round(T * .85)), ('half way', round(T * .5))]
+    while len(at) < 3: k, v = spare.pop(0); at[k] = v
+    for i, (what, P) in enumerate(sorted(at.items(), key=lambda x: x[1])):
+        if only and what not in only: continue
+        k = 3 + 5 * i; bad = []                                      # so many thirtieths of a second into the next second
+        try:
+            pg.ev("(localStorage.clear(),localStorage.setItem('ddwc.hints','off'))"); pg.ev("(s)=>RG.start(s)", spec); pg.ev(f"(RG.drive({P}),RG.step(),RG.ticks({k}))")
+            pg.ev("localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}))"); want = pg.ev("[saveLabel(),RG.fingerprint(DDWC.G),DDWC.G.time]")
+            pg.p.tap('#bPause'); pg.p.tap('#psQuit')
+            if not pg.ev("!!document.getElementById('rGo')&&!!document.getElementById('mFree')&&!ui.started"): raise Exception('Save and quit did not reach a menu with Resume')
+            if i % 2: pg.p.tap('#mFree'); pg.p.tap('#pBack')              # look round the menu first
+            else:                                                       # or close the game altogether
+                pg.load(keep=True); pg.ev("(()=>{const o=JSON.parse(localStorage.getItem('regress.S'));Object.assign(RG.S,o.S);RG.spec=o.spec})()")
+            lab = pg.ev("document.querySelector('#rGo small').textContent")
+            if lab != want[0]: bad.append(f'the menu says {lab}, not {want[0]}')
+            pg.p.tap('#rGo'); got = pg.ev("[RG.fingerprint(DDWC.G),DDWC.G.time]")
+            if got != want[1:]: bad.append(f'resumed at {got}, saved at {want[1:]}')
+            pg.ev("document.getElementById('go').click();ui.paused=true"); pg.ev("RG.sync()"); B = pg.ev(f"RG.drive({cap})"); Bc = card_text(pg)
+            if B != U or Bc != Uc: bad.append(f'unbroken {U["end"]} {U["t"]}s {U["fp"]}; resumed {B["end"]} {B["t"]}s {B["fp"]}' + ('' if Bc == Uc else '; result card differs'))
+        except Exception as e: bad.append(str(e).split('\n')[0][:200])
+        rows.append(('save and quit', f'{name} · {what}, {P}.{k * 10 // 3:02d}s', not bad, '; '.join(bad)))
+    rows += extra_rows(pg, name); pg.close(); return rows, None
+
+SK = {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 4242}
+def t_pause(b, url, quick):
+    """The pause page's promises: what comes back after closing, a save that fails, abandoning, and the question before a saved match is replaced."""
+    pg = Page(b, url); pg.p.set_default_timeout(4000); rows = []; ev = pg.ev; tap = lambda i: pg.p.tap('#' + i)
+    def chk(n, ok, d=''): rows.append(('pause page', n, bool(ok), '' if ok else str(d)[:300]))
+    line = lambda: ev("document.getElementById('psLine').textContent"); raw = lambda: ev("localStorage.getItem('ddwc.save')")
+    mm = lambda t: f'{int(t // 60)}:{int(t % 60):02d}'
+    def fresh(spec=SK, t=60): ev("(saveClear(),localStorage.removeItem('ddwc.campaign'))"); ev("(s)=>RG.start(s)", spec); ev(f"RG.drive({t})")
+    # what is on the page, and where a match can be thrown away
+    pg.load(); fresh(); tap('bPause')
+    chk('the buttons, in order', ev("[...document.querySelectorAll('#ovCard button')].map(b=>b.textContent)") == ['Resume', 'Save and quit', 'Save', 'Help', 'Abandon match'], ev("document.getElementById('ovCard').innerText"))
+    t0 = ev("DDWC.G.time"); pg.p.wait_for_timeout(300); chk('the match stands still', ev("DDWC.G.time") == t0 and ev("ui.paused"))
+    tap('psHelp'); chk('Help has no way to lose the match, and leads back', not ev("/abandon|leave match/i.test(document.getElementById('ovCard').innerText)"), ev("document.getElementById('ovCard').innerText")[-200:])
+    pg.p.locator('#go2').tap(); chk('Help leads back to the pause page', ev("!!document.getElementById('psQuit')"))
+    tap('psGo'); pg.p.wait_for_timeout(300); chk('Resume plays on', ev("DDWC.G.time") > t0 and not ev("ui.paused"))
+    # save, play on, close: normally (the page saves as it closes) and killed (the last automatic save stands)
+    U = (ev("(s)=>RG.start(s)", SK), ev("RG.drive(900)"))[1]
+    def back(cut):
+        fresh(); tap('bPause'); tap('psSave'); s1 = line(); ok = [s1 == 'Saved at ' + mm(ev("DDWC.G.time"))]
+        ev("(hideCard(),ui.paused=true,RG.drive(95),RG.step(),RG.ticks(4))"); ev("localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}))")
+        ev("(async()=>{ui.paused=false;while(ui.savedAt<94)await new Promise(requestAnimationFrame);ui.paused=true})()"); auto = ev("ui.savedAt")
+        quiet = not ev("/sav/i.test(document.getElementById('toast').textContent)"); tap('bPause'); ok += [quiet, line() == 'Last saved at ' + mm(auto)]
+        ev("(hideCard(),ui.paused=true,RG.sync())")
+        if cut: ev("RG.drive(110)"); ev("saveNow=()=>false")                # the phone kills the app: nothing runs at the end
+        else: ev("RG.step(),RG.ticks(11)"); ev("localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}))")
+        last = ev("DDWC.G.time"); pg.load(keep=True); ev("(()=>{const o=JSON.parse(localStorage.getItem('regress.S'));Object.assign(RG.S,o.S);RG.spec=o.spec})()")
+        tap('rGo'); T = ev("DDWC.G.time"); ev("(hideCard(),ui.paused=true,RG.sync())"); return s1, auto, quiet, ok, last, T, ev("RG.drive(900)")
+    s1, auto, quiet, ok, last, T, B = back(True)
+    chk('Save says when', ok[0], s1); chk('the 30-second save shows on the page and nowhere else', all(ok[1:]), ok)
+    chk('app killed · the later automatic save comes back, and ends as the unbroken match', T == auto and 95.6 > auto > 95.1 and last > T + 10 and B == U, f'saved {auto}, back at {T}; {B} vs {U}')
+    s1, auto, quiet, ok, last, T, B = back(False)
+    chk('page closed · the moment of closing comes back, and ends as the unbroken match', T == last and last > auto and B == U, f'closed at {last}, back at {T}; {B} vs {U}')
+    # the hidden-page save, with the pause page open
+    fresh(); tap('bPause'); ev("(Object.defineProperty(document,'visibilityState',{value:'hidden',configurable:true}),document.dispatchEvent(new Event('visibilitychange')))")
+    chk('the hidden-page save shows on the page', line() == 'Last saved at ' + mm(ev("DDWC.G.time")) and raw(), line()); ev("delete document.visibilityState")
+    # storage refused, and storage really full
+    full = "(()=>{let s='x'.repeat(1<<20);for(let i=0;s.length;)try{localStorage.setItem('fill'+i,s);i++}catch(_){s=s.slice(0,s.length>>1)}})()"
+    for what, brk, fix in [('refused', "(window._set=Storage.prototype.setItem,Storage.prototype.setItem=function(){throw new DOMException('no','QuotaExceededError')},0)", "(Storage.prototype.setItem=window._set,0)"), ('full', full, "for(const k of Object.keys(localStorage))if(k.startsWith('fill'))localStorage.removeItem(k)")]:
+        fresh(); f0 = ev("RG.fingerprint(DDWC.G)"); ev(brk); tap('bPause'); tap('psQuit'); pg.p.wait_for_timeout(100)
+        chk(f'storage {what} · Save and quit says so and stays', line() == 'Could not save on this device' and ev("ui.started&&ui.paused&&!document.getElementById('mFree')") and ev("RG.fingerprint(DDWC.G)") == f0, line())
+        tap('psSave'); chk(f'storage {what} · Save says so', line() == 'Could not save on this device' and raw() is None, line())
+        tap('psGo'); pg.p.wait_for_timeout(300); chk(f'storage {what} · the match plays on', ev("DDWC.G.time>60&&!ui.paused&&!DDWC.G.over"))
+        tap('bPause'); chk(f'storage {what} · nothing claims to be saved', not ev("/saved at/i.test(document.getElementById('ovCard').innerText)"), line())
+        ev(fix); tap('psSave'); chk(f'storage {what} · once there is room again, Save works', line().startswith('Saved at ') and raw(), line())
+    # one tap on Abandon is taken back by any other button
+    fresh(); tap('bPause'); tap('psDrop'); tap('psSave'); tap('psDrop'); chk('abandon · another button takes back the first tap', ev("ui.started&&!!document.getElementById('psDrop')"))
+    # starting over a saved match: every Start button asks once; no keeps the save and the page, yes starts
+    starts = [('skirmish', "(ui.mode='skirmish',freePlay())", '#go', '!G.td&&!G.cards&&!G.wb'), ('tower defence', "(ui.mode='td',freePlay())", '#go2', '!!G.td'), ('ladder', "deckPage({id:1})", '#dStart', '!!G.cards'), ('quick match', "deckPage({quick:'easy'})", '#dStart', '!!G.cards'),
+              ('bonus gauntlet', "bonusStart(1)", '.pgstart', '!!G.cards'), ('warband', "(ui.mode='warband',wbBandPage(1))", '#wbStart', '!!G.wb'), ('campaign', "levelCard(1)", '#cGo', "ui.camp&&ui.camp.n===1"),
+              ('bonus tower defence', "(campSave({...campLoad(),won:CAMPAIGN.map((L,i)=>i+1)}),levelSelect())", '.lvl[data-b="0"]', '!!G.td')]
+    for n, js, sel, is_ in starts:
+        bad = []
+        try:
+            fresh(t=30); tap('bPause'); tap('psQuit'); s0 = raw(); lab = ev("document.querySelector('#rGo small').textContent"); ev(f"(()=>{{{js}}})()")
+            page = ev("document.getElementById('ovCard').innerHTML"); pg.p.locator(sel).first.tap()
+            if ev("document.querySelectorAll('#ask').length") != 1 or ev("document.getElementById('askText').textContent") != 'This replaces your saved match: ' + lab: bad.append('no question')
+            tap('askNo'); pg.p.wait_for_timeout(120)
+            if raw() != s0 or ev("ui.started") or ev("!!document.getElementById('ask')") or ev("document.getElementById('ovCard').innerHTML") != page: bad.append('"no" changed something')
+            pg.p.locator(sel).first.tap(); tap('askYes'); pg.p.wait_for_timeout(250)
+            if not ev(f"(()=>{{const G=DDWC.G;return ui.started&&!ui.paused&&!document.getElementById('ask')&&document.getElementById('ov').style.display==='none'&&G.time<5&&({is_})}})()"): bad.append('"yes" did not start it')
+            if raw() in (s0, None): bad.append('the new match did not take the slot')
+            ev("(ui.paused=true,saveClear(),ui.started=false)"); ev(f"(()=>{{{js}}})()"); pg.p.locator(sel).first.tap()
+            if ev("!!document.getElementById('ask')") or not ev("ui.started"): bad.append('asked with nothing saved')
+        except Exception as e: bad.append(str(e).split('\n')[0][:160])
+        rows.append(('pause page', 'starting over a saved match · ' + n, not bad, '; '.join(bad)))
+    rows += extra_rows(pg, 'pause page'); pg.close(); return rows, None
 
 LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push([n,!!c,c?'':d||'']);
  for(const n of w.camp){const L=CAMPAIGN[n-1];RG.start({mode:'campaign',n});RG.drive(30);
@@ -174,6 +274,8 @@ def t_storage(b, url, quick):
         rows.append(('broken storage', name, r == 'ok' and not pg.errors, r if r != 'ok' else '; '.join(pg.errors)))
     rows += extra_rows(pg, 'broken storage', errors=False); pg.close(); return rows, None
 
+MATCHES = {'skirmish': {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 5}, 'campaign': {'mode': 'campaign', 'n': 1},
+           'tower defence': {'mode': 'td', 'waves': 10, 'seed': 5}, 'gauntlet': {'mode': 'ladder', 'id': 1, 'seed': 5}, 'warband': {'mode': 'warband', 'id': 5, 'heroes': 4}}
 PAGES_JS = {
  'menu': "mainMenu()",
  'free play · skirmish': "(ui.mode='skirmish',freePlay())",
@@ -198,12 +300,15 @@ PAGES_JS = {
  'free play · warband': "(ui.mode='warband',ui.pgLaunch=null,freePlay())",
  'band page': "(ui.heroSlots=4,ui.heroPool=[1816,...RG.WBB.band(5,4).heroes.slice(1)].map(s=>({slot:s,play:false})),ui.wbPick=null,wbBandPage(5))",
  'match · warband, four heroes': "(RG.start({mode:'warband',id:5,heroes:4}),RG.drive(45))",
+ **{f'pause page · {k}': f"(RG.start({json.dumps(v)}),RG.drive(30),pausePage())" for k, v in MATCHES.items()},
+ 'help in a match': "(RG.start({mode:'campaign',n:1}),helpCard())",
+ 'question over the saved match': "(RG.start({mode:'campaign',n:12}),RG.drive(30),ui.started=true,saveNow(),ui.started=false,ui.mode='skirmish',freePlay(),document.getElementById('go').click())",
  'result card · warband win': "(RG.start({mode:'warband',id:1,heroes:2}),RG.drive(900))",
 }
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected'): continue
+        if quick and name not in ('menu', 'free play · ladder', 'result card · ladder win', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
@@ -212,16 +317,14 @@ def t_layout(b, url, size_name, quick, shots):
         if r['over']: bad.append('; '.join(r['over']))
         if size_name == '393x852' and name.startswith('match') and r['panel'] > PANEL_MAX: bad.append(f"command panel covers {r['panel']:.0%} of the screen")
         if r['sideways']: bad.append('scrolls sideways')
-        if name == 'menu' and r['cardScrolls']: bad.append('menu needs scrolling')
+        if name.startswith(('menu', 'pause page', 'question')) and r['cardScrolls']: bad.append('the card needs scrolling')
         if name.startswith('result') and r['cardScrolls']: bad.append('result card needs scrolling')
         if shots: pg.p.screenshot(path=str(Path(shots) / f"{size_name}-{name.replace(' · ', '-').replace(' ', '_').replace(',', '')}.png"))
         rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad)))
     rows += extra_rows(pg, 'layout ' + size_name); pg.close(); return rows, None
 
-MATCHES = {'skirmish': {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 5}, 'campaign': {'mode': 'campaign', 'n': 1},
-           'tower defence': {'mode': 'td', 'waves': 10, 'seed': 5}, 'gauntlet': {'mode': 'ladder', 'id': 1, 'seed': 5}, 'warband': {'mode': 'warband', 'id': 5, 'heroes': 4}}
 def t_leave(b, url, size_name, quick):
-    """In every mode, with real taps: Sound, Pause and Help are whole and big enough, Help opens, and Leave match (twice) reaches the menu."""
+    """In every mode, with real taps: Sound, Pause and Help are whole and big enough, Help opens, and Abandon match (two taps) drops the save and reaches a menu without Resume."""
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load(); pg.p.set_default_timeout(4000); w, h = SIZES[size_name]
     for name, spec in MATCHES.items():
         bad = []
@@ -231,11 +334,15 @@ def t_leave(b, url, size_name, quick):
                 r = pg.p.locator('#' + i).bounding_box()
                 if not r or r['x'] < 0 or r['y'] < 0 or r['x'] + r['width'] > w or r['y'] + r['height'] > h: bad.append(i + ' off screen')
                 elif r['width'] < 44 or r['height'] < 44: bad.append(f"{i} {r['width']:.0f}x{r['height']:.0f}")
-            pg.p.tap('#bPause'); bad += [] if pg.ev("ui.paused") else ['Pause did not pause']; pg.p.tap('#bPause')
             pg.p.tap('#bHelp')
-            if 'Leave match' not in pg.ev("document.getElementById('ovCard').innerText"): bad.append('no Leave match in Help')
-            pg.p.tap('#go2'); pg.p.tap('#go2')
-            if not pg.ev("!!document.getElementById('mFree')&&!ui.started"): bad.append('Leave match did not reach the menu')
+            if not pg.ev("ui.paused") or 'How to play' not in pg.ev("document.getElementById('ovCard').innerText.replace(/HOW TO PLAY/i,'How to play')"): bad.append('Help did not open')
+            pg.p.tap('#go'); pg.p.tap('#bPause')
+            if not pg.ev("ui.paused&&!!document.getElementById('psQuit')"): bad.append('Pause did not open the pause page')
+            pg.p.tap('#psSave'); saved = pg.ev("localStorage.getItem('ddwc.save')!==null"); pg.p.tap('#psDrop')
+            if not saved or not pg.ev("ui.started&&localStorage.getItem('ddwc.save')!==null"): bad.append('one tap on Abandon match was enough')
+            pg.p.tap('#psDrop')
+            if not pg.ev("!!document.getElementById('mFree')&&!ui.started"): bad.append('Abandon match did not reach the menu')
+            if pg.ev("localStorage.getItem('ddwc.save')!==null||!!document.getElementById('rGo')"): bad.append('the save is still there')
         except Exception as e: bad.append(str(e).split('\n')[0][:120])
         rows.append(('help and leave', f'{size_name} · {name}', not bad, '; '.join(bad)))
     rows += extra_rows(pg, 'help and leave ' + size_name); pg.close(); return rows, None
@@ -291,7 +398,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'clarity': 'clarity'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'clarity': 'clarity'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -302,7 +409,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -336,9 +443,11 @@ def main():
     if want('storage'): jobs.append(('storage', (o.quick,)))
     if want('layout'): jobs += [('layout', (s, o.quick, o.shots)) for s in SIZES]
     if want('leave'): jobs += [('leave', (s, o.quick)) for s in SIZES]
+    if want('quit'): jobs += [('quit', (*s, ('mid-fight',) if o.quick else None)) for s in QUIT_SPECS if not o.quick or s[0] in ('skirmish', 'campaign 1', 'tower defence', 'gauntlet · ladder 16', 'warband 5')]
+    if want('pause'): jobs.append(('pause', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'clarity': 4}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'clarity': 4}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -357,7 +466,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
