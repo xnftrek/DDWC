@@ -3548,7 +3548,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='22 Dec 16:10';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 20:40';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3732,7 +3732,7 @@ function walletUi(){
   }
   async function act(fn,done){
     if(busy) return; busy=true;showSel();showShop();msg('Waiting for your wallet…');
-    try{await fn();msg(done)}catch(e){msg(e.message||'That did not go through.')}
+    try{await fn();msg(done);uiSfx('gold')}catch(e){msg(e.message||'That did not go through.')}
     busy=false;await refreshShop();
   }
   $('wLoad').onclick=load;inp.addEventListener('keydown',e=>{if(e.key==='Enter')load()});
