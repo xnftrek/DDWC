@@ -211,7 +211,15 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 @media (min-aspect-ratio:1/1){
   body.pg #pgHand{left:auto;top:calc(57px + env(safe-area-inset-top));width:290px;border-top:0;border-left:2px solid #8a5a2e;align-content:start;
     padding:10px calc(10px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) 10px;
-    grid-template-columns:1fr 1fr;grid-template-areas:"rally rally" "cards cards" "next next"}
+    grid-template-columns:54px 1fr 1fr;grid-template-areas:"rally cards cards" "rally next next"}
+  body.pg #pgHand{width:340px}
+  /* landscape: Rally is a tall bar on the board's side of the hand, filling upwards, so it stays in the corner of the eye */
+  #pgRally{flex-direction:column;align-items:stretch;gap:6px}
+  #pgRally b{min-width:0;height:46px;font-size:26px}
+  #pgRally small{text-align:center;font-size:12px;font-weight:700}
+  #pgSegs{flex-direction:column-reverse;gap:4px}
+  #pgSegs i{height:auto;min-height:14px;background:linear-gradient(0deg,#7fd4ff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
+  #pgRally.fast #pgSegs i{background:linear-gradient(0deg,#b7ecff calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%))}
   #pgCards{grid-template-columns:1fr 1fr}.pgc{min-height:132px}
   #pgNext{flex-direction:row;gap:8px;min-height:52px}
 }
@@ -2697,7 +2705,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; the old match is dropped when a new one starts
-const BUILD='22 Dec 00:13';   // stamped at release; shown on the menu page only
+const BUILD='22 Dec 00:35';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
