@@ -237,6 +237,7 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 .lvl.locked{opacity:.55}.lvl.locked i{color:#c9b89a;font-weight:400}
 .lvl.bonus{border-style:dashed}
 .lvl.nextup{width:100%;margin:0 0 10px;background:#3a2c12}.lvl.nextup b{font-size:16px}.lvl.nextup em{font-style:normal;font-size:14px;line-height:1.35;color:var(--ink)}
+.lvl.climb,.lvl.won[data-floor]{width:100%;margin:0 0 10px}.stepper{display:flex;align-items:center;gap:8px;margin:0 0 8px}.stepper b{flex:1;text-align:center;font-size:16px}.stepper .pgm{min-width:50px;min-height:48px;padding:0}.stepper .pgm:disabled{opacity:.35}
 .fold{width:100%;min-height:48px;margin:0 0 8px;padding:6px 12px;display:flex;align-items:center;gap:10px;text-align:left;background:#0006;border:2px solid var(--line);border-radius:8px;color:var(--ink)}
 .fold b{font-size:15px}.fold span{flex:1;font-size:12px;color:#c9b89a;text-align:right}.fold::after{content:'▸';color:var(--ore);font-size:16px}.fold[aria-expanded=true]::after{content:'▾'}
 .reset{min-height:44px;padding:6px 14px;background:none;border:1px solid var(--line);border-radius:8px;color:#c9b89a;font-size:13px}
@@ -3555,14 +3556,14 @@ const BUILD='22 Dec 16:10';   // stamped at release; shown on the menu page only
    straight on its deck screen, whose Back goes to level select. */
 function startScreen(){ if(ui.pgLaunch) freePlay(); else menuPage() }
 const pageHead=(title,back)=>{const n=title.replace(/&[a-z]+;/g,'x').length;   // a long title gets smaller type, so it stays on its banner
-  return `<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz"${n>13?` style="font-size:${n>27?10.5:n>23?12:n>17?13:15}px"`:''}>${title}</h1></div>`};
+  return `<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz"${n>13?` style="font-size:${n>27?10.5:n>23?12:n>15?13:15}px"`:''}>${title}</h1></div>`};
 function bindBack(){$('ovCard').classList.add('page');      // a full-height card, so Back is always in the same place
   const b=$('pBack');if(b)b.onclick=menuPage;
   if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()}}
 // the leader line on the menu page: who leads your troops, from walletUi's ui.leader (set when the wallet's heroes arrive)
 function leaderLine(){
-  const L=ui.leader; if(!HD) return '';
-  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span>Leader: <b>#${L.num} · ${CLS_NAME[L.cls]}</b></span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
+  const L=ui.leader, climb=ladderLoad().climb; if(!HD) return '';
+  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span><span class="only-wide">Leader: </span><b>#${L.num} · ${CLS_NAME[L.cls]}</b>${climb?` · Climb: <b>floor ${climb}</b>`:''}</span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
 }
 function menuPage(){
   ui.page='menu';
@@ -3991,12 +3992,13 @@ function pgEndCard(e){
   const L=ui.pgLaunch, again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`, cont=L&&L.onEnd?'<button class="go" id="go3">Continue</button>':'';
   const lad=ui.pgLadder&&ui.pgLadder.id!=null?ui.pgLadder.id:null;
   if(lad!=null){                                         // a ladder level: record it, announce what was found, offer the next
-    const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
+    const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=def.climb?(mine?climbId(def.climb+1):null):mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
     const fb={first:(mine?'Red':'You')+' lost the first building.'}[e.how];
-    showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,fb||how,(next?'<button class="go" id="lNext">Next level</button>':'')+again+'<button class="go" id="lLad">Ladder</button><button class="go" id="go2">Main menu</button>',found);
+    const best=def.climb?ladderLoad().climb:0;
+    showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,(def.climb?'Floor '+def.climb+' · '+(ui.climbBest?'your best':best?'your best is '+best:'not climbed yet')+'. ':'')+(fb||how),(next?`<button class="go" id="lNext">Next ${def.climb?'floor':'level'}</button>`:'')+again+`<button class="go" id="lLad">${def.climb?'The Climb':'Ladder'}</button><button class="go" id="go2">Main menu</button>`,found);
     if(next) $('lNext').onclick=()=>{ui.started=false;deckPage({id:next})};
     $('go').onclick=()=>{ladderBoot((Math.random()*1e6)|0,lad);ui.started=true;hideCard()};
-    $('lLad').onclick=()=>{ui.started=false;ui.mode='cards';freePlay()};
+    $('lLad').onclick=()=>{ui.started=false;ui.mode='cards';if(def.climb)climbPage();else freePlay()};
     $('go2').onclick=mainMenu;
     return;
   }
@@ -4017,6 +4019,7 @@ return `<ul>
 <li><b>Buildings:</b> each side has two towers and a Keep. The Keep only starts shooting once one of its towers falls or it is hit.</li>
 <li><b>Deck:</b> ${PG.deck} cards: your heroes, plain troops, watch posts and spells; at most ${PG.copies} of each, and at least ${PG_MIN_TROOPS} troop cards. You hold ${PG.hand}; the next card is shown, and a played card goes to the back.</li>
 <li><b>The ladder:</b> under Free play, ${LADDER.length} levels, each a different opponent and some with a twist; win one to open the next. ${SECRETS.length} more are hidden, and are found by how you play.</li>
+<li><b>The Endless Climb:</b> opens on the ladder page once level ${LADDER_TIER} is won. Floors without end, each a little harder and the same for every player: a boss on every tenth, a landing on every fifth between. A lost floor can be tried again at once.</li>
 <li><b>Twists:</b> a level’s page says which it has.<br>${helpTwists()}</li>
 ${HELP_SAVE}
 </ul>`};
@@ -4239,8 +4242,58 @@ const SECRETS=[
    opp:'master',deck:{heroes:2,plain:['warrior','warrior','marksman','goblins','goblins','mage']}, rules:{board:'three',bareKeeps:true,quick:true,tough:[0.3,0.3]}, about:'Three bridges and nothing in the way.'},
   {id:'silence',  name:'Silence in the Valley',how:'Won What the Valley Answers without losing a building.',
    found:x=>x.won&&x.id===27&&x.keptAll,
-   opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{echo:true,hand:3,flow:[1,0.45],tough:[0.9,0.7]}, about:'Say less.'}
+   opp:'normal',deck:{heroes:1,plain:PG_MIX}, rules:{echo:true,hand:3,flow:[1,0.45],tough:[0.9,0.7]}, about:'Say less.'},
+  // the climb's
+  {id:'meadow',   name:'The High Meadow',   how:'Won floor 10 of the Endless Climb, or a higher one, without losing a building.',
+   found:x=>x.won&&x.floor>=10&&x.keptAll,
+   opp:'master',deck:{heroes:3,plain:PG_MIX}, rules:{beast:2,relic:true,board:'ford'}, about:'Flowers, a stone that hums, and two things grazing that are not cattle.'},
+  {id:'clouds',   name:'Above the Clouds',  how:'Won floor 25 of the Endless Climb.',
+   found:x=>x.won&&x.floor>=25,
+   opp:'master',deck:{heroes:4,plain:['fire','frost','warrior','goblins']}, rules:{fog:true,feast:true,crumble:true}, slots:8, about:'From up here the whole valley is a rumour. They were waiting for you.'}
 ];
+/* ---------- The Endless Climb (part of 9) ----------
+   Floors without end, open once the first tier is won. A floor is worked out from its number alone, the opponent's cards and
+   the match's own chance included, so floor 23 is the same floor for everyone and every time. Every tenth floor has a boss and
+   every fifth between them is a landing, easier than its neighbours. Losing costs nothing: the floor can be tried again at once.
+   How hard it gets is all in CLIMB; what makes a deck, a twist or a boss easier (+) or harder (-) by itself is the number in its
+   row, in the same measure, and red is made that much stronger or weaker for it. */
+const CLIMB={
+  master:6,                                   // from this floor on the opponent is a Master; before it, Hard
+  s:n=>n<=24?n/6:4+(n-24)/12,                 // how strong red is on floor n: about 25 points of win rate for each 1, and slower from floor 24 on
+  rest:-0.8, boss:0.2,                        // a landing is this much weaker, a boss floor this much stronger
+  blue:s=>Math.max(0.5,0.95-0.035*s),         // your buildings' health, for strength s
+  red:s=>Math.min(1.8,0.6+0.05*s),            // red's buildings' health
+  flow:s=>1+0.027*s,                          // how fast red's Rally fills
+  might:s=>Math.max(0,(s-2)*0.85),            // red's troops: +5% damage and health each
+  heroes:s=>clamp(1+Math.floor(s/2),1,5),      // hero cards in red's deck
+  two:12,                                     // from this floor on, two twists on most floors
+  // a correction floor by floor, in tenths of the same measure, for the first sixty: each floor's cards are fixed, so some would be
+  // far easier or harder than their neighbours. Found by measuring. If a floor feels unfair, lower its number; too easy, raise it.
+  fix:[0,0,0,0,0,-14,-17,-9,-16,-30,12,-36,0,-44,-2,0,-3,-16,-6,-17,0,-3,-15,-2,-8,7,-9,-18,-2,-13,-9,24,5,-9,0,-10,-2,0,0,-22,-37,1,-9,-2,-5,-6,-23,-8,19,-4,-20,-10,3,0,-16,0,-23,-23,9,-13]
+};
+const CLIMB_WORDS=[['Ashen','Broken','Crooked','Drowned','Empty','Forgotten','Gilded','Hollow','Iron','Kneeling','Laughing','Mossy','Nameless','Patient','Quiet','Rusted','Salted','Sleeping','Thirsty','Unlit','Whispering','Windward','Widow’s'],
+  ['Stair','Gallery','Orchard','Gate','Chapel','Causeway','Granary','Well','Parapet','Cloister','Forge','Market','Bell Tower','Bridgehead','Kennels','Library','Garden','Barracks','Cistern']];
+const CLIMB_REST=['Someone has left a fire burning for you.','A bench, a view, and nobody very dangerous.','Catch your breath. It will be the last one for a while.','Bread on the table, still warm.'];
+const CLIMB_TALE=['The door behind you has already closed.','Somebody carved a tally into this wall, and stopped.','They heard you on the stairs.','The one who lives here has not lost in years.','There is a boot on the step, and no one in it.','It smells of rain and iron.','Far above, something laughs.','The torches lean toward you as you pass.','Count your heroes going in. Count them again coming out.','No one has swept here since the last visitor.'];
+const CLIMB_DECKS=[['A bit of everything.',PG_MIX,0],['Goblins, and then more goblins.',['goblins','goblins','goblins','goblins','warrior','marksman','fire'],-0.9],['Bows on every wall.',['marksman','marksman','marksman','marksman','warrior','post','goblins'],-0.2],
+  ['Steel, and someone to mend it.',['warrior','warrior','warrior','mend','mend','marksman','goblins'],-0.4],['Robes and staves.',['mage','mage','mage','warrior','fire','goblins','frost'],1.5],['Everything here is on fire.',['fire','fire','goblins','warrior','warrior','marksman','mage'],-0.5],
+  ['Cold hands.',['frost','frost','warrior','warrior','marksman','mage','goblins'],0.5]];
+// one twist each, in groups; a floor with two takes them from different groups
+const CLIMB_TWISTS=[[[{board:'three'},0],[{board:'ford'},0],[{oneBridge:0},0.8],[{oneBridge:1},0.5],[{board:'three',relic:true},1.3],[{bareKeeps:true},0]],[[{night:true},0.2],[{fog:true},0.7]],[[{quick:true},0.4],[{hand:3},0],[{feast:true},-1]],
+  [[{crumble:true},0],[{knit:[0,4]},-0.6],[{beast:1},0.4],[{turn:{heroes:2,plain:['goblins','goblins','goblins','fire','mage','warrior'],say:'heroes and goblins now'}},-0.4]]];
+const CLIMB_BOSS=[[{name:'Ashka the Kindler',cls:'M',hp:2,dmg:1.2,trick:'fire',first:15,every:20},-1.7],[{name:'Old Harrow',cls:'W',hp:1.6,dmg:1.2,trick:'back',out:45,back:45},-1.7],[{name:'The Pale Queen',cls:'M',hp:2.4,dmg:1.3,trick:'raise',every:6,wake:0.5},-1.4]];
+const climbId=n=>'climb-'+n, climbSeed=n=>(700001+n*7919)%1000003;
+const climbFloor=n=>{                                      // the row a floor would have if it stood in LADDER
+  const r=rng(climbSeed(n)), pick=a=>a[(r()*a.length)|0], boss=n%10===0, rest=!boss&&n%5===0, W=CLIMB_WORDS, f=x=>Math.round(x*100)/100;
+  // twists: each run of ten floors goes through the pool in its own order, so neighbours differ
+  const bag=CLIMB_TWISTS.flatMap((g,k)=>g.map(([t,e])=>({k,t,e}))), q=rng(climbSeed(1000+((n/10)|0))); for(let j=bag.length-1;j>0;j--){const m=(q()*(j+1))|0;[bag[j],bag[m]]=[bag[m],bag[j]]}
+  const a=rest?null:boss?bag.find(x=>x.k===1||x.t.board):bag[n%10], b=!rest&&!boss&&n>=CLIMB.two&&r()<0.75?pick(bag.filter(x=>x.k!==a.k)):null, d=CLIMB_DECKS[(n*3+((n/7)|0))%CLIMB_DECKS.length], B=boss?CLIMB_BOSS[((n/10)-1)%3]:null;
+  const s=Math.max(-3,CLIMB.s(n)+(CLIMB.fix[n-1]||0)/10+(rest?CLIMB.rest:0)+(boss?CLIMB.boss+B[1]:0)+(a?a.e:0)+(b?b.e:0)+d[2]), R=Object.assign({},a&&a.t,b&&b.t), half=R.bareKeeps?0.5:1;
+  R.tough=[f(CLIMB.blue(s)*half),f(CLIMB.red(s)*half)]; if(Math.abs(CLIMB.flow(s)-1)>0.004) R.flow=[1,f(CLIMB.flow(s))]; if(CLIMB.might(s)>=0.05) R.might=Math.round(CLIMB.might(s)*10)/10;
+  if(boss){const k=1+((n-10)/10)*0.08; R.boss={...B[0],hp:f(B[0].hp*k),dmg:f(Math.min(2,B[0].dmg*(1+(k-1)*0.4)))}}      // each boss comes back tougher
+  return {id:climbId(n),climb:n,name:'Floor '+n+' · '+(boss?R.boss.name:'The '+W[0][n*7%W[0].length]+' '+W[1][n*5%W[1].length]),opp:n<CLIMB.master?'hard':'master',
+    deck:{heroes:Math.max(CLIMB.heroes(s),R.feast?3:0),plain:d[1]},rules:R,slots:R.feast?8:4,about:(rest?CLIMB_REST[((n/10)|0)%CLIMB_REST.length]:CLIMB_TALE[(n*3+((n/10)|0))%CLIMB_TALE.length])+' '+d[0]}};
+const climbOpen=p=>p.won.includes(LADDER_TIER);
 const TWIST={quick:['Quick','Rally refills twice as fast from the start.'],
   firstBlood:['First blood','The first building to fall decides the match.'],
   bareKeeps:['Bare Keeps','No towers: only the Keeps, and they shoot from the start.'],
@@ -4269,14 +4322,15 @@ const pgBossLine=B=>B.name+' stands before the red Keep: '+{
   back:'at '+mmss(B.out)+' he marches, and each time he falls he is back after '+B.back+' seconds.',
   raise:'your fallen rise as her goblins, one every '+B.every+' seconds at most, until she falls.'}[B.trick]+(B.wake?' Bring the Keep below '+Math.round(B.wake*100)+'% and '+(B.cls==='W'?'he':'she')+' comes out.':'');
 const ladderKey='ddwc.ladder';
-const ladderDef=id=>typeof id==='number'?LADDER.find(L=>L.id===id):SECRETS.find(S=>S.id===id);
+const ladderDef=id=>{if(typeof id==='number') return LADDER.find(L=>L.id===id); const m=/^climb-([1-9]\d{0,5})$/.exec(id); return m?climbFloor(+m[1]):SECRETS.find(S=>S.id===id)};
 function ladderLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(ladderKey)||'null')}catch(_){p=null}
   if(!p||typeof p!=='object') p={};
   const ok=id=>!!ladderDef(id);
-  p.won=Array.isArray(p.won)?p.won.filter(ok):[]; p.found=Array.isArray(p.found)?p.found.filter(id=>typeof id==='string'&&ok(id)):[];
-  p.streak=p.streak&&ok(p.streak.id)&&p.streak.n>0?{id:p.streak.id,n:p.streak.n|0}:null; p.stuck=ok(p.stuck)&&typeof p.stuck==='number'?p.stuck:null;
+  p.won=Array.isArray(p.won)?p.won.filter(id=>ok(id)&&!ladderDef(id).climb):[]; p.found=Array.isArray(p.found)?p.found.filter(id=>typeof id==='string'&&ok(id)&&!ladderDef(id).climb):[];
+  p.streak=p.streak&&typeof p.streak.id==='number'&&ok(p.streak.id)&&p.streak.n>0?{id:p.streak.id,n:p.streak.n|0}:null; p.stuck=ok(p.stuck)&&typeof p.stuck==='number'?p.stuck:null;
+  p.climb=Number.isInteger(p.climb)&&p.climb>0&&p.climb<1e6?p.climb:0;       // the highest floor of the Endless Climb won
   return p}
-function ladderSave(p){try{localStorage.setItem(ladderKey,JSON.stringify({won:p.won,found:p.found,streak:p.streak,stuck:p.stuck}))}catch(_){}}
+function ladderSave(p){try{localStorage.setItem(ladderKey,JSON.stringify({won:p.won,found:p.found,streak:p.streak,stuck:p.stuck,climb:p.climb}))}catch(_){}}
 const LADDER_TIER=16;                                     // the first tier; winning its last level opens the second
 const ladderOpen=(p,L)=>L.id===1||p.won.includes(L.id-1);
 // what a level asks of the match: its rules, the opponent's deck, the Quiet Yard's borrowed theme
@@ -4310,22 +4364,23 @@ function ladderLine(def,p){
 // the facts the hidden levels are found by, from the match's own state at its end
 function ladderFacts(e,id,p){
   const C=G.cards, me=[...C.side[0].hand,...C.side[0].queue].filter(Boolean), start=C.rules&&C.rules.bareKeeps?1:3, mine=pgBuildings(0);
-  return {id,p,won:e.winner===0,lost:e.winner===1,how:e.how,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
+  return {id,p,floor:ladderDef(id).climb||0,won:e.winner===0,lost:e.winner===1,how:e.how,time:G.time,heroes:me.filter(c=>c.k==='hero'),keptAll:mine.length>=start,spells:C.spells||null,
     cards:me,red:pgCount(1),beast:C.beast?C.beast.felled[0]:0,relic:C.relic?C.relic.held[0]:0,boss:!!C.boss,night:!!(C.rules&&C.rules.night),
     untouched:mine.filter(b=>b.hp>=b.maxHp).length,streak:p.streak&&p.streak.id===id?p.streak.n:0};
 }
 // at the end of a ladder match: record the win or the losing streak, and find hidden levels. Returns the names found.
 function ladderEnd(e){
   const id=ui.pgLadder&&ui.pgLadder.id; if(id==null) return [];
-  const p=ladderLoad(), def=ladderDef(id), found=[];
-  if(e.winner===0){
+  const p=ladderLoad(), def=ladderDef(id), found=[]; ui.climbBest=false;
+  if(def.climb){if(e.winner===0&&def.climb>p.climb){p.climb=def.climb;ui.climbBest=true}}
+  else if(e.winner===0){
     if(!p.won.includes(id)) p.won.push(id);
     if(def.quiet&&p.stuck!=null){if(!p.won.includes(p.stuck))p.won.push(p.stuck);p.streak=null}      // the Quiet Yard counts for the level you were stuck on
     if(p.streak&&p.streak.id===id) p.streak=null;
   }else if(e.winner===1&&typeof id==='number'){p.streak={id,n:p.streak&&p.streak.id===id?p.streak.n+1:1}; if(p.streak.n>=3&&!def.last) p.stuck=id}   // the Quiet Yard always offers the latest level you are stuck on
-  if(typeof id==='number'||e.winner===0){
+  if(typeof id==='number'||def.climb||e.winner===0){
     const x=ladderFacts(e,id,p);
-    for(const S of SECRETS) if(!p.found.includes(S.id)&&(typeof id==='number'||S.id==='night')&&S.found(x)){
+    for(const S of SECRETS) if(!p.found.includes(S.id)&&(typeof id==='number'||def.climb||S.id==='night')&&S.found(x)){
       p.found.push(S.id); found.push(S.name);
     }
   }
@@ -4334,6 +4389,7 @@ function ladderEnd(e){
 // a ladder match starts here: the level's rules, the player's deck (or the level's), the opponent's deck or a copy of yours
 function ladderBoot(seed,id){
   const p=ladderLoad(), def=ladderDef(id), R=ladderRules(def,p);
+  if(def.climb) seed=climbSeed(def.climb);                  // a floor is the same match for everyone
   const mine=def.fixed?def.fixed.map(k=>({k})):pgDeckCards();
   ui.pgLevel=def.opp;ui.pgSeed=seed;ui.pgLadder={id};
   pgNewGame(seed,[null,def.opp],[mine,def.mirror?mine.map(c=>({...c})):null],1,R);
@@ -4356,6 +4412,7 @@ function ladderHtml(){
     return `<button class="lvl bonus ${w?'won':'open'}" data-lad="${id}"><b>${S.name}</b><span>${LEVEL_NAME[S.opp]}${S.mirror?' · Mirror':''}${tw.length?' · '+tw.map(k=>twistText(k,0,ladderRules(S,p))).join(', '):''}</span><i>${w?'Won':'Found'}</i></button>`}).join('');
   return `<h3 class="cz" style="margin:12px 0 4px">The ladder</h3><p class="secrets">Secrets found: <b>${p.found.length} of ${SECRETS.length}</b></p>
     ${next?ladderTile(next,p,true):''}
+    ${climbOpen(p)?`<button class="lvl open climb" id="lClimb"><b>The Endless Climb</b><span>${p.climb?'Your best: floor '+p.climb:'Floors without end, the same for everyone'}</span><i>Next: floor ${p.climb+1}</i></button>`:''}
     ${lv}
     ${sec?`<h3 class="cz" style="margin:14px 0 6px">Secrets</h3><div class="lvls">${sec}</div>`:''}
     <h3 class="cz" style="margin:14px 0 6px">Quick match · no twist</h3><div class="modes">${['easy','normal','hard'].map(l=>`<button class="modeb" data-quick="${l}">${LEVEL_NAME[l]}</button>`).join('')}</div>
@@ -4363,24 +4420,40 @@ function ladderHtml(){
 }
 function ladderBind(){
   for(const b of document.querySelectorAll('[data-lad]')) b.onclick=()=>{const v=b.dataset.lad;deckPage({id:/^\d+$/.test(v)?+v:v})};
+  if($('lClimb')) $('lClimb').onclick=climbPage;
   for(const b of document.querySelectorAll('[data-fold]')) b.onclick=()=>{const all=[...document.querySelectorAll('[data-fold]')]; ui.lFold=all.map(x=>(x.getAttribute('aria-expanded')==='true')!==(x===b));
     const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('[data-quick]')) b.onclick=()=>deckPage({quick:b.dataset.quick});
   $('lReset').onclick=()=>{const b=$('lReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all ladder progress and secrets';return}
     try{localStorage.removeItem(ladderKey)}catch(_){} freePlay();toast('Ladder progress reset')};
 }
+// the Endless Climb's page: the next floor, and any floor already won
+function climbPage(){
+  ui.page='climb'; ui.mode='cards'; const p=ladderLoad(), top=p.climb+1; let at=clamp(ui.climbAt||p.climb,1,Math.max(1,p.climb));
+  const tile=(n,wide)=>{const F=climbFloor(n), R=ladderRules(F,p), tw=ladderTwists(R);
+    return `<button class="lvl open ${wide?'nextup':'won'}" data-floor="${n}"><b>${F.name}</b><span>${LEVEL_NAME[F.opp]} · ${tw.length?tw.map(k=>twistText(k,0,R)).join(', '):'Plain'}</span>${wide?`<em>${F.about}</em>`:''}<i>${wide?'Your next floor':'Won · play it again'}</i></button>`};
+  const draw=()=>{const sc=$('ovCard').scrollTop;
+    showCard(`${pageHead('The Endless Climb')}<h2 style="margin-top:0">${p.climb?'Your best: floor '+p.climb:'Every floor is the same for every player'}</h2>
+    <p class="note" style="margin-bottom:12px">Win a floor and the next one opens. Lose, and you try it again: you never slide back. A boss waits on every tenth floor; every fifth between them is a landing.</p>
+    ${tile(top,true)}
+    ${p.climb?`<h3 class="cz" style="margin:14px 0 6px">Floors behind you</h3><div class="stepper">${[-10,-1].map(d=>`<button class="pgm" data-by="${d}" ${at<=1?'disabled':''}>${d===-1?'−':'−10'}</button>`).join('')}<b>Floor ${at}</b>${[1,10].map(d=>`<button class="pgm" data-by="${d}" ${at>=p.climb?'disabled':''}>${d===1?'+':'+10'}</button>`).join('')}</div>${tile(at,false)}`:''}`,'tavern');
+    bindBack(); $('pBack').onclick=freePlay; $('ovCard').scrollTop=sc;
+    for(const b of document.querySelectorAll('[data-floor]')) b.onclick=()=>deckPage({id:climbId(+b.dataset.floor)});
+    for(const b of document.querySelectorAll('[data-by]')) b.onclick=()=>{at=ui.climbAt=clamp(at+ +b.dataset.by,1,p.climb);draw()}};
+  draw();
+}
 // the deck page before a ladder level or a quick match: Back to the ladder in the usual place
 function deckPage(spec){
   ui.page='deck'; ui.pgDeckFor=spec;
-  const p=ladderLoad(), def=spec.id!=null?ladderDef(spec.id):null, secret=def&&typeof def.id==='string';
-  const title=def?(secret?def.name:def.id+' · '+def.name):'Quick match';
+  const p=ladderLoad(), def=spec.id!=null?ladderDef(spec.id):null, secret=def&&typeof def.id==='string'&&!def.climb;
+  const title=def?(secret||def.climb?def.name:def.id+' · '+def.name):'Quick match';
   const line=def?ladderLine(def,p):LEVEL_NAME[spec.quick]+' opponent. A plain match: no twist.';
   const fixed=def&&def.fixed;
   showCard(`${pageHead(title)}
     ${def?`<p class="lline tale">${ladderAbout(def,p)}</p>`:''}<p class="lline">${line}</p><p class="lline"><b>Goal:</b> ${pgGoal(def?ladderRules(def,p):null)}</p>${secret?`<p class="note" style="margin:0 0 8px;text-align:center">Found: ${def.how}</p>`:''}
     ${fixed?`<h3 class="cz" style="margin:12px 0 6px">Your deck · given by this level</h3><div class="pgfixed">${fixed.map(k=>`<span>${PG_CARDS[k].name}</span>`).join('')}</div>`:'<div id="pgDeck"></div>'}
     <button class="go pgstart" id="dStart" style="margin-top:12px">Start</button>`,'tavern');
-  bindBack(); $('pBack').onclick=freePlay;
+  bindBack(); $('pBack').onclick=def&&def.climb?climbPage:freePlay;
   const seed=()=>(Math.random()*1e6)|0;
   $('dStart').onclick=()=>{if(!fixed&&pgDeckWhy(pgDeckState()))return;
     newMatch(()=>{if(def) ladderBoot(seed(),def.id); else{ui.pgLadder=null;pgBoot(seed(),spec.quick)}

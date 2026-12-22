@@ -49,12 +49,14 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('ladder 21 (the beast)', {'mode': 'ladder', 'id': 21, 'seed': 211}, 400),
                 ('ladder 25 (a boss that comes back)', {'mode': 'ladder', 'id': 25, 'seed': 251, 'deck': 'spells'}, 400),
                 ('ladder 27 (the echo)', {'mode': 'ladder', 'id': 27, 'seed': 271}, 400),
+                ('the climb, floor 19', {'mode': 'ladder', 'id': 'climb-19', 'seed': 1}, 400), ('the climb, floor 30 (boss)', {'mode': 'ladder', 'id': 'climb-30', 'seed': 1}, 400),
                 ('warband 5 · full band', {'mode': 'warband', 'id': 5, 'heroes': 4}, 900)]
 
 # Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
 QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('tower defence', RESUME_SPECS[2][1], 4000),
               ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', RESUME_SPECS[5][1], 400),
               ('gauntlet · ladder 20 (boss)', {'mode': 'ladder', 'id': 20, 'seed': 201, 'deck': 'spells'}, 400), ('gauntlet · ladder 26 (the stone)', {'mode': 'ladder', 'id': 26, 'seed': 261}, 400), ('gauntlet · ladder 29 (second face)', {'mode': 'ladder', 'id': 29, 'seed': 291}, 400), ('gauntlet · ladder 30 (boss, crumbling walls)', {'mode': 'ladder', 'id': 30, 'seed': 301}, 400),
+              ('gauntlet · the climb, floor 14', {'mode': 'ladder', 'id': 'climb-14', 'seed': 1}, 400), ('gauntlet · the climb, floor 20 (boss)', {'mode': 'ladder', 'id': 'climb-20', 'seed': 1, 'deck': 'spells'}, 400),
               ('campaign bonus gauntlet', {'mode': 'bonus', 'i': 1, 'seed': 5}, 400)] + \
              [(f'warband {i}', {'mode': 'warband', 'id': i, 'heroes': n}, 900) for i, n in [(1, 2), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (6, 1)]]
 
@@ -316,6 +318,12 @@ PAGES_JS = {
  'ladder, both tiers open': "(LADH([...Array(22).keys()].map(i=>i+1),['mirror','den']),ui.mode='cards',ui.pgLaunch=null,ui.lFold=[true,true],freePlay())",
  'ladder, all won': "(LADH([...Array(30).keys()].map(i=>i+1),SECRETS.map(S=>S.id)),ui.mode='cards',ui.lFold=null,freePlay())",
  'deck page · a boss': "deckPage({id:25})",
+ 'the climb': "(LADH([...Array(20).keys()].map(i=>i+1),['mirror'],23),climbPage())",
+ 'the climb, first visit': "(LADH([...Array(16).keys()].map(i=>i+1),[],0),climbPage())",
+ 'the climb, a high floor': "(LADH([...Array(30).keys()].map(i=>i+1),[],1249),climbPage())",
+ 'deck page · a boss floor': "deckPage({id:'climb-30'})",
+ 'menu, with the climb': "(LADH([...Array(16).keys()].map(i=>i+1),[],123),mainMenu())",
+ 'result card · a floor won': "(LADH([...Array(16).keys()].map(i=>i+1),SECRETS.map(S=>S.id),23),RG.start({mode:'ladder',id:'climb-24',seed:5}),RG.drive(20),pgEnd(0,'extra'))",
  'deck page · eight seats': "deckPage({id:28})",
  'match · gauntlet, a boss at night': "(RG.start({mode:'ladder',id:20,seed:5}),RG.drive(30))",
  'match · gauntlet, three cards': "(RG.start({mode:'ladder',id:22,seed:5}),RG.drive(20))",
@@ -346,9 +354,9 @@ PAGES_JS = {
 }
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
-    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null}));window.LADO=()=>localStorage.setItem('ddwc.ladder',old)}")
+    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found,climb)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null,climb}));window.LADO=()=>localStorage.setItem('ddwc.ladder',old)}")
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
+        if quick and name not in ('menu', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'the climb', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
@@ -548,12 +556,26 @@ LADDER_JS = r"""()=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push
   winter:[8,()=>spells({frozeMax:[6,0]}),()=>spells({frozeMax:[5,9]})],ash:[13,()=>spells({fireKills:[25,0]}),()=>spells({fireKills:[24,40]})]};
  const C=()=>G().cards, noSpells=()=>{const S=C().side[0];for(const L of [S.hand,S.queue])L.forEach((c,i)=>{if(pgSpell(c))L[i]={k:'warrior'}})};
  Object.assign(RIG,{den:[21,()=>{C().beast.felled=[2,0]},()=>{C().beast.felled=[1,3]}],hands:[20,noSpells,()=>{C().side[0].hand[0]={k:'mend'}}],choir:[26,()=>{C().relic.held=[60,0]},()=>{C().relic.held=[59,90]}],
-  moonless:[18,()=>0,()=>drop(0,'tower')],straight:[17,()=>{drop(1,'keep');return {how:'keep'}},()=>{drop(1,'keep');drop(1,'tower');return {how:'keep'}}],silence:[27,()=>0,()=>drop(0,'tower')]});
+  moonless:[18,()=>0,()=>drop(0,'tower')],straight:[17,()=>{drop(1,'keep');return {how:'keep'}},()=>{drop(1,'keep');drop(1,'tower');return {how:'keep'}}],silence:[27,()=>0,()=>drop(0,'tower')],
+  meadow:['climb-10',()=>0,()=>drop(0,'tower')],clouds:['climb-25',()=>0,()=>({winner:1})]});
  const play=(id,f)=>{localStorage.removeItem('ddwc.ladder');RG.start({mode:'ladder',id,seed:3});RG.drive(6);const r=f()||{};if(r.p)localStorage.setItem('ddwc.ladder',JSON.stringify(r.p));pgEnd(r.winner!=null?r.winner:0,r.how||'time');return ladderLoad().found};
  for(const S of SECRETS){const R=RIG[S.id]; if(!R){chk('found · '+S.name,false,'no rig for '+S.id+' in tests/run.py');continue}
    const miss=play(R[0],R[2]).includes(S.id), hit=play(R[0],R[1]).includes(S.id), card=document.querySelector('.result').innerText.includes(S.name);
    mainMenu();ui.mode='cards';freePlay();const tile=!!document.querySelector('[data-lad="'+S.id+'"]');
    chk('found · '+S.name+' · '+S.how,hit&&!miss&&card&&tile,(hit?'':'not found; ')+(miss?'found on a near miss; ':'')+(card?'':'not on the result card; ')+(tile?'':'not on the ladder page'))}
+ // the Endless Climb
+ const row=n=>JSON.stringify(climbFloor(n)), go=(n,p)=>{localStorage.setItem('ddwc.ladder',JSON.stringify(p));RG.start({mode:'ladder',id:climbId(n),seed:999+n*3});};
+ {const bad=[],names=new Set(),P0={won:[...all.slice(0,16)],found:[]};
+  for(let n=1;n<=60;n++){const F=climbFloor(n);names.add(F.name);if(row(n)!==row(n)) bad.push(n+' differs');if(!!F.rules.boss!==(n%10===0)) bad.push(n+' boss');if(/undefined|NaN/.test(ladderLine(F,P0)+F.name+F.about)) bad.push(n+' words');
+   const twice=[0,1].map(k=>{localStorage.setItem('ddwc.ladder',JSON.stringify(P0));RG.start({mode:'ladder',id:climbId(n),seed:n*100+k});const deck=JSON.stringify(G().cards.side.map(S=>[S.hand,S.queue]));RG.drive(20);return deck+RG.fingerprint(DDWC.G)});if(twice[0]!==twice[1]) bad.push(n+' is not the same match twice')}
+  chk('climb · floors 1 to 60: the same floor and the same match every time, a boss on every tenth',!bad.length,bad.join('; '));chk('climb · sixty floors, sixty names',names.size===60,names.size+' names');
+  const F=ladderDef(climbId(4321));chk('climb · floor 4321 still has a match in it',F&&F.rules.tough.every(v=>v>0&&v<3)&&(RG.start({mode:'ladder',id:climbId(4321),seed:1}),RG.drive(5),!G().over),JSON.stringify(F&&F.rules));
+  go(7,{...P0,climb:6});RG.drive(5);pgEnd(1,'time');const lost=ladderLoad().climb, t1=document.querySelector('.rwhere').textContent;go(7,{...P0,climb:6});RG.drive(5);pgEnd(0,'time');const won=ladderLoad().climb, t2=document.querySelector('.rwhere').textContent;go(3,{...P0,climb:6});RG.drive(5);pgEnd(0,'time');
+  chk('climb · a loss keeps the floor, a win moves up, an old floor changes nothing',lost===6&&won===7&&ladderLoad().climb===6,[lost,won,ladderLoad().climb].join());
+  chk('climb · the result card says floor and best',/Floor 7 · your best is 6\./.test(t1)&&/Floor 7 · your best\./.test(t2),t1+' | '+t2);
+  const shut=()=>{ui.mode='cards';ui.started=false;freePlay();return !document.getElementById('lClimb')};localStorage.setItem('ddwc.ladder',JSON.stringify({won:all.slice(0,15),found:[]}));const a=shut();localStorage.setItem('ddwc.ladder',JSON.stringify(P0));const b=shut();
+  chk('climb · opens with level 16, and not before',a&&!b,a+' '+b);
+  localStorage.setItem('ddwc.ladder',JSON.stringify({won:[1,'climb-3','nonsense',99],found:['climb-9','king'],climb:'7',streak:{id:'climb-2',n:2},stuck:'climb-1'}));const q=ladderLoad();chk('climb · nonsense in the saved progress is dropped',JSON.stringify([q.won,q.found,q.climb,q.streak,q.stuck])==='[[1],["king"],0,null,null]',JSON.stringify(q))}
  localStorage.setItem('ddwc.ladder',window.OLD);const p=ladderLoad(),o=JSON.parse(window.OLD);
  chk('old progress · every win and secret from before is kept',JSON.stringify([p.won,p.found,p.stuck])===JSON.stringify([o.won,o.found,o.stuck]),JSON.stringify(p));
  return out}"""
@@ -608,6 +630,7 @@ def main():
     if want('golden'):
         specs = golden_specs(o.quick)
         for i in (lad if not o.quick else [1, 6, 8, 12, 'king']): specs.append((f'ladder {i}', {'mode': 'ladder', 'id': i, 'seed': 500}, 400))
+        for i in ([1, 10] if o.quick else [1, 5, 10, 17, 20, 30, 44, 60]): specs.append((f'climb {i}', {'mode': 'ladder', 'id': f'climb-{i}', 'seed': 1}, 400))
         jobs += [('golden', s) for s in specs]
     if want('same'):
         for s in ([RESUME_SPECS[0], RESUME_SPECS[5]] if o.quick else RESUME_SPECS): jobs.append(('same', s))

@@ -30,6 +30,86 @@
   ],
   "fp": "e4447ced1834e72b"
  },
+ "climb 1": {
+  "end": "lost",
+  "how": "extra",
+  "t": 205.53,
+  "units": [
+   5,
+   8
+  ],
+  "fp": "638575daaf6b8724"
+ },
+ "climb 10": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   4,
+   7
+  ],
+  "fp": "19da8c5bf0fdb257"
+ },
+ "climb 17": {
+  "end": "lost",
+  "how": "keep",
+  "t": 143.6,
+  "units": [
+   3,
+   5
+  ],
+  "fp": "2f96e80e85d4432c"
+ },
+ "climb 20": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   3,
+   4
+  ],
+  "fp": "86e0ce66fa5fd99c"
+ },
+ "climb 30": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   3,
+   11
+  ],
+  "fp": "f0d7a7cfccf67c17"
+ },
+ "climb 44": {
+  "end": "lost",
+  "how": "keep",
+  "t": 163.33,
+  "units": [
+   2,
+   6
+  ],
+  "fp": "f2436dffb5076f74"
+ },
+ "climb 5": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   5,
+   5
+  ],
+  "fp": "71f67f807918e3cd"
+ },
+ "climb 60": {
+  "end": "lost",
+  "how": "keep",
+  "t": 170.9,
+  "units": [
+   4,
+   9
+  ],
+  "fp": "110332fa20236818"
+ },
  "gauntlet easy": {
   "end": "won",
   "how": "time",
@@ -380,6 +460,16 @@
   ],
   "fp": "c78b279926dfaeda"
  },
+ "ladder clouds": {
+  "end": "lost",
+  "how": "time",
+  "t": 180.03,
+  "units": [
+   3,
+   4
+  ],
+  "fp": "5e315caad200df21"
+ },
  "ladder commoners": {
   "end": "lost",
   "how": "keep",
@@ -439,6 +529,16 @@
    7
   ],
   "fp": "1c8334d4a2ef1911"
+ },
+ "ladder meadow": {
+  "end": "lost",
+  "how": "keep",
+  "t": 78.7,
+  "units": [
+   3,
+   7
+  ],
+  "fp": "0251630fc8278030"
  },
  "ladder mirror": {
   "end": "lost",
