@@ -142,18 +142,19 @@ const WBB={
   }
 };
 // ---------- starting a match through the game's own paths (what the menus call) ----------
-// spec: {mode:'skirmish',map,size,level,seed} | {mode:'campaign',n} | {mode:'td',waves,seed} | {mode:'bonus',i,seed}
+// spec: {mode:'skirmish',map,size,level,seed} | {mode:'campaign',n} | {mode:'td',waves,seed} | {mode:'bonus',i}
 //       {mode:'gauntlet',level,seed} | {mode:'ladder',id,seed} | {mode:'warband',id,heroes,noAbility}
 const S={};
+const G_=()=>D().G;
 function start(spec){
   for(const k in S) delete S[k];
-  const m=spec.mode; RG.spec=spec;
+  const m=spec.mode; RG.spec=spec; ui.tour=null;
   if(m==='gauntlet'||m==='ladder') ui.pgDeck=spec.deck==='spells'?{heroes:[1816],plain:{warrior:2,marksman:1,goblins:1,fire:1,mend:1,frost:1}}:null;   // blue's deck: the default, or one with spells
   if(m==='skirmish'){ui.camp=null;ui.mode='skirmish';boot(spec.seed,spec.level,spec.map,spec.size);Object.assign(S,{workers:15,thresh:16,limit:40})}
   else if(m==='campaign'){campStart(spec.n);const L=CAMPAIGN[spec.n-1];Object.assign(S,{workers:Math.min(18,Math.round(L.limit*0.38)),thresh:Math.round(Math.min(18,L.limit*0.4)),limit:L.limit})}
   else if(m==='td'){ui.camp=null;ui.mode='td';boot(spec.seed,{10:'easy',15:'normal',20:'hard'}[spec.waves],'road')}
-  else if(m==='bonus'){bonusStart(spec.i);if(BONUS[spec.i].game==='cards'){pgBoot(spec.seed,BONUS[spec.i].level);RG.blue()}}
-  else if(m==='gauntlet'){ui.mode='cards';ui.pgLaunch=null;pgBoot(spec.seed,spec.level);RG.blue()}
+  else if(m==='bonus'){bonusStart(spec.i);if(G_().cards) RG.blue()}
+  else if(m==='gauntlet'){ui.mode='cards';pgBoot(spec.seed,spec.level);RG.blue()}
   else if(m==='ladder'){ui.mode='cards';ui.pgDeckFor={id:spec.id};ladderBoot(spec.seed,spec.id);RG.blue()}
   else if(m==='warband'){ui.mode='warband';wbBoot(spec.id,WBB.band(spec.id,spec.heroes||4))}
   else throw new Error('unknown mode '+m);
@@ -166,7 +167,7 @@ function playStep(){
   const G=D().G, m=RG.spec.mode;
   if(m==='skirmish'||m==='campaign') BOT.play(G,S);
   else if(m==='td'||m==='bonus'&&G.td) TDB.play(G,S);
-  else if(m==='warband') WBB.play(G,S);
+  else if(G.wb) WBB.play(G,S);
 }
 // run to time `until` in whole seconds, or the end
 function drive(until){const G=()=>D().G; while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)} return summary()}

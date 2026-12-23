@@ -134,6 +134,8 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .big{border:8px solid transparent;border-radius:0;border-image:url(dd/tan.png) 10 fill/8px stretch;background:none;color:#3a2410;image-rendering:pixelated}
 #ov .leadln{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin:12px 0 0;padding:4px 10px;background:#0004;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px}
 #ov .leadln .tile{width:36px;height:36px;border-width:1px}
+#ov .prog{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--dim)}#ov .prog b{color:var(--ore)}
+#ov .burn{margin:8px 0 0;text-align:center;font-size:13px;color:var(--dim)}#ov .burn:empty{display:none}
 #ov .foot{text-align:center;margin:12px 0 0}
 #ov .card.page{height:100%}
 #ov .phead{display:grid;grid-template-columns:100px 1fr 100px;align-items:center;gap:4px;margin:0 0 8px}
@@ -235,7 +237,7 @@ body.pg #pgHand{display:grid;position:fixed;z-index:4;gap:8px;background:linear-
 .lvl b{font-size:14px;line-height:1.15}.lvl span{font-size:12px;color:#c9b89a}.lvl i{font-style:normal;font-size:12px;font-weight:700}
 .lvl.open{border-color:#e8a33d}.lvl.open i{color:#ffd257}.lvl.won i{color:#7bd66b}.lvl.won{border-color:#4e7a3e}
 .lvl.locked{opacity:.55}.lvl.locked i{color:#c9b89a;font-weight:400}
-.lvl.bonus{border-style:dashed}
+.lvl.bonus{border-style:dashed}.lvls .lvl[data-b]{grid-column:1/-1;min-height:62px}.lvls+.fold{margin-top:10px}.cback{width:100%;min-height:52px;margin-top:10px;font-weight:700}
 .lvl.nextup{width:100%;margin:0 0 10px;background:#3a2c12}.lvl.nextup b{font-size:16px}.lvl.nextup em{font-style:normal;font-size:14px;line-height:1.35;color:var(--ink)}
 .lvl.climb,.lvl.won[data-floor]{width:100%;margin:0 0 10px}.stepper{display:flex;align-items:center;gap:8px;margin:0 0 8px}.stepper b{flex:1;text-align:center;font-size:16px}.stepper .pgm{min-width:50px;min-height:48px;padding:0}.stepper .pgm:disabled{opacity:.35}
 .fold{width:100%;min-height:48px;margin:0 0 8px;padding:6px 12px;display:flex;align-items:center;gap:10px;text-align:left;background:#0006;border:2px solid var(--line);border-radius:8px;color:var(--ink)}
@@ -384,7 +386,7 @@ button.tile.lock{opacity:.4}
   .wide .lvls.six{grid-template-columns:repeat(3,1fr)}
   .wide .maps{grid-template-columns:repeat(4,1fr)}
   .wide .starts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.wide .starts .go{margin-top:12px!important}
-  .wide .lvl{min-height:64px;padding:5px 10px}
+  .wide .lvl{min-height:64px;padding:5px 10px}.wide .lvls .lvl[data-b]{grid-column:auto}
   .wide h3.cz{margin-top:8px!important}
 }
 /* phones, upright: one compact bar, a grid of small command tiles, messages just above the panel */
@@ -578,9 +580,9 @@ const mirror=(tx,ty,w,h)=>({tx:MW-tx-w,ty:MH-ty-h});
 
 const newFog=()=>({vis:new Uint8Array(N),seen:new Uint8Array(N),when:new Float32Array(N).fill(-1),mem:new Map(),t:0,ver:0});
 // rules (optional): {cap} the army limit's ceiling for this match, {lead:'open'|'locked'} the leader regardless of tier (campaign),
-// {freeTowers} towers the player may place free and at once in tower defence
+// {freeTowers} towers the player may place free and at once in tower defence, {tour} a campaign level's own dials (see TOUR_RED)
 function newGame(seed,level,map,size,maxTier,rules){
-  const L=AI_LEVEL[level]||AI_LEVEL.normal; map=MAPS[map]?map:'wildwood';
+  const tour=rules&&rules.tour||null, L=tour?{...TOUR_RED,...tour.red}:AI_LEVEL[level]||AI_LEVEL.normal; map=MAPS[map]?map:'wildwood';
   size=MAPS[map].td||!SIZES[size]?'medium':size; setMapSize(SIZES[size].w,SIZES[size].h);
   for(let attempt=0;attempt<20;attempt++){
     G={time:0,seed:seed+attempt,terrain:new Uint8Array(N),treeAmt:new Uint16Array(N),occ:new Int32Array(N),
@@ -592,6 +594,7 @@ function newGame(seed,level,map,size,maxTier,rules){
     const a=G.ents.find(e=>e.type==='keep'&&e.owner===0), b=G.ents.find(e=>e.type==='keep'&&e.owner===1);
     if(MAPS[map].sealed||MAPS[map].td||findPathAdj(a.x,a.y+T*2,b)) break;          // bases must be connected (on a sealed map, only by chopping)
   }
+  if(tour) tourMap(tour);
   {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
   if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;const tl=TD_LEVEL[level]?level:'easy';G.td={level:tl,wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[tl].first};G.freeTowers=rules&&rules.freeTowers|0}
   for(const owner of [0,1]){
@@ -603,8 +606,57 @@ function newGame(seed,level,map,size,maxTier,rules){
       if(i<3) gatherOre(u); else gatherTimberNear(u);
     }
   }
+  if(tour) tourGarrison(L);
   updateVision();
   return G;
+}
+/* A campaign level's own dials (rules.tour, one row of CAMPAIGN; section 9). Free play never comes here.
+   tour.no: what a later level teaches and this one locks, {type:level}. tour.ore: how much richer the mine nearest each Keep is; tour.wood: how much more timber each tree holds.
+   tour.keeps: more red Keeps, as [x,y] shares of the map; all must fall. tour.red overrides fields of TOUR_RED, red's orders:
+   first: seconds to the first attack (Infinity: never), wave: its troops, grow: how many more each later one has, most: the
+   largest it gets, rest: the pause after a beaten one, attacks: how many come at all, flank: half take another road, by the map's
+   corner; guard and guardUp: troops that never leave home, at the start and how many more each minute; army: all troops
+   together; gap: seconds between two trained; workers; hero (raid: it marches with the attacks); towers; grounds; purse: ore and
+   timber at the start; goblins: how many more than one it starts with; hall: Keep upgrades it starts with; arms: weapons and armour it starts with (0 to 3); camp and hold: [warriors, marksmen] standing at the main Keep
+   and at each other Keep from the start, with the Farms they need.
+   The rest (queue, researchOre, timber, behind, hallAt, armyUp) is as in AI_LEVEL. */
+const TOUR_RED={army:40,workers:6,first:600,wave:4,grow:1,most:12,rest:120,attacks:99,flank:false,guard:2,guardUp:0.4,gap:20,hero:false,towers:0,grounds:1,purse:[0,0],goblins:0,hall:0,arms:0,camp:[0,0],hold:[3,2],
+  queue:1,researchOre:250,timber:0.5,behind:1,hallAt:[600,1200],armyUp:0,tour:true};
+const LEASH=T*9;                     // campaign: the player's idle troops chase no farther than this from where they stood, then walk back
+const tourGuard=()=>Math.floor(G.ai.L.guard+G.ai.L.guardUp*G.time/60);
+const tourMore=()=>(G.ai.sent||0)<G.ai.L.attacks&&G.ai.L.first<1e6;             // are there attacks still to come
+function tourMap(R){
+  G.tour={no:R.no||{}};
+  const a=G.ents.find(e=>e.type==='keep'&&e.owner===0);
+  if(R.ore) for(const k of keepsOf(0).concat(keepsOf(1))){const m=nearest(G.ents.filter(e=>e.kind==='mine'),k.x,k.y); m.amount=Math.round(m.amount*R.ore)}
+  if(R.wood) for(let i=0;i<N;i++) G.treeAmt[i]=Math.round(G.treeAmt[i]*R.wood);
+  for(const [fx,fy] of R.keeps||[]){                                          // the nearest place with room, joined to the rest of the map
+    let best=null,bd=1e9;
+    for(let y=3;y<MH-6;y++) for(let x=3;x<MW-6;x++){
+      const d=Math.hypot(x+1-fx*MW,y+1-fy*MH); if(d>=bd||d>14) continue; let ok=true;
+      for(let yy=y-2;yy<y+5&&ok;yy++) for(let xx=x-2;xx<x+5;xx++) if(G.occ[idx(xx,yy)]||G.terrain[idx(xx,yy)]===ROCK){ok=false;break}
+      if(ok&&(MAPS[G.map].sealed||findPathAdj(a.x,a.y+T*2,{tx:x,ty:y,w:3,h:3}))){best=[x,y];bd=d}
+    }
+    if(!best) continue;
+    for(let y=best[1]-2;y<best[1]+5;y++) for(let x=best[0]-2;x<best[0]+5;x++){G.terrain[idx(x,y)]=GRASS;G.treeAmt[idx(x,y)]=0}
+    const k=placeBuilding('keep',1,best[0],best[1],true);
+    if(MAPS[G.map].sealed) cutRoad(k,keepsOf(1)[0]);
+  }
+}
+// on a sealed map red has long since cut its own road from Keep to Keep: the trees on the cheapest way are gone, two tiles wide
+function cutRoad(a,b){
+  const s=idx((a.x/T)|0,a.ty+a.h), g={tx:b.tx,ty:b.ty,w:b.w,h:b.h}, dist=new Map([[s,0]]), from=new Map(), B=[[s]]; let end=-1;
+  for(let d=0;d<B.length&&end<0;d++) for(const c of B[d]||[]){if(d>dist.get(c)) continue; const x=c%MW, y=(c/MW)|0; if(rectDist(x,y,g)===1){end=c;break}
+    for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){const nx=x+dx, ny=y+dy; if(!inMap(nx,ny)) continue; const n=idx(nx,ny); if(G.occ[n]||G.terrain[n]===ROCK) continue;
+      const nd=d+(G.terrain[n]===TREE?4:1); if(!dist.has(n)||nd<dist.get(n)){dist.set(n,nd);from.set(n,c);(B[nd]=B[nd]||[]).push(n)}}}
+  for(let c=end;c>=0&&c!=null;c=from.has(c)?from.get(c):-1) for(const n of [c,c+1]) if(n<N&&G.terrain[n]===TREE){G.terrain[n]=GRASS;G.treeAmt[n]=0}
+}
+function tourGarrison(L){
+  G.players[1].up.hall=Math.min(L.hall,maxTier()-1); if(L.arms) G.players[1].up.weapons=G.players[1].up.armor=L.arms; G.players[1].ore+=L.purse[0]; G.players[1].timber+=L.purse[1];
+  keepsOf(1).forEach((k,i)=>{const g=i?L.hold:L.camp; let n=0;
+    ['warrior','marksman'].forEach((t,j)=>{for(let q=0;q<g[j];q++){const p=freeSpotNear(k,n++); spawnUnit(unitLock(1,t)?'warrior':t,1,p.x,p.y)}})});
+  while(supplyUsed(1)+2>supplyCap(1)&&supplyCap(1)<supplyMax(1)){const p=findSpot(1,2,2); if(!p) break; placeBuilding('farm',1,p.tx,p.ty,true)}
+  const k=keepsOf(1)[0]; for(let i=0;i<L.goblins;i++){const p=freeSpotNear(k,30+i), u=spawnUnit('worker',1,p.x,p.y); if(i%3===2) gatherTimberNear(u); else gatherOre(u)}
 }
 
 function genMap(seed){
@@ -875,9 +927,10 @@ const tierOf=o=>1+Math.min(G.players[o].up.hall||0,maxTier()-1);
 // why something of the given tier is locked for side o, or null when it is open. Tower defence keeps its own rules: no locks.
 const lockWhy=(o,t)=>G.td||!t||t<=tierOf(o)?null:t>maxTier()?'Not in this match':'Needs Keep upgrade '+ROMAN[t-1];
 // in the campaign the leader comes with level 2, whatever the tier (G.lead)
-const leadWhy=()=>G.lead==='locked'?'Your leader joins at level 2':null;
-const unitLock=(o,type)=>G.lead&&UNIT[type].hero?leadWhy():lockWhy(o,UNIT[type].tier);
-const bldLock=(o,type)=>G.lead&&type==='tavern'?leadWhy():lockWhy(o,BLD[type].tier);
+const leadWhy=()=>G.lead==='locked'?'Your leader joins at level '+LEAD_FROM:null;
+const tourWhy=type=>G.tour&&G.tour.no[type]?'Comes at level '+G.tour.no[type]:null;       // campaign: what a later level teaches
+const unitLock=(o,type)=>tourWhy(type)||(G.lead&&UNIT[type].hero?leadWhy():lockWhy(o,UNIT[type].tier));
+const bldLock=(o,type)=>tourWhy(type)||(G.lead&&type==='tavern'?leadWhy():lockWhy(o,BLD[type].tier));
 const rLevel=(o,key)=>G.players[o].up[key]||0;
 function researchLock(o,key){
   const r=RESEARCH[key], l=rLevel(o,key); if(l>=r.max) return null;
@@ -981,7 +1034,8 @@ function doGather(u,o,dt){
     if(isAdj(u,k)){
       G.players[u.owner][u.carryType==='ore'?'ore':'timber']+=u.carry;u.carry=0;u.carryType=null;o.phase='go';u.path=null;return;
     }
-    if(!u.path||u.pi>=u.path.length){const p=findPathAdj(u.x,u.y,k); if(!p){u.order={t:'idle'};return} u.path=p;u.pi=0}
+    if(!u.path||u.pi>=u.path.length){let p=findPathAdj(u.x,u.y,k); if(!p&&G.tour) for(const x of keepsOf(u.owner)) if(x!==k&&(p=findPathAdj(u.x,u.y,x))) break;      // campaign: the nearest of several Keeps may lie behind the forest
+      if(!p){u.order={t:'idle'};return} u.path=p;u.pi=0}
     stepMove(u,dt);
   }
 }
@@ -1036,6 +1090,7 @@ function hurt(e,amt,src){
   if(e.owner===2) e.by=src.owner;                           // The Gauntlet's beast: who struck it last
   if(e.hp<=0){kill(e);return}
   if(e.kind==='unit'&&!UNIT[e.type].worker&&e.order.t==='idle'&&src.hp>0) e.order={t:'attack',target:src.id,auto:true};
+  if(G.tour) tourPost(e);
 }
 // The match's numbers for the result card: troops trained and lost, buildings lost, towers built, the hero who fought.
 // Counting only: nothing in the simulation reads G.stats, so a match plays exactly as without it.
@@ -1053,6 +1108,9 @@ function kill(e){
   if(G.cards&&G.cards.rules) pgFell(e);
   tally('death',e);hooks.onEvent('death',e);
 }
+// campaign: a fight nobody ordered ends where it began. The order to walk back carries post, the leash reads it.
+const tourFar=(u,o)=>Math.hypot(u.x-o.x,u.y-o.y)>LEASH;
+function tourPost(u){if(u.owner===0&&u.kind==='unit'&&u.order.t==='attack'&&u.order.auto&&!u.order.resume&&!UNIT[u.type].worker) u.order.resume={t:'amove',x:u.x,y:u.y,post:true}}
 function endAttack(u,o){
   u.path=null;
   if(o.resume){u.order=o.resume; if(!goTo(u,o.resume.x,o.resume.y)) u.order={t:'idle'}}
@@ -1067,7 +1125,7 @@ function doAttack(u,o,dt){
     if(u.cd<=0){strike(u,t,d.dmg,splashOf(u));u.cd=d.cd}
     return;
   }
-  if(o.auto&&dist>AGGRO*1.8){endAttack(u,o);return}
+  if(o.auto&&(dist>AGGRO*1.8||o.resume&&o.resume.post&&tourFar(u,o.resume))){endAttack(u,o);return}
   u.repath-=dt;
   if(!u.path||u.pi>=u.path.length||u.repath<=0){
     u.repath=0.45+G.rand()*0.2;
@@ -1088,10 +1146,10 @@ function updateUnit(u,dt){
   if(d.hero&&u.hp<u.maxHp) u.hp=Math.min(u.maxHp,u.hp+1.2*dt);
   switch(o.t){
     case 'idle':
-      if(!d.worker){u.think-=dt; if(u.think<=0){u.think=0.35; const t=acquire(u,AGGRO); if(t) u.order={t:'attack',target:t.id,auto:true}}}
+      if(!d.worker){u.think-=dt; if(u.think<=0){u.think=0.35; const t=acquire(u,AGGRO); if(t){u.order={t:'attack',target:t.id,auto:true};if(G.tour)tourPost(u)}}}
       break;
     case 'move': case 'amove':{
-      if(o.t==='amove'){u.think-=dt; if(u.think<=0){u.think=0.35; const t=acquire(u,AGGRO); if(t){u.order={t:'attack',target:t.id,auto:true,resume:o};u.path=null;return}}}
+      if(o.t==='amove'){u.think-=dt; if(u.think<=0){u.think=0.35; const t=acquire(u,o.post&&tourFar(u,o)?rangeOf(u)+8:AGGRO); if(t){u.order={t:'attack',target:t.id,auto:true,resume:o};u.path=null;return}}}
       const r=stepMove(u,dt);
       if(r==='blocked'){ if(!goTo(u,o.x,o.y)) u.order={t:'idle'} }
       else if(r===true){u.order={t:'idle'};u.path=null}
@@ -1423,8 +1481,11 @@ function aiSearch(units){
 function aiTunnel(){
   const A=G.ai, k=G.ents.find(e=>e.type==='keep'&&e.owner===1); if(!k||!A.guess) return -1;
   const g={tx:((A.guess.x/T)|0)-1,ty:((A.guess.y/T)|0)-1,w:3,h:3};
-  if(G.time>=(A.openAt||0)){A.openAt=G.time+8; A.open=!!findPathAdj(k.x,k.y+T*2,g); if(A.open) A.tunnel=null}
+  if(G.time>=(A.openAt||0)){A.openAt=G.time+8; 
+    const f=A.L.tour&&nearestFree((k.x/T)|0,((k.y/T)|0)+2), c=f?tileC(idx(f.tx,f.ty)):{x:k.x,y:k.y+T*2};      // campaign: a building may stand on the tile below the Keep
+    A.open=!!findPathAdj(c.x,c.y,g); if(A.open) A.tunnel=null}
   if(A.open) return -1;
+  if(A.L.tour&&A.tunnel&&G.time>=(A.planAt||0)){A.planAt=G.time+30;A.tunnel=null}          // campaign: something may have been built across the old plan
   if(A.tunnel){for(const i of A.tunnel) if(G.terrain[i]===TREE) return i; A.tunnel=null}   // all felled: plan again
   const sx=(k.x/T)|0, sy=((k.y/T)|0)+2, dist=new Float32Array(N).fill(1e9), from=new Int32Array(N).fill(-1), hp=[];
   const push=(d,i)=>{hp.push([d,i]);let c=hp.length-1;while(c>0){const p=(c-1)>>1;if(hp[p][0]<=hp[c][0])break;[hp[p],hp[c]]=[hp[c],hp[p]];c=p}};
@@ -1446,7 +1507,7 @@ function aiTunnel(){
 }
 // Is it time to save for the next Keep upgrade? Each level has an earliest time (hallAt), and the AI waits for its first attack
 // as well (on Deepwood, for its way through to open), so the tree never changes when that attack comes; ten minutes late at most.
-function aiHallDue(){const A=G.ai, l=G.players[1].up.hall; return l<RESEARCH.hall.max&&!researchLock(1,'hall')&&G.time>=A.L.hallAt[l]+(A.launched&&(A.open||!MAPS[G.map].sealed)?0:600)}   // on Deepwood: once its way through is open
+function aiHallDue(){const A=G.ai, l=G.players[1].up.hall; return l<RESEARCH.hall.max&&!researchLock(1,'hall')&&G.time>=A.L.hallAt[l]+(A.L.tour||A.launched&&(A.open||!MAPS[G.map].sealed)?0:600)}   // on Deepwood: once its way through is open
 function aiTick(){
   const mine=G.ents.filter(e=>e.owner===1), P=G.players[1], A=G.ai, L=A.L;
   const blds=t=>mine.filter(e=>e.kind==='bld'&&e.type===t), done=t=>blds(t).filter(b=>b.done);
@@ -1468,7 +1529,7 @@ function aiTick(){
   for(const b of mine) if(b.kind==='bld'&&!b.done&&!workers.some(w=>w.order.t==='build'&&w.order.bid===b.id)){
     const w=nearest(workers.filter(x=>x.order.t!=='build'),b.x,b.y); if(w){w.order={t:'build',bid:b.id};w.path=null}
   }
-  const keep=done('keep')[0], tier=tierOf(1), armyMax=L.army+L.armyUp*(tier-1);
+  const keep=done('keep')[0], tier=tierOf(1), armyMax=L.army+L.armyUp*(tier-1), want=L.tour?Math.min(armyMax,tourGuard()+(tourMore()?A.wave:0)):Math.min(armyMax,A.wave+2);
   if(keep&&workers.length+keep.queue.length<L.workers+(L.behind?tier-1:(A.launched&&(A.open||!MAPS[G.map].sealed)?3:0)+(tier-1)*3)&&keep.queue.length<2) train(1,keep,'worker');
   // the same tree as the player: it upgrades its Keep once the time for that level has come, saving up for it first
   const saving=keep&&aiHallDue();
@@ -1477,12 +1538,12 @@ function aiTick(){
   if(cap<supplyMax(1)&&cap-used<=3&&!pendingFarm) aiBuild('farm');
   else if(!blds('training').length) aiBuild('training');
   else if(L.hero&&done('training').length&&!blds('tavern').length&&!bldLock(1,'tavern')) aiBuild('tavern');
-  else if(army.length>=4&&!blds('forge').length) aiBuild('forge');
+  else if(army.length>=4&&!blds('forge').length&&!bldLock(1,'forge')) aiBuild('forge');
   else if(saving&&!keep.research){}                // keep the ore for the Keep upgrade
   else if(blds('training').length<L.grounds&&P.ore>320) aiBuild('training');
   else if(blds('tower').length<L.towers+(tier>2?1:0)&&G.time>260&&P.ore>250&&!bldLock(1,'tower')) aiBuild('tower');
-  for(const b of done('training')) if(b.queue.length<L.queue&&army.length<(saving&&!keep.research?Math.max(4,A.wave>>1):Math.min(armyMax,A.wave+2))&&G.time-(A.lastTrain||-99)>=L.gap){
-    const r=G.rand(), t=r<0.45?'warrior':r<0.8||unitLock(1,'mage')?'marksman':'mage'; if(!train(1,b,t)) A.lastTrain=G.time;
+  for(const b of done('training')) if(b.queue.length<L.queue&&army.length<(saving&&!keep.research?Math.max(4,L.tour?tourGuard():A.wave>>1):want)&&G.time-(A.lastTrain||-99)>=L.gap){
+    const r=G.rand(), t=r<0.45||unitLock(1,'marksman')?'warrior':r<0.8||unitLock(1,'mage')?'marksman':'mage'; if(!train(1,b,t)) A.lastTrain=G.time;
   }
   const tav=done('tavern')[0];
   if(tav&&L.hero&&!hasHero(1)) train(1,tav,['hero_warrior','hero_marksman','hero_mage'][(G.rand()*3)|0]);
@@ -1493,6 +1554,7 @@ function aiTick(){
     const wa=P.up.weapons<=P.up.armor?['weapons','armor']:['armor','weapons'];
     const k=[...wa,'packs','forestry','fletching','masonry','carts','ballista','arcane'].find(ok); if(k) research(1,forge,k);
   }
+  if(L.tour){aiTour(army,keep,P,A,L);return}
   // attack and defend, knowing only what it has seen
   const F=G.fogAI, known=[...F.mem.values()], seenFoes=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&F.vis[idx((e.x/T)|0,(e.y/T)|0)]);
   if(!A.attacking&&army.length>=A.wave&&G.time>Math.max(L.first,A.nextAttack||0)){A.attacking=true;A.launched=true;A.wave=Math.min(armyMax,A.wave+L.grow)}
@@ -1512,6 +1574,35 @@ function aiTick(){
       u.order={t:'amove',x:P.alarm.x,y:P.alarm.y}; if(!goTo(u,P.alarm.x,P.alarm.y)) u.order={t:'idle'};
     }
   }
+}
+
+/* Red's orders in a campaign level. Its army is in two parts: the guard, which grows with the clock and stays at home, and the
+   attacks, which set out at their times, each larger than the last. Beaten attackers walk home and join the guard. */
+function aiTour(army,keep,P,A,L){
+  const F=G.fogAI, known=[...F.mem.values()], seenFoes=G.ents.filter(e=>e.owner===0&&e.kind==='unit'&&F.vis[idx((e.x/T)|0,(e.y/T)|0)]);
+  const keeps=keepsOf(1), homeOf=u=>nearest(keeps,u.x,u.y), near=Math.max(16,MW*0.3)*T;
+  let raid=army.filter(u=>u.raid);
+  if(A.attacking&&raid.length<Math.max(2,Math.ceil(A.size*0.25))){
+    A.attacking=false;A.nextAttack=G.time+L.rest;
+    for(const u of raid){delete u.raid;const k=homeOf(u);if(k){u.order={t:'move',x:k.x,y:k.y+T*3};if(!goTo(u,k.x,k.y+T*3))u.order={t:'idle'}}} raid=[];
+  }
+  const home=army.filter(u=>!u.raid);
+  if(!A.attacking&&tourMore()&&A.open&&G.time>Math.max(L.first,A.nextAttack||0)&&keep){
+    const go=home.filter(u=>homeOf(u)===keep&&(!UNIT[u.type].hero||L.hero==='raid')).sort((a,b)=>b.hp/b.maxHp-a.hp/a.maxHp||a.id-b.id);
+    if(go.length>=A.wave){
+      raid=go.slice(0,A.wave); A.attacking=A.launched=true; A.size=A.wave; A.sent=(A.sent||0)+1; A.wave=Math.min(L.most,A.wave+L.grow);
+      const c=nearest([{x:T*4,y:T*4},{x:WW-T*4,y:T*4},{x:T*4,y:WH-T*4},{x:WW-T*4,y:WH-T*4}].filter(c=>Math.hypot(c.x-keep.x,c.y-keep.y)>WW*0.4),keep.x,keep.y);
+      raid.forEach((u,i)=>{u.raid=true; const f=L.flank&&c&&i%2?nearestFree((c.x/T)|0,(c.y/T)|0):null;
+        u.order={t:'idle'}; if(f){const p=tileC(idx(f.tx,f.ty));u.order={t:'amove',x:p.x,y:p.y};if(!goTo(u,p.x,p.y))u.order={t:'idle'}}});
+    }
+  }
+  {const idle=raid.filter(u=>u.order.t==='idle'), goal=idle.length&&!known.length&&!seenFoes.length?aiSearch(idle):null;
+   for(const u of idle){const t=nearest(known,u.x,u.y)||nearest(seenFoes,u.x,u.y)||goal;
+     if(t){u.order={t:'amove',x:t.x,y:t.y}; if(!goTo(u,t.x,t.y)){u.order={t:'idle'}; if(t===goal) F.when[idx((t.x/T)|0,(t.y/T)|0)]=G.time}}}}
+  for(const u of army) if(!u.raid&&u.order.t==='attack'&&u.order.auto){const k=homeOf(u); if(k&&Math.hypot(u.x-k.x,u.y-k.y)>near){u.order={t:'move',x:k.x,y:k.y+T*3}; if(!goTo(u,k.x,k.y+T*3)) u.order={t:'idle'}}}
+  if(P.alarm&&G.time-P.alarm.time<6){const k=nearest(keeps,P.alarm.x,P.alarm.y);
+    if(k&&Math.hypot(P.alarm.x-k.x,P.alarm.y-k.y)<near) for(const u of army) if(!u.raid&&u.order.t==='idle'&&homeOf(u)===k&&Math.hypot(u.x-P.alarm.x,u.y-P.alarm.y)>120){
+      u.order={t:'amove',x:P.alarm.x,y:P.alarm.y}; if(!goTo(u,P.alarm.x,P.alarm.y)) u.order={t:'idle'}}}
 }
 
 /* ---------- 6. Commands (shared by the player and the AI) ---------- */
@@ -3466,7 +3557,7 @@ function saveLine(now){
   el.textContent=bad?'Could not save on this device':ui.savedAt==null?'Not saved yet':(now?'Saved at ':'Last saved at ')+mmss(ui.savedAt);
 }
 // from a match to the menu page; a campaign bonus in The Gauntlet would otherwise land on its deck page
-function leaveMatch(){if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()}
+const leaveMatch=()=>mainMenu();
 /* ---------- The Sound page (part of 9): volumes, and a bench to listen on ----------
    Every sound can be played alone; where the maker was unsure there are two, A and B, and the one tapped last is the one the game
    uses. Volumes and choices are kept on the device (ddwc.sound). ["name in sound.js", "label", "what to listen for"] */
@@ -3531,12 +3622,12 @@ function helpCard(){
 }
 /* Every Start button on the menu pages goes through newMatch: with a saved match on the device it asks once before go()
    replaces it. The question lies over the page it came from, which stays as it was if the answer is no. */
-function newMatch(go){
-  const sv=saveRead(); if(!sv){go();return}
+function newMatch(go0){
+  const go=()=>{ui.tour=ui.tourNext!=null?ui.tourNext:null;ui.tourNext=null;go0()}, sv=saveRead(); if(!sv){go();return}
   askClose(); const a=document.createElement('div'); a.id='ask'; a.setAttribute('role','alertdialog'); a.setAttribute('aria-labelledby','askText');
   a.innerHTML=`<div class="card"><h1 class="cz">Saved match</h1><p id="askText">This replaces your saved match: <b>${saveEsc(sv.label)}</b></p><div class="pmenu"><button class="go" id="askYes">Start the new match</button><button class="big" id="askNo">Keep the saved match</button></div></div>`;
   $('ov').appendChild(a); $('ovCard').inert=true;
-  $('askNo').onclick=askClose; $('askYes').onclick=()=>{askClose();go()};
+  $('askNo').onclick=()=>{ui.tourNext=null;askClose()}; $('askYes').onclick=()=>{askClose();go()};
 }
 function askClose(){const a=$('ask');if(a)a.remove();$('ovCard').inert=false}
 const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
@@ -3551,7 +3642,7 @@ return `<ul>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here). Tap a dimmed button to see what it needs.</li>
 <li><b>Science:</b> the Keep sets your tier. Tier 1: Warriors, Marksmen, the first weapons and armour, Goblin packs. Keep upgrade I (tier 2, limit ${lim[1]}) opens Towers, the Tavern and your leader, Mages, and more Forge research. Keep upgrade II (tier 3, limit ${lim[2]}) opens the last. The AI follows the same tree.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
-<li><b>Campaign:</b> ${CAMPAIGN.length} levels on four maps; each win opens the next. A level may set a lower army limit or tier. Your leader’s Tavern opens from level 2, whatever the tier. A bonus level opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}.</li>
+<li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. The army limit holds for both sides. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
 <li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
 ${HELP_SAVE}
 </ul>`};
@@ -3564,42 +3655,52 @@ function drawMapThumb(c,id){
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
   G=keep; setMapSize(kw,kh);
 }
-function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
+function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
 const BUILD='23 Dec 11:08';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
-   Every page but the menu has a Back button in the same place. The Gauntlet as a campaign bonus (ui.pgLaunch) opens
-   straight on its deck screen, whose Back goes to level select. */
-function startScreen(){ if(ui.pgLaunch) freePlay(); else menuPage() }
-const pageHead=(title,back)=>{const n=title.replace(/&[a-z]+;/g,'x').length;   // a long title gets smaller type, so it stays on its banner
-  return `<div class="phead"><button class="back" id="${back||'pBack'}">‹ ${back==='cBackSel'?'Level select':'Back'}</button><h1 class="cz"${n>13?` style="font-size:${n>27?10.5:n>23?12:n>15?13:15}px"`:''}>${title}</h1></div>`};
+   Every page but the menu has a Back button in the same place. */
+function startScreen(){ menuPage() }
+const pageHead=title=>{const n=title.replace(/&[a-z]+;/g,'x').length;   // a long title gets smaller type, so it stays on its banner
+  return `<div class="phead"><button class="back" id="pBack">‹ Back</button><h1 class="cz"${n>13?` style="font-size:${n>27?10.5:n>23?12:n>15?13:15}px"`:''}>${title}</h1></div>`};
 function bindBack(){$('ovCard').classList.add('page');      // a full-height card, so Back is always in the same place
-  const b=$('pBack');if(b)b.onclick=menuPage;
-  if($('cBackSel')) $('cBackSel').onclick=()=>{if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;levelSelect()}}
+  const b=$('pBack');if(b)b.onclick=menuPage}
 // the leader line on the menu page: who leads your troops, from walletUi's ui.leader (set when the wallet's heroes arrive)
 function leaderLine(){
-  const L=ui.leader, climb=ladderLoad().climb; if(!HD) return '';
-  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span><span class="only-wide">Leader: </span><b>#${L.num} · ${CLS_NAME[L.cls]}</b>${climb?` · Climb: <b>floor ${climb}</b>`:''}</span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
+  const L=ui.leader; if(!HD) return '';
+  return L?`<span class="tile" style="${tileCss(L.slot,36)}"></span><span><span class="only-wide">Leader: </span><b>#${L.num} · ${CLS_NAME[L.cls]}</b></span>`:`<span>No leader chosen · <b>pick one in Heroes &amp; shop</b></span>`;
 }
+// everything won so far in one block, counted from the tables; nothing until there is something to show
+function progressHtml(){
+  const c=campLoad(), l=ladderLoad(), w=wbLoad(), lw=LADDER.filter(L=>l.won.includes(L.id)).length;
+  if(!(c.won.length+c.bonus.length+lw+w.won.length+l.found.length+l.climb)) return '';
+  const it=(n,v)=>`<span>${n} <b>${v}</b></span>`;
+  return `<div class="prog" id="prog">${it('Campaign',c.won.length+'/'+CAMPAIGN.length)}${it('Gauntlet',lw+'/'+LADDER.length)}${it('Warband',w.won.length+'/'+WB_MISSIONS.length)}${it('Secrets',l.found.length+'/'+SECRETS.length)}${l.climb?it('Climb','floor '+l.climb):''}</div>`;
+}
+// how much Gold all players have burned: walletUi's number, when it has one
+function burnLine(){const v=ui.shopTotal, el=$('burn'); if(!el||el.dataset.v===String(v)) return; el.dataset.v=String(v);
+  el.textContent=typeof v==='number'&&Number.isFinite(v)?Math.floor(v).toLocaleString('en-US')+' Gold burned by all players':''}
 function menuPage(){
   ui.page='menu';
   const cp=campLoad(), cn=campNext(cp), sv=saveRead();
   showCard(`<h1 class="cz">DDWC</h1>
   ${sv?`<div class="resume"><button class="go" id="rGo">Resume<small>${saveEsc(sv.label)}</small></button><button class="reset" id="rDrop">Discard</button></div>`:''}
   <div class="menu">
-    <button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Campaign'}<small>${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' won · next: '+cn+' · '+CAMPAIGN[cn-1].name:'Twelve levels on four maps'}</small></button>
-    <button class="big" id="mFree">Free play<small>Skirmish · Tower defence · ${PG_NAME} · ${WB_NAME}</small></button>
+    <button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Campaign'}<small>${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' won · next: '+cn+' · '+CAMPAIGN[cn-1].name:numWord(CAMPAIGN.length)+' levels in '+numWord(CHAPTERS.length).toLowerCase()+' chapters'}</small></button>
+    <button class="big" id="mFree">Free play<small>Every mode, open from the start: skirmish, tower defence, ${PG_NAME} (${LADDER.length} levels) and ${WB_NAME} (${WB_MISSIONS.length} missions)</small></button>
     ${HD?`<button class="big" id="mHeroes">Heroes &amp; shop<small>Your leader${LIVE?' and the Gold shop':''}</small></button>`:''}
     <button class="big" id="mHelp">Help<small>How to play</small></button>
   </div>
-  ${HD?`<button class="leadln" id="mLeader">${leaderLine()}</button>`:''}
+  ${progressHtml()}${HD?`<button class="leadln" id="mLeader">${leaderLine()}</button>`:''}
+  <p class="burn" id="burn"></p>
   <p class="foot"><button class="buy" id="sMute" aria-pressed="false" style="min-height:44px;min-width:120px">Sound on</button> <button class="buy" id="sPage" style="min-height:44px;min-width:120px">Sound page</button></p>
   <p class="note" id="build" style="opacity:.75;text-align:center">Build ${BUILD}<br><span id="diag" style="font-size:10px;opacity:.7"></span></p>`,'training');
   // screen facts, to chase the dead band along the bottom of the Home Screen app: remove once solved
   {const p=document.createElement('div');p.style.cssText='position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)';document.body.appendChild(p);
    const c=getComputedStyle(p),f=parseFloat,vv=window.visualViewport,d=$('diag'),o=$('ov').getBoundingClientRect();
    if(d)d.textContent=`screen ${screen.width}x${screen.height} · inner ${innerWidth}x${innerHeight} · doc ${document.documentElement.clientWidth}x${document.documentElement.clientHeight} · vv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+'@'+Math.round(vv.offsetTop):'-'} · ov ${Math.round(o.top)}-${Math.round(o.bottom)} · safe ${f(c.paddingTop)}/${f(c.paddingRight)}/${f(c.paddingBottom)}/${f(c.paddingLeft)} · ${navigator.standalone?'app':'browser'}`;p.remove()}
+  burnLine();
   $('cOpen').onclick=levelSelect; $('mFree').onclick=freePlay; $('mHelp').onclick=helpPage;
   if(HD){$('mHeroes').onclick=heroesPage; $('mLeader').onclick=heroesPage}
   if(sv){$('rGo').onclick=saveResume;
@@ -3629,30 +3730,31 @@ function helpPage(){
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects (on open ground it lets go), right-click orders and sets the rally point, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
 }
+// how long a match of each mode takes, in minutes, measured at a person's pace (the campaign's are in its rows)
+const MINS={skirmish:{small:7,medium:9,large:9},td:{easy:21,normal:31,hard:44},warband:[2,2,2,2,3,3]};
+const mins=n=>'about '+n+' minute'+(n===1?'':'s');
+const pgMins=R=>mins(Math.max(1,Math.round((pgClock(R).len+(R&&R.firstBlood?0:15))/60)));
+const numWord=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen','Twenty'][n]||String(n);
 function freePlay(){
   ui.page='free';ui.pgDeckFor=null;
-  const LA=ui.pgLaunch;
-  showCard(`${pageHead(LA?PG_NAME:'Free play',LA?'cBackSel':null)}
-  ${LA?`<h2>Bonus level · ${LEVEL_NAME[LA.level]} opponent</h2>`:`<h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · you are blue, the opponent is red':ui.mode==='warband'?WB_NAME+' · your heroes against red’s camps':'You are blue, the AI is red'}</h2>
-  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes four"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'&&ui.mode!=='warband'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button><button class="modeb" data-mode="warband" aria-pressed="${ui.mode==='warband'}">${WB_NAME}</button></div>`}
-  ${ui.mode==='warband'&&!LA?`<p class="note">Lead a small band of heroes and escorts across a fogged map, clear the camps on the way and destroy the enemy keep. No base and no economy: the band is all you have. Win a mission to open the next.</p>${wbListHtml()}`:
-  ui.mode==='cards'&&!LA?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Climb the ladder: each level a different opponent, some with a twist.</p>${ladderHtml()}`:
-  ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own.</p><p class="lline" style="margin-top:8px"><b>Goal:</b> ${pgGoal()}</p><div id="pgDeck"></div>
-  ${(LA?[LA.level]:['easy','normal','hard']).map((l,i)=>`<button class="go pgstart" data-l="${l}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">Start · ${l[0].toUpperCase()+l.slice(1)}</button>`).join('')}`:`
+  showCard(`${pageHead('Free play')}
+  <h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · '+mins(3)+' a match':ui.mode==='warband'?WB_NAME+' · '+MINS.warband[0]+' to '+MINS.warband[MINS.warband.length-1]+' minutes a mission':ui.mode==='td'?'You are blue. Red comes down the road':'You are blue, the AI is red · '+mins(MINS.skirmish[ui.size])}</h2>
+  <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes four"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'&&ui.mode!=='warband'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button><button class="modeb" data-mode="warband" aria-pressed="${ui.mode==='warband'}">${WB_NAME}</button></div>
+  ${ui.mode==='warband'?`<p class="note">Lead a small band of heroes and escorts across a fogged map, clear the camps on the way and destroy the enemy keep. No base and no economy: the band is all you have. Win a mission to open the next.</p>${wbListHtml()}`:
+  ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Climb the ladder: each level a different opponent, some with a twist.</p>${ladderHtml()}`:`
   <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
   ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
-  <div class="starts">${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves':'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}</div>`}`,'training');
-  bindBack(); if(!LA) $('ovCard').classList.add('wide');
+  <div class="starts">${['easy','normal','hard'].map((l,i)=>`<button class="go" id="${['go','go2','go3'][i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?'Start · '+TD_LEVEL[l].waves+' waves · '+mins(MINS.td[l]):'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}</div>`}`,'training');
+  bindBack(); $('ovCard').classList.add('wide');
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
-  if(ui.mode==='cards'){
-    for(const b of document.querySelectorAll('.pgstart')) b.onclick=()=>{if(pgDeckWhy(pgDeckState()))return;newMatch(()=>{pgBoot(seed(),b.dataset.l);ui.started=true;hideCard()})};
-  }else if(ui.mode==='warband'&&!LA) wbListBind();
+  if(ui.mode==='cards') ladderBind();
+  else if(ui.mode==='warband') wbListBind();
   else{
   for(const [id,l] of [['go','easy'],['go2','normal'],['go3','hard']]) $(id).onclick=()=>newMatch(()=>{ui.camp=null;boot(seed(),l,pick());ui.started=true;hideCard()});}
   for(const b of document.querySelectorAll('.sizeb')) b.onclick=()=>{if(ui.size===b.dataset.size)return;ui.size=b.dataset.size;try{localStorage.setItem('ddwc.size',ui.size)}catch(_){}
     const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
-  for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;ui.pgLaunch=null;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
+  for(const b of document.querySelectorAll('.modeb:not(.sizeb)')) b.onclick=()=>{if(ui.mode===b.dataset.mode)return;ui.mode=b.dataset.mode;try{localStorage.setItem('ddwc.mode',ui.mode)}catch(_){}
     const sc=$('ovCard').scrollTop;freePlay();$('ovCard').scrollTop=sc};
   for(const b of document.querySelectorAll('.mapb')){
     drawMapThumb(b.querySelector('canvas'),b.dataset.map);
@@ -3660,8 +3762,6 @@ function freePlay(){
     b.onclick=()=>{ui.map=b.dataset.map;try{localStorage.setItem('ddwc.map',ui.map)}catch(_){}
       for(const o of document.querySelectorAll('.mapb')) o.setAttribute('aria-pressed',o===b?'true':'false')};
   }
-  if(ui.mode==='cards'&&!LA) ladderBind();
-  else if(ui.mode==='cards') pgDeckBind();
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
 try{const z=localStorage.getItem('ddwc.size');if(SIZES[z])ui.size=z}catch(_){}
@@ -3810,6 +3910,7 @@ function bindHud(){
     else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));uiSfx('wave')}
     else if(type==='research'&&e.owner===0){toast('Upgrade complete');uiSfx('ready')}
     else if(type==='death'&&e.owner===0&&e.kind==='bld') toast(BLD[e.type].name+' destroyed');
+    else if(type==='death'&&G.tour&&e.type==='keep'){const n=keepsOf(1).filter(k=>!k.dead).length; if(n){toast('A red Keep has fallen. '+numWord(n)+(n>1?' still stand':' still stands'));uiSfx('camp')}}
     else if(type==='trained'&&e.owner===0&&UNIT[e.type].hero) toast('Your hero has arrived');
   };
 }
@@ -3821,7 +3922,7 @@ Object.assign(UNIT_CLASS,{pg_goblin:'Merchant',pg_warrior:'Warrior',pg_marksman:
 ui.heroSlots=1;                     // how many hero cards a deck may hold: one number, kept here (the Gold shop will set it later)
 ui.pgSel=null;ui.pgAim=null;ui.pgLevel='easy';
 const PG_DEFAULT={goblins:1,warrior:2,marksman:2,mage:1,post:1};
-const pgSlots=()=>ui.pgLaunch&&ui.pgLaunch.heroSlots!=null?ui.pgLaunch.heroSlots:ui.pgDeckFor&&ui.pgDeckFor.id!=null?ladderSlots(ladderDef(ui.pgDeckFor.id)):ui.heroSlots;   // a ladder level may allow fewer
+const pgSlots=()=>ui.pgDeckFor&&ui.pgDeckFor.id!=null?ladderSlots(ladderDef(ui.pgDeckFor.id)):ui.heroSlots;   // a ladder level may allow fewer
 const pgPool=()=>ui.heroPool||[];   // the player's usable heroes, from the wallet picker's own list and test
 function pgDeckState(){
   let d=ui.pgDeck;
@@ -3890,10 +3991,6 @@ function pgBoot(seed,level){
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;pgSig='';ui.saveAt=-1e9;
   if(HAS_DOM){document.body.classList.add('pg');$('place').style.display='none';buildTerrain();pgFit()}
 }
-// For the campaign: open the deck screen for one card battle at a given level and hero-slot count. onEnd(result) is called
-// from the end card's Continue button, with {winner, how, time} (winner 0 is the player, 1 the opponent, -1 a draw).
-function pgLaunch(opts){ui.pgPrevMode=ui.mode;ui.pgLaunch=Object.assign({level:'normal'},opts||{});ui.mode='cards';ui.pgDeck=null;ui.started=false;startScreen()}
-
 // the board fills the space the top bar and the hand leave free, with no scrolling
 function pgFit(){
   if(!HAS_DOM||!G||!G.cards) return;
@@ -4008,11 +4105,12 @@ function pgEndCard(e){
     time:(mine?'You':'Red')+' had more buildings standing at '+mmss(len)+'.',
     extra:(mine?'Red':'You')+' lost the first building in extra time.',held:'Level on buildings at '+mmss(len)+', and red has held.',
     health:W<0?'Level on buildings and on their health at '+mmss(end)+'.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at '+mmss(end)+'.'}[e.how]||'';
-  const L=ui.pgLaunch, again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`, cont=L&&L.onEnd?'<button class="go" id="go3">Continue</button>':'';
+  const again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`;
   const lad=ui.pgLadder&&ui.pgLadder.id!=null?ui.pgLadder.id:null;
   if(lad!=null){                                         // a ladder level: record it, announce what was found, offer the next
     const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=def.climb?(mine?climbId(def.climb+1):null):mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
     const fb={first:(mine?'Red':'You')+' lost the first building.'}[e.how];
+    if(ui.tour!=null){const b=bonusEnd(e); showResult(e,b.name,fb||how,b.buttons,found,b.line); b.bind(); return}
     const best=def.climb?ladderLoad().climb:0;
     showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,(def.climb?'Floor '+def.climb+' · '+(ui.climbBest?'your best':best?'your best is '+best:'not climbed yet')+'. ':'')+(fb||how),(next?`<button class="go" id="lNext">Next ${def.climb?'floor':'level'}</button>`:'')+again+`<button class="go" id="lLad">${def.climb?'The Climb':'Ladder'}</button><button class="go" id="go2">Main menu</button>`,found);
     if(next) $('lNext').onclick=()=>{ui.started=false;deckPage({id:next})};
@@ -4021,10 +4119,9 @@ function pgEndCard(e){
     $('go2').onclick=mainMenu;
     return;
   }
-  hearEnd(mine,e.how); showResult(e,PG_NAME+(L&&L.bonus!=null?' · bonus':''),how,(mine?cont+again:again+cont)+'<button class="go" id="go2">Main menu</button>');
+  hearEnd(mine,e.how); showResult(e,PG_NAME,how,again+'<button class="go" id="go2">Main menu</button>');
   $('go').onclick=()=>{pgBoot((Math.random()*1e6)|0,ui.pgLevel);ui.started=true;hideCard()};
-  $('go2').onclick=()=>{if(ui.pgLaunch&&ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu()};
-  if(L&&L.onEnd) $('go3').onclick=()=>{const f=L.onEnd;if(ui.pgPrevMode)ui.mode=ui.pgPrevMode;ui.pgLaunch=null;mainMenu();f({winner:W,how:e.how,time:G.time})};
+  $('go2').onclick=mainMenu;
 }
 // every twist the open levels use, once each, in the words of the deck page
 const helpTwists=()=>{const seen=new Set(), out=[]; for(const L of LADDER){const R=ladderRules(L,{}); for(const k of ladderTwists(R)){const n=twistText(k,0,R), id=k==='boss'?R.boss.name:n; if(seen.has(id)) continue; seen.add(id); out.push('<i>'+(k==='boss'?'Boss':n)+'.</i> '+twistText(k,1,R))}} return out.join('<br>')};
@@ -4044,82 +4141,160 @@ ${HELP_SAVE}
 </ul>`};
 
 /* ---------- The campaign (part of 9) ----------
-   Twelve levels, three per map, each "destroy the enemy Keep"; a bonus level opens after each map. One row per level, so a
-   name or a number can be changed here without touching the logic. limit: the army limit's ceiling; tier: the highest
-   science tier; enemy: Easy, Normal or Hard; seed: the same map every time; news: what the card before the level says is new.
-   The leader (Tavern) is allowed from level 2 whatever the tier. Progress is kept on the device under one key. */
+   Twenty levels in five chapters, and after each chapter a bonus that opens another mode. One row per level, so any level can
+   be retuned by changing a number here without touching the logic.
+   map, size, seed: the ground, the same every time. limit: the army limit's ceiling, for both sides. tier: the highest science
+   tier. ore: how much richer the mine nearest each Keep is. keeps: more red Keeps, as [x,y] shares of the map; all must fall.
+   red: what this level's enemy does differently from TOUR_RED (section 2), one dial per number: when its first attack comes
+   (first), how big it is (wave), how much each later one grows (grow), up to how many (most), the pause between (rest), the
+   guard at home (guard, and guardUp more each minute), all its troops (army), and so on.
+   mins: how long a match takes at a person's pace, measured (see the handoff notes). news: the card's line on what is new.
+   What each level teaches is locked before it: see TEACH. Progress is kept on the device under one key. */
+const CHAPTERS=[{name:'Wildwood',from:1},{name:'Divide',from:5},{name:'Crags',from:9},{name:'Deepwood',from:14},{name:'The Hidden Court',from:19,mixed:true}];
+const TEACH={marksman:3,forge:5,tower:10,mage:11}, LEAD_FROM=4;      // the level each of these first appears on; the leader's Tavern
 const CAMPAIGN=[
-  {name:'First Camp',            map:'wildwood',size:'small', limit:25,tier:1,enemy:'easy',  seed:1101,news:'Goblins, Farms, the Training Ground, Warriors and Marksmen, and the Forge.'},
-  {name:'The Red Keep',          map:'wildwood',size:'medium',limit:40,tier:1,enemy:'easy',  seed:1202,news:'Your leader: build a Tavern and summon your hero.'},
-  {name:'The Secret',            map:'wildwood',size:'large', limit:40,tier:1,enemy:'normal',seed:1303,news:'A large map, and a Normal enemy.'},
-  {name:'Three Passes',          map:'divide',  size:'small', limit:40,tier:1,enemy:'normal',seed:2104,news:'Divide: a forest wall with three passes and a rich mine in the middle.'},
-  {name:'Across the Wall',       map:'divide',  size:'medium',limit:60,tier:2,enemy:'normal',seed:2205,news:'Keep upgrade I: Towers, Mages, and Fletching, Masonry and Forestry at the Forge.'},
-  {name:'The Long March',        map:'divide',  size:'large', limit:60,tier:2,enemy:'normal',seed:2306,news:'A large Divide: the enemy is far away.'},
-  {name:'Stone and Little Wood', map:'crags',   size:'small', limit:60,tier:2,enemy:'normal',seed:3107,news:'Crags: ridges that can never be cut, plenty of ore and very little timber.'},
-  {name:'The Ridge Keep',        map:'crags',   size:'medium',limit:60,tier:2,enemy:'hard',  seed:3208,news:'A Hard enemy: it attacks early and keeps coming.'},
-  {name:'Lords of the Crags',    map:'crags',   size:'large', limit:60,tier:2,enemy:'hard',  seed:3309,news:'A large Crags against a Hard enemy.'},
-  {name:'The Quiet Wood',        map:'deepwood',size:'small', limit:60,tier:2,enemy:'hard',  seed:4110,news:'Deepwood: forest everywhere. Chop your way to the enemy.'},
-  {name:'Two Axes',              map:'deepwood',size:'medium',limit:80,tier:3,enemy:'hard',  seed:4211,news:'Keep upgrade II: Arcane focus, Ballista, Goblin carts and the third level of weapons and armour.'},
-  {name:'The Hidden Court',      map:'deepwood',size:'large', limit:80,tier:3,enemy:'hard',  seed:4312,news:'A large Deepwood. The last battle.'}
+  {name:'First Camp',           map:'wildwood',size:'small', limit:14,tier:1,seed:1101,mins:5, red:{first:Infinity,guard:0,guardUp:0,workers:2}, news:'Goblins dig and chop, Farms make room for more, and a few Warriors finish it.'},
+  {name:'The Red Keep',         map:'wildwood',size:'small', limit:20,tier:1,seed:1202,mins:6, red:{first:Infinity,guard:4,guardUp:0.3,camp:[4,0],workers:4}, news:'A Keep with guards. Gather your Warriors and send them together.'},
+  {name:'The Fletcher’s Glade', map:'wildwood',size:'medium',limit:26,tier:1,seed:1304,mins:7, red:{first:330,wave:4,attacks:1,guard:5,guardUp:0.5,camp:[4,0]}, news:'Marksmen, who shoot from behind the line and need timber. And red comes out, once.'},
+  {name:'The Secret',           map:'wildwood',size:'large', limit:32,tier:1,seed:1303,mins:9, ore:1.5,keeps:[[0.5,0.2]],red:{first:400,wave:4,grow:1,most:8,rest:120,guard:6,guardUp:0.6,camp:[3,2],hold:[3,2],goblins:1}, news:'The Tavern, and your hero. Somewhere on this large map red has a second Keep.'},
+  {name:'Three Passes',         map:'divide',  size:'small', limit:36,tier:1,seed:2104,mins:10,ore:1.5,red:{first:360,wave:6,grow:1,most:13,rest:90,guard:11,guardUp:1.3,camp:[5,4],goblins:1,gap:16}, news:'Divide: a forest wall with three passes and a rich mine between. The Forge opens.'},
+  {name:'Across the Wall',      map:'divide',  size:'medium',limit:40,tier:1,seed:2205,mins:10,ore:1.5,keeps:[[0.7,0.15]],red:{first:360,wave:7,grow:1,most:15,rest:85,guard:13,guardUp:1.5,camp:[7,5],hold:[6,4],goblins:1,gap:14}, news:'Scouting. Red’s second Keep lies beyond the wall; find the way before you march.'},
+  {name:'Two Fires',            map:'divide',  size:'medium',limit:40,tier:1,seed:2417,mins:11,ore:1.5,red:{first:360,wave:10,grow:2,most:22,rest:75,flank:true,guard:19,guardUp:1.9,camp:[9,5],goblins:2,gap:9}, news:'Two fronts. Red splits its attacks and comes round both ends.'},
+  {name:'The Long March',       map:'divide',  size:'large', limit:40,tier:1,seed:2306,mins:9, ore:1.5,keeps:[[0.65,0.85]],red:{first:330,wave:8,grow:2,most:13,rest:130,guard:7,guardUp:0.9,camp:[5,3],hold:[3,2],goblins:3,gap:17,workers:7}, news:'A real attack, early and large. Hold your Keep, then strike back.'},
+  {name:'The Raised Hall',      map:'crags',   size:'small', limit:50,tier:2,seed:3119,mins:13,ore:2.5,wood:5,red:{first:390,wave:7,grow:2,most:28,rest:65,guard:27,guardUp:1.4,camp:[16,9],goblins:3,workers:8,gap:7}, news:'Crags: ridges that can never be cut. Keep upgrade I opens, with Fletching, Masonry and Forestry.'},
+  {name:'The Ridge Keep',       map:'crags',   size:'medium',limit:60,tier:2,seed:3208,mins:17,ore:2.5,wood:3,red:{first:420,wave:7,grow:3,most:35,rest:60,guard:20,guardUp:1.4,camp:[12,7],goblins:3,workers:8,gap:7,towers:2,arms:1}, news:'Towers, yours and red’s.'},
+  {name:'Lanterns in the Rock', map:'crags',   size:'medium',limit:60,tier:2,seed:3322,mins:19,ore:2.5,wood:3,red:{first:420,wave:7,grow:2,most:35,rest:75,guard:23,guardUp:1.4,camp:[13,8],goblins:4,workers:8,gap:8,towers:2,hero:true,hall:1,arms:1}, news:'Mages, whose bolts burst in a crowd. Red’s first hero is here too.'},
+  {name:'Stone and Little Wood',map:'crags',   size:'medium',limit:60,tier:2,seed:3107,mins:21,ore:2.5,red:{first:420,wave:8,grow:2,most:34,rest:75,guard:24,guardUp:1.4,camp:[13,9],goblins:4,workers:9,gap:8,towers:2,hero:true,hall:1,arms:1}, news:'Plenty of ore and hardly a tree. Choose what your timber is for.'},
+  {name:'Lords of the Crags',   map:'crags',   size:'medium',limit:60,tier:2,seed:3309,mins:20,ore:2.5,wood:2,keeps:[[0.5,0.25]],red:{first:390,wave:5,grow:2,most:15,rest:115,guard:13,guardUp:1,camp:[7,4],hold:[4,3],goblins:4,workers:10,gap:8,towers:2,hero:'raid',grounds:2,hall:1,arms:1}, news:'An enemy that does not stop, with its hero in front.'},
+  {name:'The Quiet Wood',       map:'deepwood',size:'small', limit:60,tier:2,seed:4110,mins:16,ore:3,red:{first:420,wave:8,grow:3,most:30,rest:75,guard:19,guardUp:1.2,camp:[9,6],goblins:4,workers:10,gap:8,towers:2,hero:true,hall:1,arms:1}, news:'Deepwood: forest everywhere. Nobody can reach anybody until a way is chopped.'},
+  {name:'Two Axes',             map:'deepwood',size:'medium',limit:80,tier:3,seed:4211,mins:22,ore:3,red:{first:420,wave:7,grow:3,most:24,rest:95,guard:16,guardUp:1.2,camp:[9,6],goblins:4,workers:11,gap:8,towers:2,hero:true,grounds:2,army:56,hall:1,arms:2}, news:'Keep upgrade II: Arcane focus, Ballista, Goblin carts, and the last weapons and armour.'},
+  {name:'The Iron Winter',      map:'deepwood',size:'medium',limit:80,tier:3,seed:4433,mins:18,ore:3,keeps:[[0.5,0.18]],red:{first:480,wave:9,grow:3,most:33,rest:80,guard:25,guardUp:1.5,camp:[10,6],hold:[4,2],goblins:4,workers:10,gap:8,towers:4,hero:false,grounds:1,army:62,hall:1,arms:1}, news:'A long siege. Red has dug in behind Towers, with a second Keep among the trees.'},
+  {name:'Horns at Dusk',        map:'deepwood',size:'medium',limit:80,tier:3,seed:4518,mins:20,ore:3,red:{first:450,wave:8,grow:3,most:27,rest:80,guard:18,guardUp:1,camp:[9,6],goblins:4,workers:10,gap:8,towers:3,hero:'raid',army:60,behind:0,hall:1,arms:1}, news:'Larger attacks, and an enemy whose science keeps up with yours.'},
+  {name:'The Red Host',         map:'deepwood',size:'large', limit:80,tier:3,seed:4627,mins:24,ore:3,red:{first:540,wave:10,grow:2,most:26,rest:92,guard:18,guardUp:1.3,camp:[9,7],goblins:6,workers:12,gap:8,towers:3,hero:'raid',grounds:2,army:66,behind:0,flank:true,hall:1,arms:3}, news:'The hardest enemy yet: two roads, and a host on each.'},
+  {name:'The Gathered Banners', map:'divide',  size:'large', limit:80,tier:3,seed:2719,mins:27,ore:3,keeps:[[0.62,0.12]],red:{first:360,wave:10,grow:2,most:30,rest:75,guard:19,guardUp:1.2,camp:[9,6],hold:[5,3],goblins:6,workers:14,gap:8,towers:4,hero:'raid',grounds:3,army:70,behind:0,flank:true,hall:1,arms:1}, news:'Everything so far, across a large Divide.'},
+  {name:'The Hidden Court',     map:'deepwood',size:'large', limit:80,tier:3,seed:4312,mins:25,ore:3,keeps:[[0.55,0.15],[0.6,0.85]],red:{first:480,wave:8,grow:2,most:21,rest:95,guard:13,guardUp:1,camp:[8,5],hold:[5,3],goblins:6,workers:14,gap:8,towers:4,hero:'raid',grounds:3,army:74,behind:0,flank:true,hall:1,arms:1,purse:[400,200]}, news:'Everything so far, three Keeps, and the deepest wood of all.'}
 ];
-// one bonus level after each map: tower defence on The Road (by its level: 10, 15 or 20 waves) or The Gauntlet
+/* A bonus after each chapter: one match of another mode, and the way into the rest of it. id is what progress remembers. after: the
+   level that opens it. what: the card's two lines. job: what your hero does here, said until the bonus is won.
+   ladder: The Gauntlet's bonus is the ladder's own first level, so a win there counts there too; the same for the Warband's first mission. */
 const BONUS=[
-  {after:3, name:'The Gate Road',  game:'td',   level:'easy',  seed:5101},
-  {after:6, name:PG_NAME,          game:'cards',level:'normal'},
-  {after:9, name:'The Long Siege', game:'td',   level:'normal',seed:5303},
-  {after:12,name:'Last Stand',     game:'td',   level:'hard',  seed:5404}
+  {id:'gauntlet',after:4, name:PG_NAME,         game:'cards',ladder:1,      mins:3, seed:5207, what:'A card battle on one small board. Play a card and it marches by itself. Have more buildings standing when time is up.',
+   job:'until now he led your army and made it braver. Here he is a card you play.'},
+  {id:'gate',    after:8, name:'The Gate Road', game:'td',   level:'easy',  mins:21,seed:5101, what:'Waves march down one road to your Keep, and Towers are all you have. Build beside the road. Every kill pays.'},
+  {id:'warband', after:13,name:WB_NAME,         game:'band', mission:1,     mins:2,            what:'No base and no goblins, only your band in the dark. Clear the camps on the way and fell the red Keep.',
+   job:'he fights in the squad now, with a power of his own. If he falls and nobody is left to lead, it is over.'},
+  {id:'siege',   after:18,name:'The Long Siege',game:'td',   level:'normal',mins:31,seed:5303, what:'The Gate Road again, with five more waves and more in each. A hero leads every fifth.'},
+  {id:'stand',   after:20,name:'Last Stand',    game:'td',   level:'hard',  mins:44,seed:5404, what:'Twenty waves. Nobody has to hold them all. Everybody may try.'}
 ];
 ui.supplies={towers:0,heroSlots:1};   // what a bonus level gives you to spend: free towers in tower defence, hero slots in The Gauntlet (the Gold side comes later)
 const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',master:'Master'};
+/* Progress: {v:2, won:[level numbers], bonus:[ids], lost:{level or bonus id: losses in a row}}. A record without v is from the
+   campaign of twelve levels: each old win becomes a win on every new level that teaches the same or less (CAMP_OLD, by old
+   level: the new levels up to that one), and an old bonus, known by the level it came after, the same bonus now. */
 const campKey='ddwc.campaign';
+const CAMP_OLD=[0,3,5,6,7,11,11,12,13,13,14,18,20], BONUS_OLD={3:'gate',6:'gauntlet',9:'siege',12:'stand'};
 function campLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(campKey)||'null')}catch(_){p=null}
-  if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(n=>Number.isInteger(n)&&n>=1&&n<=CAMPAIGN.length):[]; p.bonus=Array.isArray(p.bonus)?p.bonus.filter(n=>Number.isInteger(n)):[]; return p}
-function campSave(p){try{localStorage.setItem(campKey,JSON.stringify({won:p.won,bonus:p.bonus}))}catch(_){}}
-const campOpen=(p,n)=>n===1||p.won.includes(n-1);
-const bonusOpen=(p,b)=>p.won.includes(b.after);
+  if(!p||typeof p!=='object') p={}; const list=a=>Array.isArray(a)?a:[];
+  let won=list(p.won).filter(n=>Number.isInteger(n)&&n>=1), bonus=list(p.bonus);
+  if(p.v!==2){won=Array.from({length:Math.max(0,...won.filter(n=>n<CAMP_OLD.length).map(n=>CAMP_OLD[n]))},(_,k)=>k+1); bonus=bonus.map(n=>BONUS_OLD[n])}
+  const lost={}; if(p.v===2&&p.lost&&typeof p.lost==='object') for(const k in p.lost) if(p.lost[k]>0) lost[k]=p.lost[k]|0;
+  return {won:[...new Set(won)].filter(n=>n<=CAMPAIGN.length),bonus:[...new Set(bonus)].filter(id=>BONUS.some(B=>B.id===id)),lost}}
+function campSave(p){try{localStorage.setItem(campKey,JSON.stringify({v:2,won:p.won,bonus:p.bonus,lost:p.lost}))}catch(_){}}
+const campOpen=(p,n)=>n===1||p.won.includes(n)||p.won.includes(n-1);
+const bonusOpen=(p,B)=>p.won.includes(B.after)||p.bonus.includes(B.id);
 const campNext=p=>{for(let n=1;n<=CAMPAIGN.length;n++) if(!p.won.includes(n)&&campOpen(p,n)) return n; return CAMPAIGN.length};
-const tierText=t=>t===1?'Tier 1 only':t===2?'Up to Keep upgrade I':'Up to Keep upgrade II';
-const tdText=l=>'Tower defence · '+TD_LEVEL[l].waves+' waves';
+const chapterOf=n=>CHAPTERS.reduce((c,C,i)=>n>=C.from?i:c,0), chapterEnd=i=>i+1<CHAPTERS.length?CHAPTERS[i+1].from-1:CAMPAIGN.length;
+const tierText=t=>t===1?'the first tier':t===2?'up to Keep upgrade I':'up to Keep upgrade II';
+const bonusKind=B=>B.game==='td'?'Tower defence · '+TD_LEVEL[B.level].waves+' waves':B.game==='cards'?'A card battle':'A squad, no base';
+// a win or a loss on a level or a bonus (key: its number or its id); returns how many losses in a row
+function campMark(key,won){
+  const p=campLoad(), list=typeof key==='number'?p.won:p.bonus; if(won&&!list.includes(key)) list.push(key);
+  if(won) delete p.lost[key]; else p.lost[key]=(p.lost[key]||0)+1;
+  campSave(p); return p.lost[key]||0;
+}
+// red's plans for a level in plain words, read from its row
+function redLine(L){
+  const R={...TOUR_RED,...L.red}, k=(L.keeps||[]).length+1, out=[];
+  if(R.first>1e6) out.push(R.guard<2?'It stays in its camp.':'It guards its Keep and never comes out.');
+  else out.push('It comes at about '+mmss(R.first)+(MAPS[L.map].sealed?', or as soon as a way is open, with ':' with ')+R.wave+(R.hero==='raid'?', a hero among them':'')+(R.attacks===1?', once.':R.grow?', and each time with more.':'.')+(R.flank?' By two roads.':''));
+  if(R.arms) out.push('Its weapons and armour are at '+['I','II','III'][R.arms-1]+' from the start.');
+  if(k>1) out.push(numWord(k)+' Keeps, and all must fall.');
+  return out.join(' ');
+}
 
 function levelSelect(){
-  ui.camp=null;ui.started=false;
-  const p=campLoad();
-  const groups=['wildwood','divide','crags','deepwood'].map((m,gi)=>{
-    const lv=[1,2,3].map(k=>{const n=gi*3+k, L=CAMPAIGN[n-1], st=p.won.includes(n)?'won':campOpen(p,n)?'open':'locked';
-      return `<button class="lvl ${st}" data-n="${n}" ${st==='locked'?'disabled':''}><b>${n} · ${L.name}</b><span>${SIZES[L.size].name} · ${LEVEL_NAME[L.enemy]} enemy</span><i>${st==='won'?'Won':st==='open'?'Open':'Win level '+(n-1)+' first'}</i></button>`}).join('');
-    const B=BONUS[gi], bo=bonusOpen(p,B), bw=p.bonus.includes(B.after);
-    const bon=`<button class="lvl bonus ${bw?'won':bo?'open':'locked'}" data-b="${gi}" ${bo?'':'disabled'}><b>Bonus · ${B.name}</b><span>${B.game==='td'?tdText(B.level):'Card battle · '+LEVEL_NAME[B.level]+' opponent'}</span><i>${bw?'Won':bo?'Open':'Win level '+B.after+' first'}</i></button>`;
-    return `<h3 class="cz" style="margin:14px 0 6px">${MAPS[m].name}</h3><div class="lvls">${lv}${bon}</div>`}).join('');
-  showCard(`<h1 class="cz">Campaign</h1><h2>Destroy the enemy Keep. Each win opens the next level; a bonus opens after each map.</h2>${groups}
-    <button class="go" id="cBack" style="margin-top:14px;background:var(--panel2);border-color:var(--line)">Main menu</button>
+  ui.camp=null;ui.tour=null;ui.started=false;ui.page='camp';
+  const p=campLoad(), nx=campNext(p), done=p.won.length>=CAMPAIGN.length, at=chapterOf(nx);
+  const tile=(n,wide)=>{const L=CAMPAIGN[n-1], C=CHAPTERS[chapterOf(n)], st=p.won.includes(n)?'won':campOpen(p,n)?'open':'locked';
+    return `<button class="lvl ${st}${wide?' nextup':''}" data-n="${n}" ${st==='locked'?'disabled':''}><b>${n} · ${L.name}</b><span>${wide||C.mixed?MAPS[L.map].name+' · ':''}${SIZES[L.size].name} · ${L.mins} min</span>${wide?`<em>${L.news}</em>`:''}<i>${wide?'Your next level':st==='won'?'Won':st==='open'?'Open':'Win level '+(n-1)+' first'}</i></button>`};
+  const bon=i=>{const B=BONUS[i], bo=bonusOpen(p,B), bw=p.bonus.includes(B.id);
+    return `<button class="lvl bonus ${bw?'won':bo?'open':'locked'}" data-b="${i}" ${bo?'':'disabled'}><b>Bonus · ${B.name}</b><span>${bonusKind(B)} · ${B.mins} min</span><i>${bw?'Won':bo?'Open':'Win level '+B.after+' first'}</i></button>`};
+  const groups=CHAPTERS.map((C,i)=>{const a=C.from, b=chapterEnd(i), w=p.won.filter(n=>n>=a&&n<=b).length, on=ui.cFold?!!ui.cFold[i]:i===at;
+    return `<button class="fold" data-chap="${i}" aria-expanded="${on}"><b>${i+1} · ${C.name}</b><span>${w} of ${b-a+1} won${p.bonus.includes(BONUS[i].id)?' · bonus won':bonusOpen(p,BONUS[i])?' · bonus open':''}</span></button>${on?`<div class="lvls">${Array.from({length:b-a+1},(_,k)=>tile(a+k)).join('')}${bon(i)}</div>`:''}`}).join('');
+  showCard(`${pageHead('Campaign')}<h2 style="margin-top:0">${done?'Every level is won.':'Destroy the red Keep. Each win opens the next level.'}</h2>${done?'':tile(nx,true)}${groups}
     <p style="text-align:center;margin:14px 0 0"><button class="reset" id="cReset">Reset campaign progress</button></p>`,'tavern');
-  $('ovCard').classList.add('wide');
+  bindBack(); $('pBack').onclick=mainMenu; $('ovCard').classList.add('wide');
   for(const b of document.querySelectorAll('.lvl[data-n]')) b.onclick=()=>levelCard(+b.dataset.n);
-  for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>{const i=+b.dataset.b;if(BONUS[i].game==='cards')bonusStart(i);else newMatch(()=>bonusStart(i))};      // the card bonus opens its deck page first
-  $('cBack').onclick=mainMenu;
+  for(const b of document.querySelectorAll('.lvl[data-b]')) b.onclick=()=>bonusCard(+b.dataset.b);
+  for(const b of document.querySelectorAll('[data-chap]')) b.onclick=()=>{const all=[...document.querySelectorAll('[data-chap]')]; ui.cFold=all.map(x=>(x.getAttribute('aria-expanded')==='true')!==(x===b));
+    const sc=$('ovCard').scrollTop;levelSelect();$('ovCard').scrollTop=sc};
   $('cReset').onclick=()=>{const b=$('cReset'); if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to erase all campaign progress';return}
-    try{localStorage.removeItem(campKey)}catch(_){} hintsBack(); levelSelect();toast('Campaign progress reset')};
+    try{localStorage.removeItem(campKey)}catch(_){} hintsBack(); ui.cFold=null; levelSelect();toast('Campaign progress reset')};
 }
 // the card before a level
 function levelCard(n){
-  const L=CAMPAIGN[n-1];
-  showCard(`<h1 class="cz">${n} · ${L.name}</h1><h2>${MAPS[L.map].name} · ${SIZES[L.size].name} map · ${LEVEL_NAME[L.enemy]} enemy</h2>
-    <ul><li><b>Goal:</b> destroy the enemy Keep.</li><li><b>Army limit:</b> ${L.limit}. <b>Science:</b> ${tierText(L.tier)}.</li><li><b>New here:</b> ${L.news}</li></ul>
-    <button class="go" id="cGo">Start</button><button class="go" id="cSel" style="margin-top:10px;background:var(--panel2);border-color:var(--line)">Level select</button>`,'training');
+  const L=CAMPAIGN[n-1]; ui.page='level';
+  showCard(`<h1 class="cz"${L.name.length>13?` style="font-size:${L.name.length>18?15:18}px"`:''}>${L.name}</h1><h2>Level ${n} · ${MAPS[L.map].name} · ${SIZES[L.size].name} map · ${mins(L.mins)}</h2>
+    <ul><li><b>New here:</b> ${L.news}</li><li><b>Red:</b> ${redLine(L)}</li><li><b>Army limit:</b> ${L.limit}, for both sides. <b>Science:</b> ${tierText(L.tier)}.</li></ul>
+    <button class="go" id="cGo">Start</button><button class="big cback" id="cSel">Level select</button>`,'training');
   $('cGo').onclick=()=>newMatch(()=>campStart(n));$('cSel').onclick=levelSelect;
 }
+// a level's row as the match's rules: what later levels teach is locked, and named with the level that brings it
+function campRules(n){
+  const L=CAMPAIGN[n-1], no={}; for(const k in TEACH) if(TEACH[k]>n) no[k]=TEACH[k];
+  return {cap:L.limit,lead:n<LEAD_FROM?'locked':'open',tour:{no,ore:L.ore||0,wood:L.wood||0,keeps:L.keeps||[],red:L.red}};
+}
 function campStart(n){
-  const L=CAMPAIGN[n-1]; ui.camp={kind:'level',n};
-  boot(L.seed,L.enemy,L.map,L.size,{cap:L.limit,lead:n===1?'locked':'open'},L.tier);
+  const L=CAMPAIGN[n-1]; ui.camp={kind:'level',n}; ui.cFold=null;
+  boot(L.seed,'normal',L.map,L.size,campRules(n),L.tier);
   ui.started=true;hideCard();
 }
-// what the card-battle bonus does at its end; a function of the bonus, so a resumed match can rebuild it
-const bonusEnd=i=>r=>{const B=BONUS[i];if(r.winner===0){const p=campLoad();if(!p.bonus.includes(B.after))p.bonus.push(B.after);campSave(p)}levelSelect()};
+// the card before a bonus: what this mode is, and the hero's job in it, said once
+function bonusCard(i){
+  const B=BONUS[i], first=!campLoad().bonus.includes(B.id), more={cards:'Choose your deck',band:'Choose your band'}[B.game]; ui.page='bonus';
+  showCard(`<h1 class="cz">${B.name}</h1><h2>Bonus · ${bonusKind(B)} · ${mins(B.mins)}</h2>
+    <p class="lline tale">${B.what}</p>${first&&B.job?`<p class="lline"><b>Your hero:</b> ${B.job}</p>`:''}
+    <button class="go" id="cGo">Start</button>${more?`<button class="big cback" id="cPick">${more}</button>`:''}<button class="big cback" id="cSel">Level select</button>`,'training');
+  $('cGo').onclick=()=>{if(B.game==='cards'){ui.pgDeckFor={id:B.ladder};if(pgDeckWhy(pgDeckState())){bonusPick(i);return}} newMatch(()=>bonusStart(i))};
+  $('cSel').onclick=levelSelect; if(more) $('cPick').onclick=()=>bonusPick(i);
+}
+// the mode's own page for the deck or the band; its Start still counts as the bonus
+function bonusPick(i){
+  const B=BONUS[i], tag=id=>{const f=$(id).onclick; $(id).onclick=()=>{if(B.game==='cards'&&pgDeckWhy(pgDeckState()))return; ui.tourNext=i;f()}; $('pBack').onclick=()=>bonusCard(i)};
+  if(B.game==='cards'){deckPage({id:B.ladder});tag('dStart')} else{wbBandPage(B.mission);tag('wbStart')}
+}
 function bonusStart(i){
-  const B=BONUS[i];
-  if(B.game==='cards'){ui.camp=null;pgLaunch({level:B.level,heroSlots:ui.supplies.heroSlots,bonus:i,onEnd:bonusEnd(i)});return}
-  ui.camp={kind:'bonus',i};
-  boot(B.seed,B.level,'road');ui.started=true;hideCard();
+  const B=BONUS[i]; ui.tour=i; ui.cFold=null;
+  if(B.game==='cards'){ui.camp=null;ui.mode='cards';ui.pgDeckFor={id:B.ladder};ladderBoot(B.seed,B.ladder)}
+  else if(B.game==='band'){const b=wbBandState(B.mission);wbBoot(B.mission,{heroes:b.heroes.slice(),escorts:{...b.escorts}})}
+  else{ui.camp={kind:'bonus',i};boot(B.seed,B.level,'road')}
+  ui.started=true;hideCard();
+}
+/* What lies behind a bonus, for the card at its end: said once the bonus is won, or lost twice. text reads its numbers from the
+   tables and from what is already won; go opens the place. */
+const DOORS={
+  gauntlet:{text:()=>{const l=ladderLoad(), n=LADDER.filter(L=>!l.won.includes(L.id)).length, s=SECRETS.length-l.found.length; return `${n} more levels in ${PG_NAME}, and ${s} secrets`}, label:()=>'Enter '+PG_NAME, go:()=>{ui.mode='cards';freePlay()}},
+  gate:{text:()=>`The Road is always open: ${['easy','normal','hard'].map(l=>TD_LEVEL[l].waves).join(', ').replace(/, (\d+)$/,' or $1')} waves, whenever you like`, label:()=>'Back to The Road', go:()=>{ui.mode='td';freePlay()}},
+  warband:{text:()=>{const n=WB_MISSIONS.filter(M=>!wbLoad().won.includes(M.id)).length; return `${numWord(n)} more mission${n===1?'':'s'} for ${WB_NAME.replace('The','the')}`}, label:()=>'Lead the band', go:()=>{ui.mode='warband';freePlay()}},
+  siege:{text:()=>`One siege is longer: Last Stand, ${TD_LEVEL.hard.waves} waves, at the end of this road`, label:()=>'Back to The Road', go:()=>{ui.mode='td';freePlay()}},
+  stand:{text:()=>{const l=ladderLoad(); return climbOpen(l)?'The Endless Climb: how high can you go?':`The Endless Climb: floors without end. It opens with level ${LADDER_TIER} of ${PG_NAME}; you have won ${LADDER.filter(L=>l.won.includes(L.id)).length}`}, label:()=>climbOpen(ladderLoad())?'The Endless Climb':PG_NAME, go:()=>{ui.mode='cards';climbOpen(ladderLoad())?climbPage():freePlay()}}
+};
+// the end of a bonus, whatever its mode: marks it, and gives the result card its door (or a second try) and its buttons
+function bonusEnd(e){
+  const i=ui.tour, B=BONUS[i], won=e.winner===0, lost=campMark(B.id,won), D=won||lost>=2?DOORS[B.id]:null;
+  return {name:'Bonus · '+B.name, line:D?`<p class="rnext rdoor">${D.text()}</p>`:'',
+    buttons:`${D?`<button class="go" id="cDoor">${D.label()}</button>`:''}${won?'':'<button class="go" id="cAgain">Try again</button>'}<button class="go" id="cSel">Campaign</button><button class="go" id="go2">Main menu</button>`,
+    bind(){if(D)$('cDoor').onclick=()=>{ui.started=false;ui.camp=null;ui.tour=null;D.go()}; if($('cAgain'))$('cAgain').onclick=()=>bonusStart(i); $('cSel').onclick=levelSelect; $('go2').onclick=mainMenu}};
 }
 // One line of advice after a defeat in the campaign: the first row whose test holds. x: P the player's stores and research,
 // s the match's tallies, seen what was ever built, away and home the troops far from and near the Keep when it fell.
@@ -4144,26 +4319,21 @@ function defeatTip(){
 }
 // where the army was when the Keep fell; called as it falls
 function keepFell(k){let away=0,home=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0&&!e.dead&&e.type!=='worker'){if(Math.hypot(e.x-k.x,e.y-k.y)>T*18)away++;else home++} ui.fell={away,home}}
-// the end of a campaign level or tower-defence bonus: record a win, then Next level / Try again, Level select, Main menu
+// the end of a campaign level or tower-defence bonus: record it, then Next level / Try again, Level select, Main menu
 function campEnd(e){
-  const C=ui.camp, won=e.winner===0, p=campLoad();
-  let title,sub,next=null,name;
-  if(C.kind==='level'){const L=CAMPAIGN[C.n-1]; name='Level '+C.n+' · '+L.name;
-    if(won&&!p.won.includes(C.n)){p.won.push(C.n);campSave(p)}
-    if(won&&C.n===1) hintsOff();                   // the hints are for the first match only
-    sub=won?'The red Keep has fallen.':'Your Keep has fallen.';
-    if(won&&C.n<CAMPAIGN.length) next=C.n+1;
-    if(won&&C.n%3===0) sub+=' Bonus open: '+BONUS[C.n/3-1].name+'.';
-  }else{const B=BONUS[C.i], Lw=TD_LEVEL[B.level]; name='Bonus · '+B.name;
-    if(won&&!p.bonus.includes(B.after)){p.bonus.push(B.after);campSave(p)}
-    sub=won?'You held all '+Lw.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+Lw.waves+'.';
-  }
-  showResult(e,name,sub,`${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}
+  const C=ui.camp, won=e.winner===0;
+  if(C.kind==='bonus'){const L=TD_LEVEL[G.td.level], b=bonusEnd(e);
+    showResult(e,b.name,won?'You held all '+L.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+L.waves+'.',b.buttons,null,b.line||(won?'':`<p class="rtip">${defeatTip()}</p>`)); b.bind(); return}
+  const n=C.n, L=CAMPAIGN[n-1], p0=campLoad(), next=won&&n<CAMPAIGN.length?n+1:null, bi=won?BONUS.findIndex(B=>B.after===n&&!p0.bonus.includes(B.id)):-1;
+  campMark(n,won);
+  showResult(e,'Level '+n+' · '+L.name,won?(L.keeps?'Every red Keep has fallen.':'The red Keep has fallen.'):'Your Keep has fallen.',
+    `${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}${bi>=0?`<button class="go" id="cBonus">Bonus · ${BONUS[bi].name}</button>`:''}
     <button class="go" id="cSel">Level select</button><button class="go" id="cMain">Main menu</button>`,null,
-    won?(C.kind==='level'&&C.n===1?'<p class="rnext">Next: your hero joins the fight.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>`:'');
+    won?(n===LEAD_FROM-1?'<p class="rnext">Next: your hero joins the fight.</p>':bi>=0?`<p class="rnext">A bonus is open, and with it another way to play.</p>`:n===CAMPAIGN.length?'<p class="rnext">The Hidden Court is yours. The campaign is won.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>`:'');
   if(next) $('cNext').onclick=()=>levelCard(next);
-  if($('cAgain')) $('cAgain').onclick=()=>{C.kind==='level'?campStart(C.n):bonusStart(C.i)};
-  $('cSel').onclick=levelSelect;$('cMain').onclick=()=>{ui.camp=null;mainMenu()};
+  if(bi>=0) $('cBonus').onclick=()=>bonusCard(bi);
+  if($('cAgain')) $('cAgain').onclick=()=>campStart(n);
+  $('cSel').onclick=levelSelect;$('cMain').onclick=mainMenu;
 }
 
 /* ---------- The Gauntlet ladder (part of 9) ----------
@@ -4503,7 +4673,7 @@ function resultHtml(e,name,note,found,line){
       tile(W.lost.length+W.revived,'Escorts lost'),tile(s.lost[1],'Enemy troops felled'),tile(W.sites.filter(x=>x.used).length+' of '+W.sites.length,'Things found')];
     const L=alive[0]||W.band[0]; if(L&&L.slot!=null) lead={slot:L.slot,num:L.num,cls:L.cls};
   }else{const lv=Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===G.ai.L)||ui.level;
-    where=MAPS[G.map].name+' · '+SIZES[G.size].name+' map · '+LEVEL_NAME[lv]+' enemy';
+    where=MAPS[G.map].name+' · '+SIZES[G.size].name+' map · '+(G.tour?'Army limit '+G.cap:LEVEL_NAME[lv]+' enemy');
     tiles=[tile(t,'Match time'),tile(s.trained[0],'Troops trained'),tile(s.lost[0],'Troops lost'),tile(s.lost[1],'Enemy troops felled'),tile(s.bldLost[1],'Enemy buildings destroyed')];
     if(!lead&&G.lead!=='locked'&&G.players[0].leader) lead=G.players[0].leader;   // the match's chosen leader, summoned or not
   }
@@ -4538,7 +4708,7 @@ const wbPool=()=>{const p=pgPool(); return p.length?p:[{slot:null,play:false}]};
 function wbListHtml(){
   const p=wbLoad();
   const lv=WB_MISSIONS.map(M=>{const st=p.won.includes(M.id)?'won':wbOpen(p,M)?'open':'locked';
-    return `<button class="lvl ${st}" data-wb="${M.id}" ${st==='locked'?'disabled':''}><b>${M.id} · ${M.name}</b><span>${MAPS[M.map].name} · ${M.camps} camps · up to ${M.heroes} heroes</span><i>${st==='won'?'Won':st==='open'?'Open':'Win mission '+(M.id-1)+' first'}</i></button>`}).join('');
+    return `<button class="lvl ${st}" data-wb="${M.id}" ${st==='locked'?'disabled':''}><b>${M.id} · ${M.name}</b><span>${MAPS[M.map].name} · ${M.camps} camps · ${mins(MINS.warband[M.id-1])}</span><i>${st==='won'?'Won':st==='open'?'Open':'Win mission '+(M.id-1)+' first'}</i></button>`}).join('');
   return `<h3 class="cz" style="margin:12px 0 4px">Missions</h3><p class="secrets">Won: <b>${p.won.length} of ${WB_MISSIONS.length}</b></p><div class="lvls six">${lv}</div>
     <p style="text-align:center;margin:14px 0 0"><button class="reset" id="wbReset">Reset mission progress</button></p>`;
 }
@@ -4581,7 +4751,7 @@ function wbBandPage(id){
   const M=wbDef(id); if(!M) return;
   ui.page='band';
   showCard(`${pageHead(M.id+' · '+M.name)}
-    <p class="lline">${M.about} To find: ${M.sites.map(k=>WB_SITE_NAME[k]).join(', ')}.</p><div id="wbBand"></div>
+    <p class="lline">${M.about} To find: ${M.sites.map(k=>WB_SITE_NAME[k]).join(', ')}. It takes ${mins(MINS.warband[M.id-1])}.</p><div id="wbBand"></div>
     <button class="go" id="wbStart" style="margin-top:12px">Start</button>`,'tavern');
   bindBack(); $('pBack').onclick=()=>{ui.mode='warband';freePlay()};
   const box=$('wbBand'), redraw=()=>{box.innerHTML=wbBandHtml(id);paintPics(box)};
@@ -4602,7 +4772,7 @@ function wbBandPage(id){
 function wbBoot(id,band){
   const M=wbDef(id), pool=wbPool();
   const heroes=band.heroes.map(s=>{const c=s==null?{k:'hero',slot:null,num:null,cls:'W',play:false}:pgHeroCard(s)||{k:'hero',slot:null,num:null,cls:'W'}; const h=pool.find(x=>x.slot===s); c.play=!!(h&&h.play); return c});
-  ui.wbBand=band; ui.camp=null; ui.pgLadder=null; ui.pgLaunch=null; ui.mode='warband';
+  ui.wbBand=band; ui.camp=null; ui.pgLadder=null; ui.mode='warband';
   wbNewGame(id,{heroes,escorts:band.escorts},M.seed,ui.shop);
   ui.sel=G.ents.filter(e=>e.kind==='unit'&&e.owner===0).map(e=>e.id); ui.placing=null; ui.wbAim=null; cmdSig=infoSig=''; alarmSeen=0; ui.hint=null; ui.saveAt=-1e9;
   if(HAS_DOM){document.body.classList.remove('pg');buildTerrain();cam.z=vw<700?0.7:1;const u=G.ents.find(e=>e.kind==='unit'&&e.owner===0);if(u)centreOn(u.x,u.y-40);$('place').style.display='none';
@@ -4684,6 +4854,7 @@ function wbToast(e){
 function wbEnd(e){
   const W=G.wb, M=wbDef(W.mission), won=e.winner===0, p=wbLoad();
   if(won&&!p.won.includes(M.id)){p.won.push(M.id);wbSave(p)}
+  if(ui.tour!=null){const b=bonusEnd(e); showResult(e,b.name,won?'The enemy keep has fallen.':'Every hero has fallen.',b.buttons,null,b.line); b.bind(); return}
   const next=won?wbDef(M.id+1):null;
   showResult(e,M.id+' · '+M.name,won?'The enemy keep has fallen.':'Every hero has fallen.',
     (next?'<button class="go" id="wbNext">Next mission</button>':'')+`<button class="go" id="go">${won?'Play again':'Try again'}</button><button class="go" id="wbList">Missions</button><button class="go" id="go2">Main menu</button>`);
@@ -4784,7 +4955,7 @@ function saveDecode(t){
 function saveLabel(){
   const t=mmss(G.time);
   if(G.cards&&ui.pgLadder&&ui.pgLadder.id!=null){const d=ladderDef(ui.pgLadder.id);return PG_NAME+' · '+(typeof d.id==='number'?d.id+' · ':'')+d.name+' · '+t}
-  if(G.cards) return PG_NAME+(ui.pgLaunch&&ui.pgLaunch.bonus!=null?' · bonus':'')+' · '+(LEVEL_NAME[G.cards.side[1].level]||'')+' opponent · '+t;
+  if(G.cards) return PG_NAME+' · '+(LEVEL_NAME[G.cards.side[1].level]||'')+' opponent · '+t;
   if(G.wb){const M=wbDef(G.wb.mission);return WB_NAME+' · '+M.id+' · '+M.name+' · '+t}
   if(ui.camp&&ui.camp.kind==='level') return ui.camp.n+' · '+CAMPAIGN[ui.camp.n-1].name+' · '+t;
   if(G.td){const L=TD_LEVEL[G.td.level];return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+L.waves+' waves')+' · wave '+G.td.wave+' of '+L.waves+' · '+t}
@@ -4794,9 +4965,8 @@ function saveNow(){
   if(!HAS_DOM||!G||G.over||!ui.started) return false;
   ui.saveAt=G.time; const t0=performance.now();
   try{
-    const L=ui.pgLaunch, s=JSON.stringify({v:SAVE_FORMAT,build:SAVE_BUILD,label:saveLabel(),mw:MW,mh:MH,
-      ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,pgBonus:L&&L.bonus!=null?L.bonus:null,heroSlots:L?L.heroSlots:null,
-          pgPrevMode:ui.pgPrevMode||null,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null,seen:ui.seen||{}},
+    const s=JSON.stringify({v:SAVE_FORMAT,build:SAVE_BUILD,label:saveLabel(),mw:MW,mh:MH,
+      ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,tour:ui.tour,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null,seen:ui.seen||{}},
       G:saveEncode(G)});
     localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; ui.savedAt=G.time; ui.saveFail=false; saveLine(); return true;
   }catch(_){saveClear();ui.saveFail=true;saveLine();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
@@ -4817,8 +4987,7 @@ function saveResume(){
   const u=s.ui;
   setMapSize(s.mw,s.mh); G=g;
   if(u.mode) ui.mode=u.mode; if(u.level) ui.level=u.level; if(u.pgLevel) ui.pgLevel=u.pgLevel;
-  ui.camp=u.camp||null; ui.pgPrevMode=u.pgPrevMode||null; ui.hint=u.hint||null; ui.seen=u.seen&&typeof u.seen==='object'?u.seen:{}; ui.fell=null; ui.pgLadder=u.pgLadder&&ladderDef(u.pgLadder.id)?{id:u.pgLadder.id}:null;
-  ui.pgLaunch=u.pgBonus!=null&&BONUS[u.pgBonus]?{level:BONUS[u.pgBonus].level,heroSlots:u.heroSlots,bonus:u.pgBonus,onEnd:bonusEnd(u.pgBonus)}:null;
+  ui.camp=u.camp||null; ui.tour=BONUS[u.tour]?u.tour:null; ui.hint=u.hint||null; ui.seen=u.seen&&typeof u.seen==='object'?u.seen:{}; ui.fell=null; ui.pgLadder=u.pgLadder&&ladderDef(u.pgLadder.id)?{id:u.pgLadder.id}:null;
   ui.wbBand=u.wbBand||null;ui.wbAim=null;
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;cmdSig=infoSig='';pgSig='';
   alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.saveAt=ui.savedAt=G.time; ui.saveFail=false;
@@ -4835,55 +5004,99 @@ function saveResume(){
 const saveEsc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 if(HAS_DOM){document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')saveNow()});window.addEventListener('pagehide',()=>saveNow())}
 
-/* ---------- Hints on the first campaign level (part of 9) ----------
-   One small plate at a time under the top bar, on campaign level 1 only. A hint shows while its condition holds and goes
-   for good once the player has done what it asks, or taps it away; a hint already done when its turn comes is skipped.
-   The words are all in HINTS, so they can be changed in one place; the conditions are in hintRule. "Hide hints" on the Help
-   card turns them off on this device, and so does winning level 1; "Reset campaign progress" brings them back.
-   Display only: the match itself is untouched. */
+/* ---------- Hints in the campaign (part of 9) ----------
+   One small plate at a time under the top bar. Each level has hints for the one thing it brings, never for something an
+   earlier level taught, and only until the level is won. A hint shows while its condition holds and goes for good once the
+   player has done what it asks, or taps it away; a hint already done when its turn comes is skipped.
+   The words are all in HINTS, so they can be changed in one place; the conditions are in hintRule. {time}, {wave} and {rest} are
+   read from the level's own row. "Hide hints" on the Help card turns them all off on this device; "Reset campaign progress"
+   brings them back. Display only: the match itself is untouched. */
 const HINTS=[
-  {id:'goblin', text:'Tap your Keep and train a Goblin.'},
-  {id:'timber', text:'Send two goblins to the trees. Everything but goblins and Warriors needs timber.'},
-  {id:'gather', text:'Tap a goblin, then tap the mine or a tree to gather.'},
-  {id:'farm',   text:'Build a Farm to raise your army limit.'},
-  {id:'grounds',text:'Build a Training Ground, then train Warriors.'},
-  {id:'enemy',  text:'The enemy attacks at about {time}. Have four Warriors ready.'},   // {time}: the enemy's own first-attack time
-  {id:'attack', text:'You have enough troops to attack. Tap Army, then send them to the {where}: red’s Keep is there.',      // until red's Keep has been seen
+  {id:'goblin', level:1, text:'Tap your Keep and train a Goblin.'},
+  {id:'timber', level:1, text:'Send two goblins to the trees. Everything but goblins and Warriors needs timber.'},
+  {id:'gather', level:1, text:'Tap a goblin, then tap the mine or a tree to gather.'},
+  {id:'farm',   level:1, text:'Build a Farm to make room for more. Tap a goblin first.'},
+  {id:'grounds',level:1, text:'Build a Training Ground, then train Warriors.'},
+  {id:'attack', level:1, text:'You have enough troops to attack. Tap Army, then send them to the {where}: red’s Keep is there.',      // until red's Keep has been seen
                 seen:'Tap Army, then tap the red Keep to attack it.'},
-  {id:'forge',  text:'Build a Forge to sharpen weapons and thicken armour.'}
+  {id:'together',level:2,text:'Red’s guards fight side by side. So should you: wait for eight Warriors, then send them all at once.'},
+  {id:'marks',  level:3, text:'Marksmen shoot over your Warriors’ heads. Each needs timber as well as ore.'},
+  {id:'raid',   level:3, text:'Red comes at about {time}, {wave} strong. Have your troops at home by then.'},
+  {id:'tavern', level:4, text:'Build a Tavern and summon your leader. Troops near a hero hit harder.'},
+  {id:'twokeeps',level:4,text:'Red has a second Keep out in the dark. Both must fall.'},
+  {id:'forge',  level:5, text:'Build a Forge. Sharper weapons and thicker armour help every troop you have.'},
+  {id:'scout',  level:6, text:'You see only what your troops see. Send one ahead through a pass before you send them all.'},
+  {id:'fronts', level:7, text:'Red will come by two roads at once. Drag a finger round half your army and post it at the other.'},
+  {id:'brace',  level:8, text:'At about {time} {wave} come together. Be at home, every one of you.'},
+  {id:'strike', level:8, text:'That attack is broken. Strike back before the next.'},
+  {id:'hall',   level:9, text:'Tap your Keep and upgrade it. It makes room for a larger army and opens new science.'},
+  {id:'tower',  level:10,text:'Upgrade the Keep and you can build Towers. One holds a road while your army is away.'},
+  {id:'mage',   level:11,text:'Upgrade the Keep and Mages join you. A bolt hits a whole knot of troops; keep Mages behind your Warriors.'},
+  {id:'wood',   level:12,text:'Few trees grow here. Warriors cost none: save the timber for the Keep and for Mages.'},
+  {id:'again',  level:13,text:'Red does not stop now. After each attack you have about {rest} seconds.'},
+  {id:'chop',   level:14,text:'No road joins you to red. Send three goblins to chop towards the {where}, and troops to guard them.'},
+  {id:'hall2',  level:15,text:'The Keep can be upgraded twice here. The second brings the last of the science.'},
+  {id:'siege',  level:16,text:'Red sits behind Towers. Bring Mages, and go home for more rather than fight on with a few.'},
+  {id:'horns',  level:17,text:'Red’s hero marches with every attack. Fell him first.'},
+  {id:'host',   level:18,text:'Two roads, and a host on each. Towers can hold one while your army holds the other.'},
+  {id:'lesser', level:19,text:'The smaller Keep’s guard never grows. Take it when you are ready, and not before.'},
+  {id:'court',  level:20,text:'Three Keeps. Leave troops at home each time you march.'}
 ];
-const HINT_ARMY=8;                                       // the attack hint comes with this many troops, whatever the clock says
-const hintKey='ddwc.hints';
-try{ui.hintsOff=localStorage.getItem(hintKey)==='off'}catch(_){ui.hintsOff=false}
-function hintsOff(){ui.hintsOff=true;try{localStorage.setItem(hintKey,'off')}catch(_){}hintShow(null)}
+const HINT_ARMY=8, HINT_ARMY1=6;                         // the attack hint comes with this many troops (level 1 has room for fewer), whatever the clock says
+const hintKey='ddwc.hints';                               // 'hide': turned off by hand. (Older builds wrote 'off', also after the first win: those players get the new levels' hints.)
+try{ui.hintsOff=localStorage.getItem(hintKey)==='hide'}catch(_){ui.hintsOff=false}
+function hintsOff(){ui.hintsOff=true;try{localStorage.setItem(hintKey,'hide')}catch(_){}hintShow(null)}
 function hintsBack(){ui.hintsOff=false;try{localStorage.removeItem(hintKey)}catch(_){}}
-const hintLevel=()=>!!(ui.camp&&ui.camp.kind==='level'&&ui.camp.n===1&&G&&!G.cards&&!G.td);
+const hintLevel=()=>ui.camp&&ui.camp.kind==='level'&&G&&G.tour?ui.camp.n:0;
 // [shows now, done] for one hint; h is what the hints have seen so far in this match
 function hintRule(id,h){
-  const P=G.players[0], has=t=>G.ents.some(e=>e.owner===0&&e.kind==='bld'&&e.type===t);
-  let gob=0,army=0,cut=0;                              // cut: goblins sent to the trees
-  for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){if(e.type!=='worker')army++;else{gob++;if(e.order.t==='gather'&&e.order.res==='timber')cut++}}
+  const P=G.players[0], A=G.ai, n=hintLevel(), t=G.time, sent=A.sent||0, soon=A.L.first-t;
+  const has=k=>G.ents.some(e=>e.owner===0&&e.kind==='bld'&&e.type===k), up=k=>G.ents.some(e=>e.owner===0&&e.kind==='bld'&&e.type===k&&e.done), can=k=>P.ore>=BLD[k].cost[0]*.8&&P.timber>=BLD[k].cost[1]*.8;
+  let gob=0,army=0,cut=0,hero=false,marks=0,mages=0;    // cut: goblins sent to the trees
+  for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){if(e.type!=='worker'){army++;if(e.type==='marksman')marks++;if(e.type==='mage')mages++;if(UNIT[e.type].hero)hero=true}else{gob++;if(e.order.t==='gather'&&e.order.res==='timber')cut++}}
+  const redSeen=G.ents.some(e=>e.owner===1&&e.type==='keep'&&known(e)), struck=()=>keepsOf(1).some(k=>k.hp<k.maxHp);
   switch(id){
     case 'goblin': return [true,gob>=2];
     case 'gather': return [gob>=2,h.ore&&(h.timber||cut>0)];
     case 'timber': return [gob>=3&&h.ore&&cut<2&&(cut===0||P.timber<BLD.training.cost[1]),cut>=2];                 // nobody on the trees, or too short for a Training Ground
-    case 'farm':{const cap=supplyCap(0);return [supplyUsed(0)>=cap-2&&cap<supplyMax(0),has('farm')]}
+    case 'farm':{const cap=supplyCap(0);return [supplyUsed(0)>=cap-3&&cap<supplyMax(0),has('farm')]}
     case 'grounds':{const c=BLD.training.cost;return [!!h.done.gather&&P.ore>=c[0]&&P.timber>=c[1],has('training')]}   // after the economy hints
-    case 'enemy': return [G.ents.some(e=>e.owner===0&&e.type==='training'&&e.done),army>=4];
-    case 'forge': return [army>=4,has('forge')];
     case 'attack':{const k=G.ents.find(e=>e.type==='keep'&&e.owner===1);
-      return [army>=HINT_ARMY,!k||k.hp<k.maxHp||G.ents.some(e=>e.owner===0&&e.kind==='unit'&&e.order&&e.order.target===k.id)]}
+      return [army>=(n===1?HINT_ARMY1:HINT_ARMY),!k||k.hp<k.maxHp||G.ents.some(e=>e.owner===0&&e.kind==='unit'&&e.order&&e.order.target===k.id)]}
+    case 'together': return [army>=2,army>=HINT_ARMY||struck()];
+    case 'marks': return [up('training'),marks>=2];
+    case 'raid': case 'brace': return [soon<150&&army>=2,sent>0];
+    case 'tavern': return [army>=3&&(has('tavern')||can('tavern')),hero];
+    case 'twokeeps': return [army>=HINT_ARMY,keepsOf(1).length<2];
+    case 'forge': return [army>=4&&(has('forge')||can('forge')),P.up.weapons+P.up.armor>0||G.ents.some(e=>e.owner===0&&e.type==='forge'&&e.research)];
+    case 'scout': return [army>=5,redSeen];
+    case 'fronts': return [soon<120&&army>=6,sent>0&&!A.attacking];
+    case 'strike': return [sent>0&&!A.attacking,struck()||sent>1];
+    case 'hall': return [P.ore>=700||t>240,P.up.hall>0||G.ents.some(e=>e.owner===0&&e.type==='keep'&&e.research)];
+    case 'hall2': return [P.up.hall===1||t>150,P.up.hall>1||P.up.hall===1&&G.ents.some(e=>e.owner===0&&e.type==='keep'&&e.research)];
+    case 'tower': return [t>90,has('tower')];
+    case 'mage': return [t>90,mages>=2];
+    case 'wood': return [t>20,t>80];
+    case 'again': return [sent>0&&!A.attacking,sent>1];
+    case 'chop': return [gob>=4,!!A.open];
+    case 'siege': return [t>120,struck()];
+    case 'horns': return [soon<120,sent>1];
+    case 'host': return [soon<150,sent>0];
+    case 'lesser': return [army>=10,keepsOf(1).length<2];
+    case 'court': return [army>=10,struck()];
   }
   return [false,true];
 }
 function hintTick(){
   if(!HAS_DOM) return;
-  if(!(ui.started&&G&&!G.over&&!ui.hintsOff&&hintLevel())){hintShow(null);return}
+  const n=ui.started&&G&&!G.over&&!ui.hintsOff?hintLevel():0;
+  if(!n){hintShow(null);return}
   const P=G.players[0]; let h=ui.hint;
-  if(!h) h=ui.hint={done:{},ore:false,timber:false,lo:P.ore,lt:P.timber};
+  if(!h) h=ui.hint={done:{},ore:false,timber:false,lo:P.ore,lt:P.timber,won:campLoad().won.includes(n)};
+  if(h.won){hintShow(null);return}                       // a level already won keeps quiet
   if(P.ore>h.lo) h.ore=true; if(P.timber>h.lt) h.timber=true; h.lo=P.ore; h.lt=P.timber;     // a delivery came in
   let show=null;
-  for(const H of HINTS){if(h.done[H.id])continue; const [when,done]=hintRule(H.id,h); if(done){h.done[H.id]=1;continue} if(when&&!show)show=H}
+  for(const H of HINTS){if(H.level!==n||h.done[H.id])continue; const [when,done]=hintRule(H.id,h); if(done){h.done[H.id]=1;continue} if(when&&!show)show=H}
   hintShow(show);
 }
 function hintShow(H){
@@ -4891,7 +5104,7 @@ function hintShow(H){
   if(el.dataset.key===key) return; el.dataset.key=key; el.dataset.id=id;
   if(!H){el.style.display='none';return}
   const where=k?(k.y<WH/2?'top':'bottom')+(k.x<WW/2?' left':' right')+' corner':'';
-  el.firstChild.textContent=(key!==id?H.seen:H.text).replace('{time}',mmss(G.ai.L.first)).replace('{where}',where); el.style.display='flex';
+  const L=G.ai.L; el.firstChild.textContent=(key!==id?H.seen:H.text).replace('{time}',mmss(L.first)).replace('{wave}',numWord(L.wave).toLowerCase()).replace('{rest}',L.rest).replace('{where}',where); el.style.display='flex';
 }
 /* ---------- boot and main loop ---------- */
 // rules and maxTier come from a campaign level; free play leaves them out (and remembers its own map and size)
@@ -4919,7 +5132,7 @@ function frame(t){
     alarmCheck()}
     if(!G.over&&G.time-ui.saveAt>=SAVE_EVERY) saveNow();
   }
-  hintTick(); hearPlace();
+  hintTick(); hearPlace(); if(ui.page==='menu') burnLine();
   render();hud();
   miniT-=dt;if(miniT<=0){miniT=0.25;renderMini()}
   requestAnimationFrame(frame);
