@@ -1,5 +1,5 @@
 #![dialect(Rust)]
-//! DDWC shop, version 2: the Gold sink.
+//! DDWC shop, version 3: the Gold sink.
 //!
 //! Players pay in Gold and the program burns it with SPL Token's Burn, in the
 //! same transaction that records what they bought. The program never holds
@@ -10,16 +10,31 @@
 //!
 //! Instruction data: one byte naming the instruction, then its arguments,
 //! little-endian (Borsh).
-//!   0  setup(slot_first, slot_next, max_slots, upgrade_base, max_level, pack_price, pack_size)   admin, once
+//!   0  setup(slot_first, slot_next, max_slots, upgrade_base, max_level, pack_price, pack_size)   the built-in admin, once
 //!   1  set_prices(the same seven numbers)   admin
 //!   2  join()                 creates the player's record
-//!   3  buy_slot()             one more hero slot: the first costs slot_first, then slot_next, doubling
-//!   4  buy_upgrade(track)     next level of a track: upgrade_base, doubling each level
-//!   5  buy_towers()           one pack of supply towers for pack_price
+//!   3  buy_slot(max_price, expected_slots)             one more hero slot: the first costs slot_first, then slot_next, doubling
+//!   4  buy_upgrade(track, max_price, expected_level)   next level of a track: upgrade_base, doubling each level
+//!   5  buy_towers(max_price, min_towers, expected_towers)   one pack of supply towers for pack_price
+//!   6  set_paused(flag)       admin: 1 stops every purchase, 0 reopens the shop
+//!   7  set_admin()            hands the admin role to another key; the old and the new admin both sign
+//!
+//! What version 3 adds, after the security review of 2026-12-23:
+//!   - The first admin and the Gold mint are written into the program (the two
+//!     addresses below), so nobody else can set up a fresh deployment or point
+//!     the shop at another token. THIS BUILD IS FOR DEVNET: the mint is the
+//!     test mint. A mainnet build changes both addresses and is a new program
+//!     that needs its own review.
+//!   - Every purchase says the most it will pay and how many the player has
+//!     now. A price change, or the same purchase sent twice, is refused
+//!     instead of burning Gold the player did not agree to.
+//!   - Prices have a ceiling, the shop can be paused, and the admin role can
+//!     be handed over.
 //!
 //! Records, both program addresses:
-//!   Config  seeds ("config2")              prices, the Gold mint, totals
+//!   Config  seeds ("config3")              the admin, prices, totals, the pause switch (version 2 used "config2")
 //!   Player  seeds ("player2", user)        four upgrade levels, hero slots, towers bought, Gold burned
+//!           (unchanged since version 2, so players keep what they bought)
 //!
 //! A hero slot is the right to field one more of your own heroes. Which
 //! heroes a wallet owns is read from the heroes themselves when a match
@@ -43,10 +58,23 @@ enum ShopError {
     MaxSlots,
     /// A price or limit that makes no sense.
     BadPrices,
+    /// The price is higher than the most this purchase agreed to pay.
+    PriceChanged,
+    /// The player no longer has the number this purchase expected: it was probably sent twice.
+    CountChanged,
+    /// The shop is paused.
+    Paused,
+    /// The pack holds fewer towers than this purchase asked for.
+    PackChanged,
 }
 
 /// The upgrade tracks, named after DeFi Dungeons' four stats.
 const TRACKS: u8 = 4;
+
+/// No single base price may be above 100,000 Gold (9 decimals). With at most
+/// 16 doublings that stays far inside a u64, and it bounds what a mistaken or
+/// stolen admin key could ask for.
+const MAX_PRICE: u64 = 100_000_000_000_000;
 
 #[repr(C)]
 struct Config {
@@ -61,6 +89,8 @@ struct Config {
     pack_size: u64,
     total_burned: u64,
     purchases: u64,
+    /// Not 0: every purchase is refused.
+    paused: u64,
 }
 
 #[repr(C)]
@@ -100,9 +130,9 @@ fn slot_price(first: u64, next: u64, slots: u64) -> u64 {
 }
 
 fn prices_ok(slot_first: u64, slot_next: u64, max_slots: u64, upgrade_base: u64, max_level: u64, pack_price: u64, pack_size: u64) -> bool {
-    slot_first > 0 && slot_next > 0 && max_slots > 0 && max_slots <= 16
-        && upgrade_base > 0 && max_level > 0 && max_level <= 16
-        && pack_price > 0 && pack_size > 0 && pack_size <= 1000
+    slot_first > 0 && slot_first <= MAX_PRICE && slot_next > 0 && slot_next <= MAX_PRICE && max_slots > 0 && max_slots <= 16
+        && upgrade_base > 0 && upgrade_base <= MAX_PRICE && max_level > 0 && max_level <= 16
+        && pack_price > 0 && pack_price <= MAX_PRICE && pack_size > 0 && pack_size <= 1000
 }
 
 fn store_prices(c: &mut Config, slot_first: u64, slot_next: u64, max_slots: u64, upgrade_base: u64, max_level: u64, pack_price: u64, pack_size: u64) {
@@ -119,14 +149,18 @@ fn store_prices(c: &mut Config, slot_first: u64, slot_next: u64, max_slots: u64,
 
 #[accounts]
 struct Setup {
+    /// Only this key can set up a fresh deployment.
     #[signer]
     #[writable]
+    #[address("EEANFdia3i3BuFKXTjuZNmeaKScDrbuwcguw1qoWVBBp")]
     admin: Account,
     #[init(payer = admin)]
     #[writable]
-    #[seeds("config2")]
+    #[seeds("config3")]
     config: Account<Config>,
+    /// Gold. This build: the devnet test mint.
     #[mint(no_extensions)]
+    #[address("FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk")]
     mint: Account,
     #[address("11111111111111111111111111111111")]
     system: Account,
@@ -150,7 +184,7 @@ struct SetPrices {
     #[signer]
     admin: Account,
     #[writable]
-    #[seeds("config2")]
+    #[seeds("config3")]
     #[has_one(admin)]
     config: Account<Config>,
 }
@@ -191,11 +225,12 @@ struct Buy {
     #[signer]
     user: Account,
     #[writable]
-    #[seeds("config2")]
+    #[seeds("config3")]
     #[has_one(mint)]
     config: Account<Config>,
     #[mint(no_extensions)]
     #[writable]
+    #[address("FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk")]
     mint: Account,
     /// The player's own Gold account, which the burn comes out of.
     #[token(mint = mint, authority = user, no_extensions)]
@@ -207,8 +242,15 @@ struct Buy {
     token: Account,
 }
 
-/// Burn `price` of the player's Gold and add it to the totals.
-fn pay(a: &mut Buy, price: u64, kind: u8) -> u64 {
+/// Burn `price` of the player's Gold and add it to the totals, unless the
+/// shop is paused or the price is more than the player agreed to.
+fn pay(a: &mut Buy, price: u64, max_price: u64, kind: u8) -> u64 {
+    if a.config.paused != 0 {
+        return ShopError::Paused;
+    }
+    if price > max_price {
+        return ShopError::PriceChanged;
+    }
     let r = token::require_classic(a.token as u64);
     if r != 0 {
         return r;
@@ -225,12 +267,15 @@ fn pay(a: &mut Buy, price: u64, kind: u8) -> u64 {
 }
 
 #[instruction(3)]
-fn buy_slot(a: &mut Buy) -> u64 {
+fn buy_slot(a: &mut Buy, max_price: u64, expected_slots: u64) -> u64 {
     let slots = a.player.slots;
+    if slots != expected_slots {
+        return ShopError::CountChanged;
+    }
     if slots >= a.config.max_slots {
         return ShopError::MaxSlots;
     }
-    let r = pay(a, slot_price(a.config.slot_first, a.config.slot_next, slots), 0);
+    let r = pay(a, slot_price(a.config.slot_first, a.config.slot_next, slots), max_price, 0);
     if r != 0 {
         return r;
     }
@@ -239,15 +284,18 @@ fn buy_slot(a: &mut Buy) -> u64 {
 }
 
 #[instruction(4)]
-fn buy_upgrade(a: &mut Buy, track: u8) -> u64 {
+fn buy_upgrade(a: &mut Buy, track: u8, max_price: u64, expected_level: u64) -> u64 {
     if track >= TRACKS {
         return ShopError::NoSuchTrack;
     }
     let level = a.player.levels[track as usize];
+    if level != expected_level {
+        return ShopError::CountChanged;
+    }
     if level >= a.config.max_level {
         return ShopError::MaxLevel;
     }
-    let r = pay(a, doubled(a.config.upgrade_base, level), 1);
+    let r = pay(a, doubled(a.config.upgrade_base, level), max_price, 1);
     if r != 0 {
         return r;
     }
@@ -256,11 +304,55 @@ fn buy_upgrade(a: &mut Buy, track: u8) -> u64 {
 }
 
 #[instruction(5)]
-fn buy_towers(a: &mut Buy) -> u64 {
-    let r = pay(a, a.config.pack_price, 2);
+fn buy_towers(a: &mut Buy, max_price: u64, min_towers: u64, expected_towers: u64) -> u64 {
+    if a.player.towers != expected_towers {
+        return ShopError::CountChanged;
+    }
+    if a.config.pack_size < min_towers {
+        return ShopError::PackChanged;
+    }
+    let r = pay(a, a.config.pack_price, max_price, 2);
     if r != 0 {
         return r;
     }
     a.player.towers += a.config.pack_size;
+    0
+}
+
+// ---- 6 set_paused, 7 set_admin: the admin's switches ---------------------
+
+#[accounts]
+struct Admin {
+    #[signer]
+    admin: Account,
+    #[writable]
+    #[seeds("config3")]
+    #[has_one(admin)]
+    config: Account<Config>,
+}
+
+/// The stop button: while paused, every purchase is refused with Paused.
+#[instruction(6)]
+fn set_paused(a: &mut Admin, flag: u64) -> u64 {
+    a.config.paused = if flag != 0 { 1 } else { 0 };
+    0
+}
+
+#[accounts]
+struct HandOver {
+    #[signer]
+    admin: Account,
+    #[writable]
+    #[seeds("config3")]
+    #[has_one(admin)]
+    config: Account<Config>,
+    /// The new admin signs too, so the role cannot be given to a mistyped address.
+    #[signer]
+    new_admin: Account,
+}
+
+#[instruction(7)]
+fn set_admin(a: &mut HandOver) -> u64 {
+    memcpy(a.config.admin.as_ptr(), a.new_admin.key.as_ptr(), 32);
     0
 }

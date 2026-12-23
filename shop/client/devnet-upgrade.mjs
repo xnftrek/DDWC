@@ -10,7 +10,8 @@ const [pdata]=PublicKey.findProgramAddressSync([program.toBuffer()],LOADER);
 const pd=await c.getAccountInfo(pdata); const cap=pd.data.length-45;
 const auth=pd.data[12]===1?new PublicKey(pd.data.subarray(13,45)).toBase58():'none';
 console.log('program data capacity',cap,'new size',so.length,'authority is payer:',auth===payer.publicKey.toBase58());
-if(so.length>cap||auth!==payer.publicKey.toBase58()) process.exit(1);
+if(auth!==payer.publicKey.toBase58()) process.exit(1);
+if(so.length>cap){console.log('The program needs',so.length-cap,'more bytes: run  node devnet-extend.mjs',so.length-cap+4096,' first (an upgrade shrinks the space back to the program\'s size).');process.exit(1)}
 const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);return b}, u64=n=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(n));return b};
 const retry=async f=>{for(let t=0;;t++){try{return await f()}catch(e){if(t>8)throw e;await new Promise(r=>setTimeout(r,2500*(t+1)))}}};
 const BF='../keys/buffer.json';const fresh=!fs.existsSync(BF);const buffer=fresh?Keypair.generate():Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(BF))));if(fresh)fs.writeFileSync(BF,JSON.stringify([...buffer.secretKey]));const space=37+so.length;

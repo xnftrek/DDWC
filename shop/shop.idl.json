@@ -14,7 +14,8 @@
         {
           "name": "admin",
           "writable": true,
-          "signer": true
+          "signer": true,
+          "address": "EEANFdia3i3BuFKXTjuZNmeaKScDrbuwcguw1qoWVBBp"
         },
         {
           "name": "config",
@@ -24,7 +25,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103, 50]
+                "value": [99, 111, 110, 102, 105, 103, 51]
               }
             ]
           }
@@ -32,7 +33,8 @@
         {
           "name": "mint",
           "writable": false,
-          "signer": false
+          "signer": false,
+          "address": "FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk"
         },
         {
           "name": "system",
@@ -92,7 +94,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103, 50]
+                "value": [99, 111, 110, 102, 105, 103, 51]
               }
             ]
           }
@@ -181,7 +183,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103, 50]
+                "value": [99, 111, 110, 102, 105, 103, 51]
               }
             ]
           }
@@ -190,6 +192,7 @@
           "name": "mint",
           "writable": true,
           "signer": false,
+          "address": "FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk",
           "relations": [
             "config"
           ]
@@ -222,7 +225,16 @@
           "signer": false
         }
       ],
-      "args": []
+      "args": [
+        {
+          "name": "max_price",
+          "type": "u64"
+        },
+        {
+          "name": "expected_slots",
+          "type": "u64"
+        }
+      ]
     },
     {
       "name": "buy_upgrade",
@@ -241,7 +253,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103, 50]
+                "value": [99, 111, 110, 102, 105, 103, 51]
               }
             ]
           }
@@ -250,6 +262,7 @@
           "name": "mint",
           "writable": true,
           "signer": false,
+          "address": "FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk",
           "relations": [
             "config"
           ]
@@ -286,6 +299,14 @@
         {
           "name": "track",
           "type": "u8"
+        },
+        {
+          "name": "max_price",
+          "type": "u64"
+        },
+        {
+          "name": "expected_level",
+          "type": "u64"
         }
       ]
     },
@@ -306,7 +327,7 @@
             "seeds": [
               {
                 "kind": "const",
-                "value": [99, 111, 110, 102, 105, 103, 50]
+                "value": [99, 111, 110, 102, 105, 103, 51]
               }
             ]
           }
@@ -315,6 +336,7 @@
           "name": "mint",
           "writable": true,
           "signer": false,
+          "address": "FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk",
           "relations": [
             "config"
           ]
@@ -345,6 +367,85 @@
           "name": "token",
           "writable": false,
           "signer": false
+        }
+      ],
+      "args": [
+        {
+          "name": "max_price",
+          "type": "u64"
+        },
+        {
+          "name": "min_towers",
+          "type": "u64"
+        },
+        {
+          "name": "expected_towers",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_paused",
+      "discriminator": [6],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": false,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103, 51]
+              }
+            ]
+          }
+        }
+      ],
+      "args": [
+        {
+          "name": "flag",
+          "type": "u64"
+        }
+      ]
+    },
+    {
+      "name": "set_admin",
+      "discriminator": [7],
+      "accounts": [
+        {
+          "name": "admin",
+          "writable": false,
+          "signer": true,
+          "relations": [
+            "config"
+          ]
+        },
+        {
+          "name": "config",
+          "writable": true,
+          "signer": false,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [99, 111, 110, 102, 105, 103, 51]
+              }
+            ]
+          }
+        },
+        {
+          "name": "new_admin",
+          "writable": false,
+          "signer": true
         }
       ],
       "args": []
@@ -496,6 +597,26 @@
       "code": 6003,
       "name": "BadPrices",
       "msg": "A price or limit that makes no sense."
+    },
+    {
+      "code": 6004,
+      "name": "PriceChanged",
+      "msg": "The price is higher than the most this purchase agreed to pay."
+    },
+    {
+      "code": 6005,
+      "name": "CountChanged",
+      "msg": "The player no longer has the number this purchase expected: it was probably sent twice."
+    },
+    {
+      "code": 6006,
+      "name": "Paused",
+      "msg": "The shop is paused."
+    },
+    {
+      "code": 6007,
+      "name": "PackChanged",
+      "msg": "The pack holds fewer towers than this purchase asked for."
     }
   ],
   "types": [
@@ -550,6 +671,10 @@
           },
           {
             "name": "purchases",
+            "type": "u64"
+          },
+          {
+            "name": "paused",
             "type": "u64"
           }
         ]
