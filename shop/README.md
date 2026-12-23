@@ -52,7 +52,7 @@ The Rattle rule for this shop: **the file is the program.** What is deployed is 
 |---|---|
 | File | `shop.so`, 69,200 bytes, 6,847 instructions |
 | SHA-256 | `72dde0bd18f5ba724edf4d58de64380ce3ac63c5101013aaf5e79f482bd7e1cc` |
-| Source | `shop.rt` with `lib/` as committed at git tag `shop-v3-reviewed` |
+| Source | `shop.rt` with `lib/` as committed at `f8c39f6` (unchanged since) |
 | Compiler | rattlec 0.4.0, https://github.com/RattleSolana/Rattle-Svm at commit `109dccc01e11351735b1d96b33fba8f4c6960118` (2026-12-19), built with rustc 1.97.0 |
 | Command | `rattlec build shop.rt -o shop.so --idl shop.idl.json --idl-format anchor` |
 | Built-in admin | `EEANFdia3i3BuFKXTjuZNmeaKScDrbuwcguw1qoWVBBp` (devnet) |
