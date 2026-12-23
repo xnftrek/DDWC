@@ -10,6 +10,10 @@ const [pdata]=PublicKey.findProgramAddressSync([program.toBuffer()],LOADER);
 const pd=await c.getAccountInfo(pdata); const cap=pd.data.length-45;
 const auth=pd.data[12]===1?new PublicKey(pd.data.subarray(13,45)).toBase58():'none';
 console.log('program data capacity',cap,'new size',so.length,'authority is payer:',auth===payer.publicKey.toBase58());
+// Only the reviewed file may be uploaded. After any rebuild, a reviewer matches the new bytes to the source first, and this line changes with the review.
+const REVIEWED='72dde0bd18f5ba724edf4d58de64380ce3ac63c5101013aaf5e79f482bd7e1cc';
+{const {createHash}=await import('crypto');const sha=createHash('sha256').update(so).digest('hex');
+ if(sha!==REVIEWED){console.log('STOP: shop.so is',sha,'\nnot the reviewed program',REVIEWED);process.exit(1)}}
 if(auth!==payer.publicKey.toBase58()) process.exit(1);
 if(so.length>cap){console.log('The program needs',so.length-cap,'more bytes: run  node devnet-extend.mjs',so.length-cap+4096,' first (an upgrade shrinks the space back to the program\'s size).');process.exit(1)}
 const u32=n=>{const b=Buffer.alloc(4);b.writeUInt32LE(n);return b}, u64=n=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(n));return b};

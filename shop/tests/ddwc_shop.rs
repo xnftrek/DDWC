@@ -1,49 +1,63 @@
 //! Tests for DDWC shop version 3, run in Solana's VM (litesvm) against the real SPL Token program.
-//! They compile shop.rt as it is, so they test the exact program that is deployed: the admin is the built-in
-//! devnet admin (its devnet keypair is read from KEYS, never printed) and Gold is the built-in devnet test mint.
-//! The second half comes from the security review of 2026-12-23 (opus-handoff/security/ddwc_shop_security.rs),
-//! adapted to the new purchase arguments.
-//!     cargo test --release --test ddwc_shop
+//!
+//! They run THE FILE, not a fresh compile: shop.so is loaded from SHOP_SO (default below) and the tests stop unless its
+//! SHA-256 is SHOP_SHA. So the bytes tested are the bytes deployed, whatever compiler is installed.
+//! They need NO KEY: signature checking is off in this VM, while every "signer" flag is still enforced by the program,
+//! so they also run for an admin that is a hardware wallet or a multisig. ADMIN and MINT are the two addresses built in.
+//! For a mainnet build, change SHOP_SHA, ADMIN and MINT (or set the three environment variables of the same names).
+//!     SHOP_SO=/path/to/shop.so cargo test --release --test ddwc_shop
+//! History: fifteen tests from the first security review (2026-12-23), then the second review's six and the gaps its
+//! mutation run found (opus-handoff/security/v3/).
 use litesvm::LiteSVM;
+use sha2::{Digest, Sha256};
 use solana_account::Account;
 use solana_address::Address;
 use solana_instruction::{AccountMeta, Instruction};
-use solana_keypair::Keypair;
 use solana_message::Message;
-use solana_signer::Signer;
 use solana_transaction::Transaction;
 use std::str::FromStr;
 
 const TOKEN: &str = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
-const SHOP: &str = "/home/claude/ddwc-shop/shop.rt";   // point this at shop.rt
-const KEYS: &str = "/home/claude/ddwc-shop/keys/payer.json";
+const SHOP_SO: &str = "/home/claude/ddwc-shop/shop.so";
+const SHOP_SHA: &str = "72dde0bd18f5ba724edf4d58de64380ce3ac63c5101013aaf5e79f482bd7e1cc";
 const ADMIN: &str = "EEANFdia3i3BuFKXTjuZNmeaKScDrbuwcguw1qoWVBBp";
 const MINT: &str = "FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk";
 type R = Result<Vec<String>, (String, Vec<String>)>;
 
+fn env(name: &str, default: &str) -> String { std::env::var(name).unwrap_or_else(|_| default.to_string()) }
 fn key(s: &str) -> Address { Address::from_str(s).unwrap() }
 fn u64s(v: &[u64]) -> Vec<u8> { v.iter().flat_map(|x| x.to_le_bytes()).collect() }
 fn rd(d: &[u8], at: usize) -> u64 { u64::from_le_bytes(d[at..at + 8].try_into().unwrap()) }
 
-struct T { svm: LiteSVM, id: Address, admin: Keypair, mint: Address, config: Address }
+/// Somebody who can be named in a transaction. No private key: whether he "signs" is only the flag on his account.
+#[derive(Clone)]
+struct K(Address);
+impl K {
+    fn new() -> K { K(Address::new_unique()) }
+    fn pubkey(&self) -> Address { self.0 }
+    fn insecure_clone(&self) -> K { self.clone() }
+}
+
+struct T { svm: LiteSVM, id: Address, admin: K, mint: Address, config: Address }
 
 fn mint_data(supply: u64) -> Vec<u8> { let mut d = vec![0u8; 82]; d[36..44].copy_from_slice(&supply.to_le_bytes()); d[44] = 9; d[45] = 1; d }
 fn token_data(mint: &Address, owner: &Address, amount: u64) -> Vec<u8> {
     let mut d = vec![0u8; 165]; d[0..32].copy_from_slice(mint.as_ref()); d[32..64].copy_from_slice(owner.as_ref());
     d[64..72].copy_from_slice(&amount.to_le_bytes()); d[108] = 1; d
 }
-fn send(t: &mut T, signers: &[&Keypair], tag: u8, args: Vec<u8>, accounts: Vec<AccountMeta>) -> R {
+/// `payers[0]` pays the fee. Who signs the instruction is decided by `accounts` alone.
+fn send(t: &mut T, payers: &[&K], tag: u8, args: Vec<u8>, accounts: Vec<AccountMeta>) -> R {
     let ix = Instruction { program_id: t.id, accounts, data: [vec![tag], args].concat() };
     t.svm.expire_blockhash();
-    let tx = Transaction::new(signers, Message::new(&[ix], Some(&signers[0].pubkey())), t.svm.latest_blockhash());
-    t.svm.send_transaction(tx).map(|m| m.logs).map_err(|e| (format!("{:?}", e.err), e.meta.logs))
+    let m = Message::new_with_blockhash(&[ix], Some(&payers[0].pubkey()), &t.svm.latest_blockhash());
+    t.svm.send_transaction(Transaction::new_unsigned(m)).map(|m| m.logs).map_err(|e| (format!("{:?}", e.err), e.meta.logs))
 }
 fn ok(r: R) -> Vec<String> { r.unwrap_or_else(|(e, l)| panic!("{e} {l:#?}")) }
 fn fails_with(r: R, code: u32) { let (e, l) = r.expect_err("should fail"); assert!(e.contains(&format!("Custom({code})")), "{e} {l:#?}"); }
 
 
 const G: u64 = 1_000_000_000;
-const SUPPLY: u64 = 600_000 * G;
+const SUPPLY: u64 = 600_000_000 * G;      // about what really exists
 const SYS: &str = "11111111111111111111111111111111";
 const TOKEN22: &str = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
 /// slot_first, slot_next, max_slots, upgrade_base, max_level, pack_price, pack_size: the live prices, in Gold's 9 decimals.
@@ -54,45 +68,44 @@ const NO_TRACK: u32 = 6000; const MAX_LEVEL: u32 = 6001; const MAX_SLOTS: u32 = 
 const PRICE_CHANGED: u32 = 6004; const COUNT_CHANGED: u32 = 6005; const PAUSED: u32 = 6006; const PACK_CHANGED: u32 = 6007;
 const WRONG_ADDRESS: u32 = 2006;
 
-fn admin_key() -> Keypair {
-    let v: Vec<u8> = std::fs::read_to_string(KEYS).expect("the devnet admin keypair").trim().trim_start_matches('[').trim_end_matches(']').split(',').map(|x| x.trim().parse().unwrap()).collect();
-    let k = Keypair::try_from(&v[..]).unwrap();
-    assert_eq!(k.pubkey(), key(ADMIN), "KEYS is not the built-in admin");
-    k
-}
 fn put(svm: &mut LiteSVM, at: Address, data: Vec<u8>, owner: Address) {
     svm.set_account(at, Account { lamports: 1_000_000_000, data, owner, executable: false, rent_epoch: 0 }).unwrap();
 }
-/// The program deployed and not yet set up.
-fn bare() -> T {
-    let elf = rattlec::compile_file(SHOP).unwrap_or_else(|e| panic!("{SHOP}:{e}"));
-    let mut svm = LiteSVM::new().with_mainnet_features();
+/// The program file, checked and loaded, and not yet set up. `supply` is what the Gold mint says exists.
+fn bare_with(supply: u64) -> T {
+    let path = env("SHOP_SO", SHOP_SO);
+    let elf = std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"));
+    let sha: String = Sha256::digest(&elf).iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(sha, env("SHOP_SHA", SHOP_SHA), "{path} is not the reviewed program");
+    let mut svm = LiteSVM::new().with_mainnet_features().with_sigverify(false);
     let id = Address::new_unique();
     svm.add_program(id, &elf).unwrap();
-    let admin = admin_key();
+    let admin = K(key(&env("ADMIN", ADMIN)));
     svm.airdrop(&admin.pubkey(), 10 * G).unwrap();
-    let mint = key(MINT);
-    put(&mut svm, mint, mint_data(SUPPLY), key(TOKEN));
+    let mint = key(&env("MINT", MINT));
+    put(&mut svm, mint, mint_data(supply), key(TOKEN));
     let (config, _) = Address::find_program_address(&[b"config3"], &id);
     T { svm, id, admin, mint, config }
 }
-fn run_setup(t: &mut T, who: &Keypair, mint: Address, prices: &[u64]) -> R {
+fn bare() -> T { bare_with(SUPPLY) }
+fn run_setup(t: &mut T, who: &K, mint: Address, prices: &[u64]) -> R {
     let metas = vec![AccountMeta::new(who.pubkey(), true), AccountMeta::new(t.config, false), AccountMeta::new_readonly(mint, false), AccountMeta::new_readonly(key(SYS), false)];
     send(t, &[who], 0, u64s(prices), metas)
 }
-fn setup() -> T { let mut t = bare(); let (a, m) = (t.admin.insecure_clone(), t.mint); ok(run_setup(&mut t, &a, m, &REAL)); t }
-fn set_prices_as(t: &mut T, who: &Keypair, prices: &[u64]) -> R {
+fn setup_with(supply: u64) -> T { let mut t = bare_with(supply); let (a, m) = (t.admin.insecure_clone(), t.mint); ok(run_setup(&mut t, &a, m, &REAL)); t }
+fn setup() -> T { setup_with(SUPPLY) }
+fn set_prices_as(t: &mut T, who: &K, prices: &[u64]) -> R {
     let c = t.config;
     send(t, &[who], 1, u64s(prices), vec![AccountMeta::new_readonly(who.pubkey(), true), AccountMeta::new(c, false)])
 }
 fn set_prices(t: &mut T, prices: &[u64]) -> R { let a = t.admin.insecure_clone(); set_prices_as(t, &a, prices) }
-fn pause_as(t: &mut T, who: &Keypair, flag: u64) -> R {
+fn pause_as(t: &mut T, who: &K, flag: u64) -> R {
     let c = t.config;
     send(t, &[who], 6, u64s(&[flag]), vec![AccountMeta::new_readonly(who.pubkey(), true), AccountMeta::new(c, false)])
 }
-struct P { user: Keypair, gold: Address, player: Address }
+struct P { user: K, gold: Address, player: Address }
 fn wallet(t: &mut T, gold_amount: u64) -> P {
-    let user = Keypair::new();
+    let user = K::new();
     t.svm.airdrop(&user.pubkey(), 10 * G).unwrap();
     let gold = Address::new_unique();
     let d = token_data(&t.mint, &user.pubkey(), gold_amount);
@@ -271,7 +284,7 @@ fn frozen_delegated_repeated_and_read_only_accounts() {
 #[test]
 fn finding_1_a_stranger_cannot_set_up_a_fresh_shop() {
     let mut t = bare();
-    let e = Keypair::new();
+    let e = K::new();
     t.svm.airdrop(&e.pubkey(), G).unwrap();
     let m = t.mint;
     fails_with(run_setup(&mut t, &e, m, &REAL), WRONG_ADDRESS);                     // a stranger, the right mint
@@ -309,7 +322,7 @@ fn finding_2_a_purchase_never_burns_more_than_the_player_was_shown() {
 /// Finding 2. No base price above 100,000 Gold, so nothing can reach a number that wraps.
 #[test]
 fn prices_have_a_ceiling() {
-    let mut t = setup();
+    let mut t = setup_with(u64::MAX);                                               // enough Gold in existence for the dearest purchases
     let top = 100_000 * G;
     for i in [0usize, 1, 3, 5] { let mut v = REAL; v[i] = top + 1; fails_with(set_prices(&mut t, &v), BAD_PRICES); }
     fails_with(set_prices(&mut t, &[1 << 63, 1 << 63, 16, 1 << 63, 16, 1 << 63, 1000]), BAD_PRICES);
@@ -362,9 +375,9 @@ fn the_admin_can_pause_and_reopen_the_shop() {
 fn the_admin_role_is_handed_over_only_with_both_signatures() {
     let mut t = setup();
     let (a, c) = (t.admin.insecure_clone(), t.config);
-    let (n, thief) = (Keypair::new(), Keypair::new());
+    let (n, thief) = (K::new(), K::new());
     for k in [&n, &thief] { t.svm.airdrop(&k.pubkey(), G).unwrap(); }
-    let m = |old: &Keypair, new: &Keypair, new_signs: bool| vec![AccountMeta::new_readonly(old.pubkey(), true), AccountMeta::new(c, false), AccountMeta::new_readonly(new.pubkey(), new_signs)];
+    let m = |old: &K, new: &K, new_signs: bool| vec![AccountMeta::new_readonly(old.pubkey(), true), AccountMeta::new(c, false), AccountMeta::new_readonly(new.pubkey(), new_signs)];
     assert!(send(&mut t, &[&thief, &n], 7, vec![], m(&thief, &n, true)).is_err(), "a stranger gave the role away");
     assert!(send(&mut t, &[&thief], 7, vec![], vec![AccountMeta::new_readonly(thief.pubkey(), true), AccountMeta::new(c, false), AccountMeta::new_readonly(thief.pubkey(), true)]).is_err());
     assert!(send(&mut t, &[&a], 7, vec![], m(&a, &n, false)).is_err(), "handed over without the new admin's signature");
@@ -405,4 +418,147 @@ fn join_and_setup_work_when_a_stranger_has_sent_sol_to_the_address() {
         ok(slot(&mut t, &p, G, 0));
         assert_eq!(gold(&t, &p.gold), 0);
     }
+}
+
+// ---------------------------------------------------- the second review (2026-12-23) ----------------------------------------------------
+fn w(k: Address) -> AccountMeta { AccountMeta::new(k, false) }
+fn ro(k: Address) -> AccountMeta { AccountMeta::new_readonly(k, false) }
+fn sg(k: Address) -> AccountMeta { AccountMeta::new_readonly(k, true) }
+fn data(t: &T, k: &Address) -> Vec<u8> { t.svm.get_account(k).unwrap().data }
+const NOT_SIGNER: u32 = 2002;
+
+/// With the "must sign" check gone from any of these, the first fifteen tests still passed: naming the admin is not enough.
+#[test]
+fn the_admin_must_sign_and_not_only_be_named() {
+    let mut t = setup();
+    let (c, a, thief) = (t.config, t.admin.pubkey(), K::new());
+    t.svm.airdrop(&thief.pubkey(), G).unwrap();
+    let before = data(&t, &c);
+    fails_with(send(&mut t, &[&thief], 1, u64s(&REAL), vec![ro(a), w(c)]), NOT_SIGNER);
+    fails_with(send(&mut t, &[&thief], 6, u64s(&[1]), vec![ro(a), w(c)]), NOT_SIGNER);
+    fails_with(send(&mut t, &[&thief], 7, vec![], vec![ro(a), w(c), sg(thief.pubkey())]), NOT_SIGNER);
+    assert_eq!(data(&t, &c), before);
+    let mut t = bare();
+    t.svm.airdrop(&thief.pubkey(), G).unwrap();
+    let (c, m) = (t.config, t.mint);
+    fails_with(send(&mut t, &[&thief], 0, u64s(&REAL), vec![w(a), w(c), ro(m), ro(key(SYS))]), NOT_SIGNER);
+    // and a player must sign his own purchase and his own record
+    let mut t = setup();
+    let p = player(&mut t, 100 * G);
+    t.svm.airdrop(&thief.pubkey(), G).unwrap();
+    let mut m = metas(&t, &p, p.gold);
+    m[0] = ro(p.user.pubkey());
+    fails_with(send(&mut t, &[&thief], 3, u64s(&[ANY, 0]), m), NOT_SIGNER);
+    let q = wallet(&mut t, G);
+    fails_with(send(&mut t, &[&thief], 2, vec![], vec![w(q.user.pubkey()), w(q.player), ro(key(SYS))]), NOT_SIGNER);
+    assert_eq!(gold(&t, &p.gold), 100 * G);
+}
+
+/// Version 2's settings record, still on chain, in place of the new one, in every instruction that takes Config.
+/// And a record of the wrong kind (a player's) in its place.
+#[test]
+fn the_old_config_and_a_record_of_the_wrong_kind_are_refused_everywhere() {
+    let mut t = setup();
+    let p = player(&mut t, 100 * G);
+    let (old, _) = Address::find_program_address(&[b"config2"], &t.id);
+    let full = data(&t, &t.config);
+    let (id, a) = (t.id, t.admin.clone());
+    for (len, code) in [(144usize, 2005u32), (152, 2008)] {          // as it is on chain; and as if it had been grown
+        put(&mut t.svm, old, full[..len].to_vec(), id);
+        let mut m = metas(&t, &p, p.gold);
+        m[1] = w(old);
+        let u = p.user.clone();
+        fails_with(send(&mut t, &[&u], 3, u64s(&[ANY, 0]), m), code);
+        fails_with(send(&mut t, &[&a], 1, u64s(&REAL), vec![sg(a.pubkey()), w(old)]), code);
+        fails_with(send(&mut t, &[&a], 6, u64s(&[1]), vec![sg(a.pubkey()), w(old)]), code);
+        fails_with(send(&mut t, &[&a], 7, vec![], vec![sg(a.pubkey()), w(old), sg(p.user.pubkey())]), code);
+    }
+    let pr = p.player;
+    assert!(send(&mut t, &[&a], 1, u64s(&REAL), vec![sg(a.pubkey()), w(pr)]).is_err());
+    assert!(send(&mut t, &[&a], 6, u64s(&[1]), vec![sg(a.pubkey()), w(pr)]).is_err());
+    assert!(send(&mut t, &[&a], 7, vec![], vec![sg(a.pubkey()), w(pr), sg(p.user.pubkey())]).is_err());
+    assert_eq!((cfg(&t, PAUSE), cfg(&t, 72), pl(&t, &p, SLOTS)), (0, G, 0));
+}
+
+/// A mint that Config agrees with but the program does not: only the built-in address can refuse it.
+#[test]
+fn the_built_in_mint_is_checked_on_its_own() {
+    let mut t = setup();
+    let p = player(&mut t, 100 * G);
+    let fake = Address::new_unique();
+    put(&mut t.svm, fake, mint_data(G), key(TOKEN));
+    let mut c = data(&t, &t.config);
+    c[40..72].copy_from_slice(fake.as_ref());
+    let (id, at, u) = (t.id, t.config, p.user.clone());
+    put(&mut t.svm, at, c, id);
+    let mut m = metas(&t, &p, p.gold);
+    m[2] = w(fake);
+    fails_with(send(&mut t, &[&u], 3, u64s(&[ANY, 0]), m), WRONG_ADDRESS);
+    let m = metas(&t, &p, p.gold);
+    fails_with(send(&mut t, &[&u], 3, u64s(&[ANY, 0]), m), 2017);
+}
+
+#[test]
+fn handing_the_role_to_yourself_or_to_an_unsigned_address_is_refused() {
+    let mut t = setup();
+    let (a, c) = (t.admin.clone(), t.config);
+    fails_with(send(&mut t, &[&a], 7, vec![], vec![sg(a.pubkey()), w(c), sg(a.pubkey())]), 2001);
+    fails_with(send(&mut t, &[&a], 7, vec![], vec![sg(a.pubkey()), w(c), ro(Address::new_unique())]), NOT_SIGNER);
+    assert_eq!(&data(&t, &c)[8..40], a.pubkey().as_ref());
+}
+
+/// What the review asked: the first version of prices_have_a_ceiling burned 9.8 billion Gold from a mint whose supply said
+/// 600,000, and passed. This shows what this VM's SPL Token does with that impossible state, so nobody is surprised again.
+/// (On a real chain no account can hold more than the supply. Every other test now uses a supply that covers its balances.)
+#[test]
+fn what_the_token_program_does_when_a_balance_exceeds_the_supply() {
+    let mut t = setup_with(5 * G);
+    let p = player(&mut t, 100 * G);
+    let r = upgrade(&mut t, &p, 0, ANY, 0);
+    println!("burning 10 Gold with a supply of 5: {} ; balance {} ; supply field {}", if r.is_ok() { "accepted" } else { "refused" }, gold(&t, &p.gold), supply(&t));
+    if r.is_ok() { assert_eq!(gold(&t, &p.gold), 90 * G, "the player's Gold is still burned exactly"); } else { assert_eq!(gold(&t, &p.gold), 100 * G); }
+}
+
+/// Every one of the fourteen prices: one unit below it is refused and burns nothing; exactly it is accepted.
+#[test]
+fn every_price_limit_is_enforced_to_the_unit() {
+    let mut t = setup();
+    let p = player(&mut t, 10_000 * G);
+    let mut left = 10_000 * G;
+    for (i, w8) in SLOT_PRICES.iter().enumerate() {
+        fails_with(slot(&mut t, &p, w8 * G - 1, i as u64), PRICE_CHANGED);
+        fails_with(slot(&mut t, &p, 0, i as u64), PRICE_CHANGED);
+        assert_eq!(gold(&t, &p.gold), left);
+        ok(slot(&mut t, &p, w8 * G, i as u64)); left -= w8 * G;
+    }
+    for (i, w8) in LEVEL_PRICES.iter().enumerate() {
+        fails_with(upgrade(&mut t, &p, 3, w8 * G - 1, i as u64), PRICE_CHANGED);
+        assert_eq!(gold(&t, &p.gold), left);
+        ok(upgrade(&mut t, &p, 3, w8 * G, i as u64)); left -= w8 * G;
+    }
+    fails_with(towers(&mut t, &p, 25 * G - 1, 5, 0), PRICE_CHANGED);
+    fails_with(towers(&mut t, &p, 25 * G, 6, 0), PACK_CHANGED);
+    ok(towers(&mut t, &p, 25 * G, 0, 0)); left -= 25 * G;          // "any pack size" is allowed
+    assert_eq!((gold(&t, &p.gold), cfg(&t, TOTAL)), (left, 10_000 * G - left));
+}
+
+/// Unknown instructions, and data that is too short or too long for its instruction, are refused and change nothing.
+#[test]
+fn odd_instruction_shapes_are_refused() {
+    let mut t = setup();
+    let p = player(&mut t, 100 * G);
+    let (u, a, c) = (p.user.clone(), t.admin.clone(), t.config);
+    let before = (data(&t, &c), data(&t, &p.player));
+    for tag in [8u8, 9, 42, 255] { let m = metas(&t, &p, p.gold); assert!(send(&mut t, &[&u], tag, vec![], m).is_err(), "instruction {tag} ran"); }
+    for (tag, good) in [(3u8, 16usize), (4, 17), (5, 24)] {
+        for len in [0, good - 1, good + 1, good + 8] {
+            let m = metas(&t, &p, p.gold);
+            assert!(send(&mut t, &[&u], tag, vec![0u8; len], m).is_err(), "instruction {tag} took {len} bytes");
+        }
+    }
+    for (tag, good, m) in [(1u8, 56usize, vec![sg(a.pubkey()), w(c)]), (6, 8, vec![sg(a.pubkey()), w(c)]), (7, 0, vec![sg(a.pubkey()), w(c), sg(u.pubkey())])] {
+        for len in [good + 1, good + 8] { assert!(send(&mut t, &[&a], tag, vec![1u8; len], m.clone()).is_err(), "instruction {tag} took {len} bytes"); }
+        if good > 0 { assert!(send(&mut t, &[&a], tag, vec![1u8; good - 1], m.clone()).is_err()); }
+    }
+    assert_eq!((data(&t, &c), data(&t, &p.player), gold(&t, &p.gold)), (before.0, before.1, 100 * G));
 }

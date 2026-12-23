@@ -3565,7 +3565,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='23 Dec 04:09';   // stamped at release; shown on the menu page only
+const BUILD='23 Dec 11:08';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3672,7 +3672,9 @@ const tileCss=(n,size)=>`width:${size}px;height:${size}px;background-image:url(h
 function walletUi(){
   const NONE={innerHTML:'',textContent:'',value:'',children:[],addEventListener(){}}, $=id=>document.getElementById(id)||NONE;
   const inp=$('wallet'), order='WKMPGB', esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-  const fmt=n=>(Math.floor(n*1000+1e-6)/1000).toLocaleString('en-US',{maximumFractionDigits:3});   // Gold is shown as it is, never rounded up
+  const gold3=n=>n.toLocaleString('en-US',{maximumFractionDigits:3});
+  const fmt=n=>gold3(Math.floor(n*1000+1e-6)/1000);     // what you have: never shown as more than it is
+  const cost=n=>gold3(Math.ceil(n*1000-1e-6)/1000);     // what you pay: never shown as less than it is
   let list=[], shop=null, pick=null, busy=false;      // list: [{slot,addr,play}] (addr is null when it came from the snapshot)
   try{inp.value=localStorage.getItem('ddwc.wallet')||''}catch(_){}
   let want=null; try{const v=localStorage.getItem('ddwc.leader');if(v!=null&&v!=='')want=+v}catch(_){}   // the leader chosen last time, by slot
@@ -3697,7 +3699,7 @@ function walletUi(){
     if(!L){$('wSel').innerHTML='';return}
     const cls=HD.cls[L.slot]; let lock='';
     if(L.slot===HOUSE) lock=' · free leader';
-    else if(!usable(L)) lock='<br><span class="warn">Locked, so #'+HD.num[HOUSE]+' leads for now.</span> '+(LIVE?'Your own heroes need a hero slot from the Gold shop'+(shop?' ('+fmt(shop.prices.slotFirst)+' Gold for the first).':'.'):'Your own heroes need the game site and the Gold shop.');
+    else if(!usable(L)) lock='<br><span class="warn">Locked, so #'+HD.num[HOUSE]+' leads for now.</span> '+(LIVE?'Your own heroes need a hero slot from the Gold shop'+(shop?' ('+cost(shop.prices.slotFirst)+' Gold for the first).':'.'):'Your own heroes need the game site and the Gold shop.');
     $('wSel').innerHTML=`<span class="tile" style="${tileCss(L.slot,52)}"></span><span><b>${usable(L)?'Leader':'Picked'}: #${HD.num[L.slot]} · ${CLS_NAME[cls]}</b><br>${CLS_UNIT[cls]==='hero_merchant'?'Economy leader: goblins carry more':'Fights with a damage aura'}${L.play?' · in play in DeFi Dungeons, +10%':' · not in play, no bonus'}${lock}</span>`;
   }
   function showGrid(){
@@ -3707,7 +3709,7 @@ function walletUi(){
   function showShop(){
     if(!LIVE||!shop){$('wShop').innerHTML='';return}
     const c=connected(), pr=shop.prices, have=shop.gold||0, sp=shop.slotPrice, left=towersLeft();
-    const row=(icon,name,dots,note,what,price)=>`<div class="tr"><span>${icon}<span><b>${name}</b> <i>${dots}</i><br><small>${note}</small></span></span><button class="buy" data-w="${what}" ${!c||price==null||busy||have<price?'disabled':''}>${price==null?'Maxed':fmt(price)+'<span class="coin"></span>'}</button></div>`;
+    const row=(icon,name,dots,note,what,price)=>`<div class="tr"><span>${icon}<span><b>${name}</b> <i>${dots}</i><br><small>${note}</small></span></span><button class="buy" data-w="${what}" ${!c||price==null||busy||have<price?'disabled':''}>${price==null?'Maxed':cost(price)+'<span class="coin"></span>'}</button></div>`;
     const ic=u=>`<span class="ic" style="background-image:url(${u})"></span>`, dots=(n,m)=>'●'.repeat(n)+'○'.repeat(Math.max(0,m-n));
     $('wShop').innerHTML=`<div class="shop"><div class="sh"><b>Gold shop</b> · ${LIVE.cluster} test${shop.paused?' · paused, nothing can be bought right now':c?' · '+(shop.gold==null?'no test Gold in this wallet':fmt(shop.gold)+' test Gold'):' · connect to buy'}</div>`+
       row(ic('dd/coin.png'),'Hero slots',dots(shop.slots,pr.maxSlots),'Field one more of your own heroes: your leader, and cards in The Gauntlet','slot',sp)+

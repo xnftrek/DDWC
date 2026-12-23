@@ -5,7 +5,7 @@ The Gold sink for DDWC, written in Rattle and compiled to Solana sBPF with rattl
 - `shop.rt`: the program. Its header comment lists instructions and records.
 - `lib/`: rattlec's `cpi.rt`, `token.rt` and `system.rt` helpers, copied from the compiler repo.
 - `shop.idl.json`: Anchor-format IDL for generating a client.
-- `tests/ddwc_shop.rs`: fifteen tests that run the program in Solana's VM (litesvm) against the real SPL Token program, including the ones from the security review of 2026-12-23.
+- `tests/ddwc_shop.rs`: 22 tests that run **the file `shop.so` itself** (checked against its SHA-256, not a fresh compile) in Solana's VM (litesvm) against the real SPL Token program. They need no key: signature checking is off in the VM, the program's own signer checks are not. They include the tests from both security reviews of 2026-12-23. Needs the rattlec harness crates and `sha2`; set `SHOP_SO` to the file.
 - `client/`: devnet scripts, with exact package versions and a lockfile (`npm ci`). `devnet-upgrade.mjs` upgrades the deployed program in place; `devnet-extend.mjs <bytes>` gives it more room first when a build is larger (an upgrade shrinks the room back to the program's size); `devnet-smoke.mjs` sets the shop up once, checks that its admin and prices are ours, then makes test purchases and tries what must be refused; `devnet-grant.mjs` gives a wallet devnet SOL and test Gold. They read keys from `keys/`, which is never committed.
 - `devnet-state.json`: public addresses of the devnet deployment.
 
@@ -44,6 +44,26 @@ Copy `tests/ddwc_shop.rs` into rattlec's `harness/tests/`, point its `SHOP` cons
 
     cd harness && cargo test --release --test ddwc_shop
 
+## The reviewed program
+
+The Rattle rule for this shop: **the file is the program.** What is deployed is the reviewed `shop.so`, byte for byte. Nobody rebuilds "to be safe"; any change, even the same source with a newer compiler, needs a new match of bytecode to source by a reviewer who did not write the change, before it is deployed. `devnet-upgrade.mjs` refuses to upload any other file.
+
+| | |
+|---|---|
+| File | `shop.so`, 69,200 bytes, 6,847 instructions |
+| SHA-256 | `72dde0bd18f5ba724edf4d58de64380ce3ac63c5101013aaf5e79f482bd7e1cc` |
+| Source | `shop.rt` with `lib/` as committed at git tag `shop-v3-reviewed` |
+| Compiler | rattlec 0.4.0, https://github.com/RattleSolana/Rattle-Svm at commit `109dccc01e11351735b1d96b33fba8f4c6960118` (2026-12-19), built with rustc 1.97.0 |
+| Command | `rattlec build shop.rt -o shop.so --idl shop.idl.json --idl-format anchor` |
+| Built-in admin | `EEANFdia3i3BuFKXTjuZNmeaKScDrbuwcguw1qoWVBBp` (devnet) |
+| Built-in Gold mint | `FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk` (devnet test mint) |
+| Deployed | devnet `BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa`, read back and compared on 2026-12-23 |
+| Reviewed | twice on 2026-12-23: `opus-handoff/security-review.md` (version 2) and `security-review-2.md` (these bytes, fully matched to the source) |
+
+A second build from a clean copy of the source on the same machine gave the same bytes. A build on a second machine has not been done yet.
+
+**The mainnet build** differs in the two built-in addresses only. The second review's `opus-handoff/security/v3/mainnet_build.py` predicts its SHA-256 from this file and the two mainnet addresses (184 bytes change: the admin once and the mint twice as bytes, and both as text). Build, compare with the prediction, and deploy only on MATCH. The admin address must be 44 characters long.
+
 ## Status
 
-Devnet-only software. Reviewed once by an independent reviewer on 2026-12-23 (version 2 bytes, matched to the source); version 3 fixes that review's findings 1, 2, 4 and 5 and its bytes have **not yet been re-matched**. rattlec is an unaudited research preview and does not run Rattle's prover. Every doubling is overflow-checked by the compiler, and the price ceiling keeps prices far from the limit. The program is upgradeable by its deployer, one plain-file key that is also the admin: before real Gold that must become a multisig and a hardware wallet. Do not deploy to mainnet as it stands.
+Devnet-only software. Reviewed once by an independent reviewer on 2026-12-23 (version 2 bytes, matched to the source); version 3 fixes that review's findings 1, 2, 4 and 5; the same reviewer then matched version 3's bytes to its source in full and could not repeat any of them. rattlec is an unaudited research preview and does not run Rattle's prover. Every doubling is overflow-checked by the compiler, and the price ceiling keeps prices far from the limit. The program is upgradeable by its deployer, one plain-file key that is also the admin: before real Gold that must become a multisig and a hardware wallet. Do not deploy to mainnet as it stands.

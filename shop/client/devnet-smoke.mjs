@@ -38,14 +38,16 @@ await retry(()=>send(user,join,slot(1n*G,0)));   // first purchase: record and f
 const sol1=await retry(()=>c.getBalance(user.publicKey)); console.log('first slot (with record):',JSON.stringify(await read()),'SOL spent',(sol0-sol1)/1e9);
 await refused('the same purchase again (second tap)',6005,user,slot(1n*G,0));
 await refused('slot 2 while agreeing to pay only 1 Gold',6004,user,slot(1n*G,1));
-await refused('the old shape with no arguments',2,user,ix(3,[],buyKeys)).catch(()=>{});
+await refused('the old shape with no arguments',101,user,ix(3,[],buyKeys));
 await retry(()=>send(user,slot(10n*G,1),upgrade(0,10n*G,0),upgrade(0,20n*G,1),towers(25n*G,5,0)));   // several purchases, one fee
 const sol2=await retry(()=>c.getBalance(user.publicKey)); console.log('slot 2 + Combat 1,2 + tower pack:',JSON.stringify(await read()),'SOL spent',(sol1-sol2)/1e9);
 await refused('bad track',6000,user,upgrade(9,10n*G,0));
 await refused('a player pausing the shop',2017,user,ix(6,[u64(1)],[k(user.publicKey,false,true),k(config,true)]));
+// Whatever happens between pausing and reopening, the shop is reopened: a test must never leave it shut.
 await retry(()=>send(payer,ix(6,[u64(1)],[k(payer.publicKey,false,true),k(config,true)])));
-await refused('a purchase while paused',6006,user,slot(20n*G,2));
-await retry(()=>send(payer,ix(6,[u64(0)],[k(payer.publicKey,false,true),k(config,true)])));
+try{await refused('a purchase while paused',6006,user,slot(20n*G,2))}
+finally{await retry(()=>send(payer,ix(6,[u64(0)],[k(payer.publicKey,false,true),k(config,true)])));
+  console.log('reopened; paused now:',(await retry(()=>c.getAccountInfo(config))).data.readBigUInt64LE(144)!==0n)}
 await retry(()=>send(user,slot(20n*G,2)));
 console.log('after reopening, slot 3:',JSON.stringify(await read()));
 const pd=await c.getAccountInfo(PublicKey.findProgramAddressSync([program.toBuffer()],new PublicKey('BPFLoaderUpgradeab1e11111111111111111111111'))[0]);

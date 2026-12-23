@@ -21,7 +21,7 @@ const C={
 const GOLD=1e9, CONF={commitment:'confirmed'}, sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const ERR={0x1770:'No such upgrade',0x1771:'Already at the top level',0x1772:'Every hero slot is already bought',0x1773:'Bad prices',
   0x1774:'The price went up since this page read it. Nothing was burned; check the new price',0x1775:'That was already bought. Nothing more was burned',
-  0x1776:'The shop is paused. Nothing was burned',0x1777:'The tower pack changed since this page read it. Nothing was burned',1:'Not enough Gold, or not enough SOL for the fee'};
+  0x1776:'The shop is paused. Nothing was burned',0x1777:'The tower pack changed since this page read it. Nothing was burned',1:'Not enough Gold, or not enough SOL for the fee',2015:'That was already bought. Nothing more was burned'};
 function explain(msg){
   msg=String(msg||'');
   const m=msg.match(/custom program error: 0x([0-9a-f]+)/i)||msg.match(/"Custom":\s*(\d+)/);
@@ -31,13 +31,22 @@ function explain(msg){
   if(/reject|denied|cancel/i.test(msg)) return 'Cancelled in the wallet';
   return msg.slice(0,140);
 }
+// Every request gets 15 seconds. An error marked `refused` is the chain's own answer; any other error only means we did not get one.
 async function rpc(url,method,params){
-  const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
-  if(!r.ok) throw new Error('The network service answered '+r.status);
-  const j=await r.json();
-  if(j.error) throw new Error((j.error.message||'RPC error')+(j.error.data&&j.error.data.logs?' '+j.error.data.logs.join(' '):''));
+  const ac=new AbortController(), timer=setTimeout(()=>ac.abort(),15000);
+  let j;
+  try{
+    const r=await fetch(url,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:ac.signal});
+    if(!r.ok) throw new Error('The network service answered '+r.status);
+    j=await r.json();
+  }catch(e){throw new Error(e&&e.name==='AbortError'?'The network service did not answer':(e&&e.message)||'The network service could not be reached')}
+  finally{clearTimeout(timer)}
+  if(j.error){const e=new Error((j.error.message||'RPC error')+(j.error.data&&j.error.data.logs?' '+j.error.data.logs.join(' '):''));e.refused=true;throw e}
   return j.result;
 }
+// base58, for reading a transaction's signature off the signed transaction itself
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+function b58(bytes){let n=0n;for(const b of bytes)n=n*256n+BigInt(b);let s='';while(n>0n){s=B58[Number(n%58n)]+s;n/=58n}for(const b of bytes){if(b)break;s='1'+s}return s}
 const bytes=b64=>Uint8Array.from(atob(b64),c=>c.charCodeAt(0));
 const big=(d,o)=>new DataView(d.buffer,d.byteOffset).getBigUint64(o,true);
 const u64=(d,o)=>Number(big(d,o));
@@ -92,7 +101,8 @@ async function shop(wallet){
   const pda=(...s)=>PK.findProgramAddressSync(s,P)[0];
   const config=pda(enc.encode('config3')), player=pda(enc.encode('player2'),user.toBytes());
   const gold=PK.findProgramAddressSync([user.toBytes(),new PK(C.token).toBytes(),new PK(C.mint).toBytes()],new PK(C.ata))[0];
-  const [cfg,pl,tk,mint]=await accounts([config.toBase58(),player.toBase58(),gold.toBase58(),C.mint]);
+  const old=pda(enc.encode('config2'));   // version 2's settings record: no longer used, but its totals are part of the shop's history
+  const [cfg,pl,tk,mint,cfg2]=await accounts([config.toBase58(),player.toBase58(),gold.toBase58(),C.mint,old.toBase58()]);
   if(!cfg||cfg.length<152) throw new Error('The shop is not set up on '+C.cluster);
   if(!mint||mint.length!==82||mint[44]!==9) throw new Error('Gold is not the token this page expects');   // prices below assume 9 decimals
   // Exact amounts, as the chain holds them. A purchase is built from these and from nothing else, so it can only ever pay what was shown.
@@ -101,12 +111,12 @@ async function shop(wallet){
   const paused=big(cfg,144)!==0n, g=n=>Number(n)/GOLD;
   const slotRaw=raw.slots>=raw.maxSlots?null:raw.slots===0n?raw.slotFirst:raw.slotNext<<(raw.slots-1n);
   const levelRaw=l=>BigInt(l)>=raw.max?null:raw.base<<BigInt(l);
-  S={wallet,user,P,config,player,gold,joined:!!pl,PK,W,raw,paused,slotRaw,levelRaw};
+  S={wallet,user,P,config,player,gold,joined:!!pl,PK,W,raw,paused,slotRaw,levelRaw,counts:[...raw.levels,raw.slots,raw.towers].join()};
   return {gold:tk?u64(tk,64)/GOLD:null,levels:raw.levels.map(Number),slots:Number(raw.slots),towers:Number(raw.towers),burned:pl?u64(pl,56)/GOLD:0,joined:!!pl,paused,
           prices:{slotFirst:g(raw.slotFirst),slotNext:g(raw.slotNext),maxSlots:Number(raw.maxSlots),base:g(raw.base),max:Number(raw.max),pack:g(raw.pack),packSize:Number(raw.packSize)},
           slotPrice:slotRaw==null?null:g(slotRaw),
           levelPrice:l=>{const r=levelRaw(l);return r==null?null:g(r)},
-          totalBurned:u64(cfg,128)/GOLD,purchases:u64(cfg,136)};
+          totalBurned:(u64(cfg,128)+(cfg2&&cfg2.length>=144?u64(cfg2,128):0))/GOLD,purchases:u64(cfg,136)+(cfg2&&cfg2.length>=144?u64(cfg2,136):0)};
 }
 
 /* ---- wallet ---- */
@@ -121,18 +131,26 @@ async function connect(){
   L.address=pk.toString(); return L.address;
 }
 let pending=false;   // one purchase at a time: a second tap while the first is on its way would be a second purchase
+const within=(p,ms,msg)=>Promise.race([p,new Promise((_,rej)=>setTimeout(()=>rej(new Error(msg)),ms))]);
+// What the player owns now, read fresh: the last word on whether a purchase happened.
+async function counts(){
+  try{const [pl]=await accounts([S.player.toBase58()]);return pl?[0,1,2,3].map(i=>big(pl,8+8*i)).concat(big(pl,40),big(pl,48)).join():'0,0,0,0,0,0'}catch(_){return null}
+}
 async function send(ixs){
   const p=provider(); if(!p||!S||L.address!==S.wallet) throw new Error('Connect a wallet first');
   if(pending) throw new Error('A purchase is still on its way');
   pending=true;
   try{
-    const W=S.W, bh=(await rpc(C.shopRpc,'getLatestBlockhash',[CONF])).value;
+    const W=S.W, before=S.counts, bh=(await rpc(C.shopRpc,'getLatestBlockhash',[CONF])).value;
     const tx=new W.Transaction({feePayer:S.user,blockhash:bh.blockhash,lastValidBlockHeight:bh.lastValidBlockHeight});
     for(const i of ixs) tx.add(i);
     // sign in the wallet, send through our own devnet connection: the wallet's own network setting cannot redirect it
-    let signed; try{signed=await p.signTransaction(tx)}catch(e){throw new Error(explain(e&&e.message))}
+    let signed; try{signed=await within(p.signTransaction(tx),180000,'The wallet did not answer. Nothing was sent')}catch(e){throw new Error(explain(e&&e.message))}
     const raw=signed.serialize(); let s=''; for(const b of raw) s+=String.fromCharCode(b);
-    let sig; try{sig=await rpc(C.shopRpc,'sendTransaction',[btoa(s),{encoding:'base64',preflightCommitment:'confirmed'}])}catch(e){throw new Error(explain(e.message))}
+    // The signature is known before sending, so a lost answer to "send" does not lose track of the purchase.
+    const sig=b58(signed.signature||signed.signatures[0].signature);
+    try{await rpc(C.shopRpc,'sendTransaction',[btoa(s),{encoding:'base64',preflightCommitment:'confirmed'}])}
+    catch(e){ if(e.refused) throw new Error(explain(e.message)) }      // the chain refused it: nothing was sent. Any other error: it may be on its way
     // From here the purchase may land. Keep asking until it is confirmed, has failed on the chain, or can no longer land
     // (its blockhash has expired). A busy or unreachable network service is not an answer, so it is ignored, never reported as failure.
     const status=async()=>{try{return (await rpc(C.shopRpc,'getSignatureStatuses',[[sig]])).value[0]}catch(_){return undefined}};
@@ -142,11 +160,15 @@ async function send(ixs){
       if(settled(await status())) return sig;
       if(i%4===3){
         let h=null; try{h=await rpc(C.shopRpc,'getBlockHeight',[CONF])}catch(_){}
-        if(h!=null&&h>bh.lastValidBlockHeight){
-          await sleep(1500); const st=await status();
-          if(st===undefined) continue;                 // could not ask: keep waiting until the network service answers
+        if(h!=null&&h>bh.lastValidBlockHeight+10){                   // well past the last block it could land in
+          await sleep(3000); const st=await status();
+          if(st===undefined) continue;                               // could not ask: keep waiting until the network service answers
           if(settled(st)) return sig;
-          if(st===null) throw new Error('It did not go through, and nothing was burned. You can try again');
+          // No trace of it. Before saying so, look at what the player owns: that cannot be wrong about whether Gold was burned.
+          const now=await counts();
+          if(now===null) continue;
+          if(now!==before) return sig;
+          throw new Error('It did not go through, and nothing was burned. You can try again');
         }
       }
     }
