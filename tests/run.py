@@ -52,6 +52,8 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('the climb, floor 19', {'mode': 'ladder', 'id': 'climb-19', 'seed': 1}, 400), ('the climb, floor 30 (boss)', {'mode': 'ladder', 'id': 'climb-30', 'seed': 1}, 400),
                 ('warband 5 · full band', {'mode': 'warband', 'id': 5, 'heroes': 4}, 900)]
 
+RESUME_SPECS += [('campaign 6, a favour used', {'mode': 'campaign', 'n': 6, 'fav': 150}, 900), ('ladder 5, a favour used', {'mode': 'ladder', 'id': 5, 'seed': 51, 'fav': 40}, 400), ('warband 6, a favour used', {'mode': 'warband', 'id': 6, 'heroes': 4, 'fav': 1}, 900)]
+
 # Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
 QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('campaign 7', {'mode': 'campaign', 'n': 7}, 900), ('campaign 13', {'mode': 'campaign', 'n': 13}, 900), ('campaign 20', {'mode': 'campaign', 'n': 20}, 900), ('tower defence', next(s[1] for s in RESUME_SPECS if s[0].startswith('tower')), 4000),
               ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', next(s[1] for s in RESUME_SPECS if s[0].startswith('ladder 16')), 400),
@@ -595,6 +597,35 @@ def t_tour(b, url, quick):
             rows.append(('the tour', f'level {n} · the first attack sets out when the card says', t is not None and t <= f + 60 or n in pg.ev("CAMPAIGN.map((L,i)=>MAPS[L.map].sealed?i+1:0)") and t is not None, f'said {f}, came {t}'))
     rows += extra_rows(pg, 'the tour'); pg.close(); return rows, None
 
+FAVOUR_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,b=document.getElementById('bFav'),text=()=>b.innerText.replace(/\s+/g,' '),off=()=>b.getAttribute('aria-disabled')==='true',
+ count=f=>G().ents.filter(e=>!e.dead&&f(e)).length, army=()=>count(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker'), F=()=>RG.fingerprint(G());
+ const specs={campaign:{mode:'campaign',n:3},skirmish:{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},gauntlet:{mode:'ladder',id:3,seed:5},warband:{mode:'warband',id:5,heroes:4}};
+ let calls=0; ui.supplySpent=n=>{calls+=n;ui.supplies.stock-=n};
+ const fell=()=>{kill(G().byId.get(G().wb.band[1].id));DDWC.fast(1)}, begin=(k,stock)=>{ui.supplies.stock=stock;RG.start(specs[k]);RG.drive(30);if(k==='warband')fell();calls=0;hud()};
+ for(const k in specs){
+   begin(k,0);let f=F();chk(k+' · nothing to spend: grey, and says where favours come from',off()&&/Heroes & shop/.test(text())&&b.getBoundingClientRect().width>=44&&b.getBoundingClientRect().height>=44,text());
+   b.click();chk(k+' · nothing to spend: a tap changes nothing',F()===f&&calls===0,calls);
+   begin(k,3);chk(k+' · one to spend: ready',!off()&&/Favour 3/.test(text()),text());
+   const a=army(), C=G().cards, hand=C&&C.side[0].hand.slice(), all=C&&[...C.side[0].hand,...C.side[0].queue].map(c=>c.k).sort().join(), heroes=G().wb&&G().wb.band.filter(h=>G().byId.get(h.id)).length;
+   b.click();
+   if(C) chk(k+' · a new hand from the same deck',C.side[0].hand.every(c=>!hand.includes(c))&&[...C.side[0].hand,...C.side[0].queue].map(c=>c.k).sort().join()===all,'');
+   else if(heroes) chk(k+' · a hero stands again, with his number',G().wb.band.filter(h=>G().byId.get(h.id)).length===heroes+1&&G().wb.band.every(h=>{const u=G().byId.get(h.id);return u&&u.heroSlot===h.slot}),'');
+   else chk(k+' · troops at the Keep',army()===a+favourTroops(),a+' then '+army());
+   chk(k+' · supplySpent once, with 1',calls===1&&ui.supplies.stock===2,calls);
+   if(k==='warband')fell(); f=F();hud();chk(k+' · one a match',off()&&/Used/.test(text()),text());b.click();favour();chk(k+' · a second one does nothing',F()===f&&calls===1&&G().favours===1,calls)}
+ delete ui.supplySpent;begin('campaign',2);b.click();chk('without supplySpent the count still goes down',ui.supplies.stock===1,ui.supplies.stock);
+ ui.supplies.stock=1;RG.start(specs.warband);RG.drive(5);hud();chk('warband · nobody has fallen: grey',off()&&/Revive/.test(text()),text());const f0=F();b.click();chk('warband · nobody has fallen: a tap spends nothing',F()===f0&&ui.supplies.stock===1,'');
+ {const u=G().byId.get(G().wb.band[0].id);u.hp=u.maxHp*.3;hud();const t=text();b.click();chk('warband · a badly hurt hero is healed',/Heal/.test(t)&&u.hp===u.maxHp&&ui.supplies.stock===0,t)}
+ // tower defence: the favour is the supply tower, as before
+ ui.supplies.stock=0;ui.supplies.towers=2;let tw=0;ui.towerSpent=n=>tw+=n;RG.start({mode:'td',waves:10,seed:5});DDWC.fast(2);hud();chk('tower defence · supply towers',!off()&&/2/.test(text()),text());
+ b.click();chk('tower defence · a tap starts placing one',ui.placing&&ui.placing.type==='tower','');cancelPlace();for(let i=0;i<2;i++){const k=G().ents.find(e=>e.type==='keep'&&e.owner===0);out:for(let y=k.ty-6;y<k.ty+9;y++)for(let x=k.tx-6;x<k.tx+9;x++)if(canPlace('tower',x,y)){build(0,'tower',x,y,[]);break out}}hud();chk('tower defence · both used, each reported once',off()&&/Used/.test(text())&&tw===2,text()+' '+tw);
+ delete ui.towerSpent;ui.supplies={towers:0,heroSlots:1};hud();RG.start(specs.campaign);RG.drive(5);hud();chk('a shop that knows no stock counts as none',off()&&/Heroes & shop/.test(text()),text());
+ ui.supplies={towers:0,heroSlots:1,stock:0};mainMenu();return out}"""
+def t_favours(b, url, quick):
+    """Favours (supplies): what one does in each mode, the limit, and the line to the shop's side."""
+    pg = Page(b, url); pg.load(); rows = [('favours', n, ok, d) for n, ok, d in pg.ev(FAVOUR_JS)]
+    rows += extra_rows(pg, 'favours'); pg.close(); return rows, None
+
 def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
     rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
@@ -650,7 +681,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'ladder': 'ladder', 'sound': 'sound'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'ladder': 'ladder', 'sound': 'sound'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -661,7 +692,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -702,9 +733,10 @@ def main():
     if want('sound'): jobs.append(('sound', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     if want('tour'): jobs.append(('tour', (o.quick,)))
+    if want('favours'): jobs.append(('favours', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'ladder': 3, 'sound': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'ladder': 3, 'sound': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -723,7 +755,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:

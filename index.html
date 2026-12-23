@@ -68,8 +68,15 @@ i.t{background:var(--timber);border-radius:2px 2px 0 0}
 #side button{width:64px;min-height:56px;background:#1d1813e6;border:1px solid var(--line);border-radius:10px;font-size:12px;line-height:1.15;padding:6px 2px}
 #side button b{display:block;font-size:17px}
 @media (max-width:640px){#mini{width:118px;height:81px}}
+#bFav{position:fixed;z-index:4;right:calc(10px + env(safe-area-inset-right));top:calc(193px + env(safe-area-inset-top));width:76px;min-height:56px;padding:4px 2px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;line-height:1.15;color:var(--ink);border:5px solid transparent;border-image:url(dd/panel.png) 8 fill/5px stretch;background:none;image-rendering:pixelated}
+#bFav b{white-space:nowrap;font-size:13px;line-height:1.1;color:var(--ore)}
+#bFav[aria-disabled=true]{opacity:.55}#bFav[aria-disabled=true] b{color:inherit}
+@media (max-width:640px){#bFav{top:calc(153px + env(safe-area-inset-top))}}
+body:not(.pg):not(.wb) #bFav{right:auto;left:calc(10px + env(safe-area-inset-left));width:64px;font-size:11px}
+body.pg #bFav{right:auto;left:calc(10px + env(safe-area-inset-left));top:calc(64px + env(safe-area-inset-top))}
 </style>
 <canvas id="mini" width="352" height="242"></canvas>
+<button id="bFav" aria-disabled="true"><b></b><span></span></button>
 <div id="side">
   <button id="bIdle"><canvas class="pic" data-ic="u:worker:0" width="26" height="26"></canvas><b id="nIdle">0</b>Idle goblin</button>
   <button id="bArmy"><span class="pic" style="background-image:url(dd/s0.png)"></span><b id="nArmy">0</b><span id="tArmy">Army</span></button>
@@ -1349,7 +1356,7 @@ function wbNewGame(id,band,seed,shop){
   const put=(type,i)=>{const s=wbSpot(start.x+((i%4)-1.5)*T*1.3,start.y+(((i/4)|0)-0.5)*T*1.3,6);return spawnUnit(type,0,s.x,s.y)};
   let i=0;
   for(const h of band.heroes){const u=put(WB_HERO_UNIT[h.cls]||'hero_warrior',i++);u.heroSlot=h.slot;u.heroNum=h.num;u.heroCls=h.cls;u.abT=0;
-    if(h.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.hp=u.maxHp;u.bonus=PLAY_BONUS} W.heroes++;W.band.push({id:u.id,type:u.type,slot:h.slot,num:h.num,cls:h.cls})}
+    if(h.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.hp=u.maxHp;u.bonus=PLAY_BONUS} W.heroes++;W.band.push({id:u.id,type:u.type,slot:h.slot,num:h.num,cls:h.cls,...(h.play?{play:true}:null)})}
   for(const k of ['warrior','marksman','mage']) for(let n=0;n<(band.escorts[k]|0);n++){put(k,i++);W.escorts++}
   // the road from the band to the keep, and the camps along it
   const path=findPath(start.x,start.y,ek.x,ek.y+T*2)||[{x:start.x,y:start.y},{x:ek.x,y:ek.y}];
@@ -1433,6 +1440,49 @@ function wbTick(dt){
       s.used=true}
     hooks.onEvent('wb',{k:s.k});
   }
+}
+
+/* ---------- Favours ----------
+   A favour is one tap in the middle of a match: help that was put by before it. What it does depends on the mode; sizes and
+   limits are all in FAVOUR. How many the player holds is ui.supplies.stock, which the wallet's side sets; the match only counts
+   those used in it (G.favours, there from the first one on, so a match without any is the match it always was). In tower
+   defence a favour is a supply tower: G.freeTowers, as before. */
+const FAVOUR={name:'Favour',many:'Favours',                // the player's word for a supply: change it here
+  limit:{base:1,td:5,cards:1,wb:1},                        // per match
+  base:{share:0.12,min:2,max:8,of:['warrior','marksman']},  // troops that come to the Keep: this share of the army limit, whatever the room left, in turn by type
+  wb:{hp:0.6,heal:0.6}};                                   // a fallen hero stands up with this share of his health; if none has fallen, the worst hurt under this share is healed whole
+const favourMode=()=>G.td?'td':G.cards?'cards':G.wb?'wb':'base';
+const favourTroops=()=>clamp(Math.round((G.cap||80)*FAVOUR.base.share),FAVOUR.base.min,FAVOUR.base.max);
+// The Warband: whom a favour would help: the first who has fallen, or else the worst hurt (a band of one can only be helped that way)
+function favourHero(){const B=G.wb.band, f=B.find(h=>!G.byId.get(h.id)); if(f) return f;
+  const share=h=>{const u=G.byId.get(h.id);return u.hp/u.maxHp}, w=B.reduce((a,h)=>share(h)<share(a)?h:a); return share(w)<FAVOUR.wb.heal?w:null}
+// why a favour cannot be used now, or null
+function favourWhy(){
+  const m=favourMode(); if(G.over) return 'The match is over';
+  if((G.favours||0)>=FAVOUR.limit[m]) return 'Used in this match';
+  if(m==='wb'&&!favourHero()) return 'Every hero stands, and none is badly hurt';
+  if(m==='base'&&!G.ents.some(e=>e.type==='keep'&&e.owner===0&&!e.dead)) return 'No Keep';
+  return null;
+}
+// use one; returns null, or why not
+function favour(){
+  const m=favourMode(), why=m==='td'?'Place a tower instead':favourWhy(); if(why) return why;
+  let n=1;
+  if(m==='base'){
+    const k=G.ents.find(e=>e.type==='keep'&&e.owner===0&&!e.dead), of=FAVOUR.base.of.filter(t=>!unitLock(0,t)); n=favourTroops();
+    for(let i=0;i<n;i++){const f=nearestFree(((k.x/T)|0)+(i%3)-1,k.ty+k.h+((i/3)|0)); if(f){const c=tileC(idx(f.tx,f.ty));spawnUnit(of[i%of.length],0,c.x,c.y)}}
+    G.fx.push({k:'spell',s:'mend',x:k.x,y:k.y+T*2,r:T*3,t:1.2,owner:0});
+  }else if(m==='cards'){                                   // the hand goes to the back of the deck, and the next cards come up
+    const S=G.cards.side[0], old=S.hand; n=old.length; S.hand=S.queue.splice(0,n); while(S.hand.length<n) S.hand.push(old.shift()); S.queue.push(...old);
+  }else{const h=favourHero(), u=G.byId.get(h.id); n=u?0:1; if(!u) reviveHero(h,FAVOUR.wb.hp); else{u.hp=u.maxHp;G.fx.push({k:'spell',s:'mend',x:u.x,y:u.y,r:T*2,t:1.2,owner:0})}}
+  G.favours=(G.favours||0)+1; hooks.onEvent('favour',{mode:m,n}); return null;
+}
+// a fallen hero of the band stands up again beside one who still stands, or at (x,y)
+function reviveHero(h,share,x,y){
+  const by=x==null?G.ents.find(e=>e.kind==='unit'&&e.owner===0&&!e.dead&&UNIT[e.type].hero):{x,y}, s=wbSpot(by.x,by.y+T,6)||by, u=spawnUnit(h.type,0,s.x,s.y);
+  u.heroSlot=h.slot;u.heroNum=h.num;u.heroCls=h.cls;u.abT=G.time;
+  if(h.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.bonus=PLAY_BONUS} u.hp=Math.round(u.maxHp*share); h.id=u.id;
+  G.fx.push({k:'spell',s:'mend',x:u.x,y:u.y,r:T*2,t:1.2,owner:0}); return u;
 }
 
 /* ---------- 5. AI opponent (same rules as the player, and the same fog of war) ----------
@@ -3440,7 +3490,31 @@ let toastT=0,cmdSig='',infoSig='',acts=[];
 function toast(msg){if(!HAS_DOM)return;const t=$('toast'),hp=$('hint');t.textContent=msg;t.classList.toggle('menu',$('ov').style.display!=='none');t.style.top=hp&&hp.style.display==='flex'?(hp.getBoundingClientRect().bottom+8)+'px':'';   // below a hint plate
   t.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove('on'),1600)}
 function say(err){if(err){toast(err);refuse(err)}else uiSfx('queue')}
+/* The favour button: last in the column on the left; in The Warband under the small map; in The Gauntlet on red's side of the board, where no card can be placed. It is
+   always there: with nothing to spend it is grey and says where favours come from. */
+const FAVOUR_DOES={base:'Reinforce',td:'Free tower',cards:'New hand',wb:'Revive'};
+function favourState(){
+  const m=favourMode(), left=m==='td'?G.freeTowers|0:ui.supplies.stock|0, used=(G.favours||0)>=FAVOUR.limit[m];
+  const why=used&&m!=='td'?'Used':left<=0?(m==='td'&&ui.favTowers?'Used':'Heroes & shop'):m!=='td'&&favourWhy()?FAVOUR_DOES[m]:'';
+  return {m,left,why,head:left>0&&!used?FAVOUR.name+' '+left:FAVOUR.name,text:why&&why!==FAVOUR_DOES[m]?why:m==='wb'&&G.wb.band.every(h=>G.byId.get(h.id))&&favourHero()?'Heal':FAVOUR_DOES[m]};
+}
+function favourHud(){
+  const F=favourState(), b=$('bFav');
+  const top=G.cards||G.wb?'':Math.round($('side').getBoundingClientRect().bottom+8)+'px'; if(b.style.top!==top) b.style.top=top;
+  const sig=F.head+'|'+F.text+'|'+!!F.why; if(b.dataset.sig===sig) return; b.dataset.sig=sig;
+  b.firstElementChild.textContent=F.head; b.lastElementChild.textContent=F.text; b.setAttribute('aria-disabled',F.why?'true':'false');
+}
+function favourTap(){
+  if(!G||G.over||!ui.started) return; audioUnlock(); const F=favourState();
+  if(F.why){toast(F.why==='Used'?(F.m==='td'?'Every supply tower stands':'One '+FAVOUR.name.toLowerCase()+' a match'):F.why==='Heroes & shop'?FAVOUR.many+' come from Heroes & shop, on the main menu':favourWhy());uiSfx('nope');return}
+  if(F.m==='td'){startPlace('tower');return}
+  const why=favour(); if(why){toast(why);return}
+  if(typeof ui.supplySpent==='function') ui.supplySpent(1); else ui.supplies.stock=Math.max(0,(ui.supplies.stock|0)-1);
+  if(F.m==='cards'){ui.pgSel=null;ui.pgAim=null}
+  hud(); saveNow();                                        // spent is spent: a match picked up again has it used
+}
 function hud(){
+  favourHud();
   if(G.cards){pgHud();if(wbRowSig)wbHud();return}
   const P=G.players[0];
   $('rOre').textContent=Math.floor(P.ore);$('rTim').textContent=Math.floor(P.timber);
@@ -3631,6 +3705,7 @@ function newMatch(go0){
 }
 function askClose(){const a=$('ask');if(a)a.remove();$('ovCard').inert=false}
 const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
+const HELP_FAVOUR=`<li><b>${FAVOUR.many}:</b> help for one tap in the middle of a match, from Heroes &amp; shop: troops at your Keep, a tower on the road, a new hand, a hero back on his feet. One a match (${FAVOUR.limit.td} towers in tower defence). No match needs one.</li>`;
 const HELP_SAVE='<li><b>Saving:</b> the match saves by itself every half minute and when you close the game. Pause has Save, and Save and quit; Resume is then on the menu. One saved match at a time, on this device only. An update of the game drops it.</li>';
 const helpRts=()=>{const A=AI_LEVEL, at=l=>Math.round(A[l].first/60), lim=[0,1,2].map(i=>SUPPLY_MAX+HALL_STEP*i), waves=['easy','normal','hard'].map(l=>TD_LEVEL[l].waves);
 return `<ul>
@@ -3644,6 +3719,7 @@ return `<ul>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. The army limit holds for both sides. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
 <li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
+${HELP_FAVOUR}
 ${HELP_SAVE}
 </ul>`};
 // A small picture of a map for the start card: it builds the map with a fixed seed, draws it, and puts the running game back.
@@ -3883,6 +3959,7 @@ function bindHud(){
   $('bIdle').onclick=()=>{const ws=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type==='worker'&&e.order.t==='idle');if(!ws.length){toast('No idle goblins');return}const w=ws[ui.idleI++%ws.length];select([w.id]);centreOn(w.x,w.y)};
   $('bArmy').onclick=()=>{const a=G.ents.filter(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker');if(!a.length){toast('No army yet');return}select(a.map(e=>e.id))};
   wbRowBind();
+  $('bFav').onclick=favourTap;
   $('bHome').onclick=()=>{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);if(k)centreOn(k.x,k.y)};
   $('bWave').onclick=()=>{const b=sendWave(); if(b<0) toast('Beat this wave first'); else toast('Wave called early'+(b?': +'+b+' ore':''))};
   hooks.onEvent=(type,e)=>{
@@ -3895,6 +3972,7 @@ function bindHud(){
     if(type==='over'&&G.cards) pgEndCard(e)
     else if(type==='over'&&G.wb){ui.wbAim=null;hearEnd(e.winner===0,e.how);wbEnd(e)}
     else if(type==='wb') wbToast(e);
+    else if(type==='favour'){toast(e.mode==='base'?'A favour repaid: '+e.n+' troops at your Keep':e.mode==='cards'?'A new hand':e.n?'Your hero stands again':'Your hero is whole again');uiSfx('freed')}
     else if(type==='pg') pgToast(e);
     else if(type==='death'&&G.wb&&e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero) toast((e.heroNum?'#'+e.heroNum:'Your captain')+' has fallen');
     else if(type==='extra') toast('Level at '+mmss(pgClock().len)+'. Extra time: '+(G.cards.rules&&G.cards.rules.crumble?'the walls are crumbling, and ':'')+'the first building to fall decides'+(G.cards.rules&&G.cards.rules.crumble?'':', then health'));
@@ -4137,6 +4215,7 @@ return `<ul>
 <li><b>The ladder:</b> under Free play, ${LADDER.length} levels, each a different opponent and some with a twist; win one to open the next. ${SECRETS.length} more are hidden, and are found by how you play.</li>
 <li><b>The Endless Climb:</b> opens on the ladder page once level ${LADDER_TIER} is won. Floors without end, each a little harder and the same for every player: a boss on every tenth, a landing on every fifth between. A lost floor can be tried again at once.</li>
 <li><b>Twists:</b> a level’s page says which it has.<br>${helpTwists()}</li>
+${HELP_FAVOUR}
 ${HELP_SAVE}
 </ul>`};
 
@@ -4186,7 +4265,7 @@ const BONUS=[
   {id:'siege',   after:18,name:'The Long Siege',game:'td',   level:'normal',mins:31,seed:5303, what:'The Gate Road again, with five more waves and more in each. A hero leads every fifth.'},
   {id:'stand',   after:20,name:'Last Stand',    game:'td',   level:'hard',  mins:44,seed:5404, what:'Twenty waves. Nobody has to hold them all. Everybody may try.'}
 ];
-ui.supplies={towers:0,heroSlots:1};   // what a bonus level gives you to spend: free towers in tower defence, hero slots in The Gauntlet (the Gold side comes later)
+ui.supplies={towers:0,heroSlots:1,stock:0};   // free towers in tower defence, hero slots in The Gauntlet, and favours for the other modes (stock). The wallet's side sets them and may set ui.supplySpent(n), which hears of each use
 const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',master:'Master'};
 /* Progress: {v:2, won:[level numbers], bonus:[ids], lost:{level or bonus id: losses in a row}}. A record without v is from the
    campaign of twelve levels: each old win becomes a win on every new level that teaches the same or less (CAMP_OLD, by old
@@ -4872,6 +4951,7 @@ return `<ul>
 <li><b>Portraits:</b> tap to select a hero, tap again to centre on it. Select all is above them.</li>
 <li><b>Camps</b> stay where they are and do not chase you across the map; some send a guard back and forth along the road. Idle troops join a fight close by.</li>
 <li><b>To find:</b> a shrine heals the whole band once; prisoners behind a camp join you once that camp is cleared; a chest brings back fallen escorts of the kind you lost most.</li>
+${HELP_FAVOUR}
 ${HELP_SAVE}
 </ul>`};
 
@@ -4966,7 +5046,7 @@ function saveNow(){
   ui.saveAt=G.time; const t0=performance.now();
   try{
     const s=JSON.stringify({v:SAVE_FORMAT,build:SAVE_BUILD,label:saveLabel(),mw:MW,mh:MH,
-      ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,tour:ui.tour,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null,seen:ui.seen||{}},
+      ui:{mode:ui.mode,level:ui.level,camp:ui.camp||null,pgLevel:ui.pgLevel,tour:ui.tour,favTowers:ui.favTowers|0,pgLadder:ui.pgLadder||null,wbBand:G.wb&&ui.wbBand||null,cam:{x:cam.x,y:cam.y,z:cam.z},hint:ui.hint||null,seen:ui.seen||{}},
       G:saveEncode(G)});
     localStorage.setItem(SAVE_KEY,s); ui.saveInfo={bytes:s.length,ms:performance.now()-t0}; ui.savedAt=G.time; ui.saveFail=false; saveLine(); return true;
   }catch(_){saveClear();ui.saveFail=true;saveLine();return false}               // too large, or storage refused: play on without a save (and never leave an older one behind)
@@ -4990,7 +5070,7 @@ function saveResume(){
   ui.camp=u.camp||null; ui.tour=BONUS[u.tour]?u.tour:null; ui.hint=u.hint||null; ui.seen=u.seen&&typeof u.seen==='object'?u.seen:{}; ui.fell=null; ui.pgLadder=u.pgLadder&&ladderDef(u.pgLadder.id)?{id:u.pgLadder.id}:null;
   ui.wbBand=u.wbBand||null;ui.wbAim=null;
   ui.sel=[];ui.placing=null;ui.pgSel=null;ui.pgAim=null;cmdSig=infoSig='';pgSig='';
-  alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.saveAt=ui.savedAt=G.time; ui.saveFail=false;
+  alarmSeen=G.players[0].alarm?G.players[0].alarm.time:0; ui.towerFree=G.freeTowers|0; ui.favTowers=u.favTowers|0; ui.saveAt=ui.savedAt=G.time; ui.saveFail=false;
   fogCv=null;fogSrc=null;fogVer=-1;PFX.length=0;SWING.clear();SHAKE.clear();acc=0;
   $('place').style.display='none'; buildTerrain();
   if(G.cards){document.body.classList.add('pg');pgFit()}
@@ -5112,11 +5192,11 @@ function boot(seed,level,map,size,rules,maxTier){
   ui.level=level||ui.level||'easy';map=map||ui.map||'wildwood';
   if(!rules){if(MAPS[map]&&!MAPS[map].td)ui.map=map;if(SIZES[size])ui.size=size}
   rules=Object.assign({},rules,MAPS[map]&&MAPS[map].td?{freeTowers:ui.supplies.towers}:null);
-  newGame(seed,ui.level,map,rules.cap?size:ui.size,maxTier||ui.maxTier,rules);G.players[0].leader=ui.leader||null;ui.towerFree=G.freeTowers|0;
+  newGame(seed,ui.level,map,rules.cap?size:ui.size,maxTier||ui.maxTier,rules);G.players[0].leader=ui.leader||null;ui.towerFree=ui.favTowers=G.freeTowers|0;
   if(ui.shop){const sh=G.players[0].shop=ui.shop.slice();     // shop levels read from the chain for the loaded wallet
     for(const e of G.ents) if(e.kind==='unit'&&e.owner===0){e.maxHp=Math.round(e.maxHp*(1+SHOP_HP*sh[1]));e.hp=e.maxHp}
     if(HAS_DOM&&sh.some(v=>v)) setTimeout(()=>toast('Shop upgrades active: '+LIVE.TRACKS.map((t,i)=>sh[i]?t.name+' '+sh[i]:'').filter(Boolean).join(', ')),600)}
-ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;ui.hint=null;ui.seen={};ui.fell=null;ui.saveAt=-1e9;     // a new match replaces the saved one at its first frame
+  ui.sel=[];ui.placing=null;cmdSig=infoSig='';alarmSeen=0;ui.hint=null;ui.seen={};ui.fell=null;ui.saveAt=-1e9;     // a new match replaces the saved one at its first frame
   if(HAS_DOM){document.body.classList.remove('pg');buildTerrain();cam.z=vw<700?0.7:1;const k=G.ents.find(e=>e.type==='keep'&&e.owner===0);centreOn(k.x,k.y-40);$('place').style.display='none'}
 }
 const STEP=1/30; let acc=0,last=0;

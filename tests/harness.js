@@ -165,6 +165,7 @@ function start(spec){
 function blue(){const s=D().G.cards.side[0];s.level='normal';s.think=0}
 function playStep(){
   const G=D().G, m=RG.spec.mode;
+  if(RG.spec.fav&&!G.favours&&G.time>=RG.spec.fav) favour();          // spec.fav: use a favour from this second on, as soon as it can be
   if(m==='skirmish'||m==='campaign') BOT.play(G,S);
   else if(m==='td'||m==='bonus'&&G.td) TDB.play(G,S);
   else if(G.wb) WBB.play(G,S);
