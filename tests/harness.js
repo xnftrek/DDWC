@@ -165,12 +165,17 @@ function start(spec){
 function blue(){const s=D().G.cards.side[0];s.level='normal';s.think=0}
 function playStep(){
   const G=D().G, m=RG.spec.mode;
+  if(RG.spec.fav&&!G.favours&&G.time>=RG.spec.fav) favour();          // spec.fav: use a favour from this second on, as soon as it can be
   if(m==='skirmish'||m==='campaign') BOT.play(G,S);
   else if(m==='td'||m==='bonus'&&G.td) TDB.play(G,S);
   else if(G.wb) WBB.play(G,S);
 }
 // run to time `until` in whole seconds, or the end
-function drive(until){const G=()=>D().G; while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)} return summary()}
+// spec.wind: how many second winds are taken when the match is lost
+function drive(until){const G=()=>D().G;
+  for(;;){while(!G().over&&G().time<until-1e-6){playStep();D().fast(1)}
+    if(RG.spec.wind&&G().over&&G().over.winner===1&&(G().winds||0)<RG.spec.wind&&G().time<until-1e-6&&secondWind()){hideCard();ui.paused=true;continue}
+    return summary()}}
 // ---------- moments worth saving at: play the match once and note, second by second, what is going on ----------
 // Returns the seconds of: the thickest fight, a building half made, a spell in the air, extra time.
 function moments(until){
