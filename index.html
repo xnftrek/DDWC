@@ -142,6 +142,7 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .leadln{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin:12px 0 0;padding:4px 10px;background:#0004;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px}
 #ov .leadln .tile{width:36px;height:36px;border-width:1px}
 #ov .prog{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--dim)}#ov .prog b{color:var(--ore)}
+#ov .rbtns #cWind,#ov .rbtns.rw .rhide{grid-column:1/-1}#windMsg{grid-column:1/-1;margin:2px 0 0;min-height:0;text-align:center;font-size:13px;color:var(--dim)}#windMsg:empty{display:none}#ov .rbtns button:disabled{opacity:.45}#ov .rbtns #cWind:disabled{opacity:.8}
 #ov .burn{margin:8px 0 0;text-align:center;font-size:13px;color:var(--dim)}#ov .burn:empty{display:none}
 #ov .foot{text-align:center;margin:12px 0 0}
 #ov .card.page{height:100%}
@@ -378,7 +379,7 @@ button.tile.lock{opacity:.4}
 #pgHp s{display:block;height:7px;border:1px solid #21170f;background:linear-gradient(90deg,var(--c) calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%));opacity:.5}
 #pgHp s.b{--c:#4db3ff}#pgHp s.r{--c:#e5574d}#pgHp s.lead{opacity:1;border-color:#ffd257}
 #ov .rnext{margin:0 0 8px;font-size:15px;font-weight:700;color:#ffd257}
-#ov.clean .rtip,#ov.clean .rnext{display:none}
+#ov .rshop{margin:6px 0 0;text-align:center;font-size:13px;color:var(--dim)}#ov.clean .rshop,#ov.clean .rtip,#ov.clean .rnext{display:none}
 #ov .rtip{margin:0 0 10px;font-size:14px;line-height:1.35;color:var(--ink)}
 #ov .modes.four{flex-wrap:wrap}
 /* landscape: the Gauntlet's hand sits low, near the thumb; Rally runs the panel's whole height on the board's side */
@@ -1108,10 +1109,12 @@ function tally(type,e){
   else if(type==='death'){if(e.kind==='unit'){if(!UNIT[e.type].worker)s.lost[o]++; if(G.wb&&o===0&&!UNIT[e.type].hero)G.wb.lost.push(e.type)}else if(e.kind==='bld')s.bldLost[o]++}
   else if(type==='built'){if(e.type==='tower')s.towers[o]++}
 }
+const FELL=new WeakMap();
 function kill(e){
   e.hp=0;e.dead=true;
   if(e.kind==='bld') setOcc(e,0);
   G.fx.push({k:'puff',x:e.x,y:e.y,t:0.5,big:e.kind==='bld'});
+  if(e.owner===0&&(e.type==='keep'&&!G.cards||G.wb&&e.kind==='unit'&&UNIT[e.type].hero)) FELL.set(G,{x:e.x,y:e.y,tx:e.tx,ty:e.ty});     // where a second wind would begin; kept beside the match, not in it
   if(G.cards&&G.cards.rules) pgFell(e);
   tally('death',e);hooks.onEvent('death',e);
 }
@@ -1483,6 +1486,56 @@ function reviveHero(h,share,x,y){
   u.heroSlot=h.slot;u.heroNum=h.num;u.heroCls=h.cls;u.abT=G.time;
   if(h.play){u.maxHp=Math.round(u.maxHp*(1+PLAY_BONUS));u.bonus=PLAY_BONUS} u.hp=Math.round(u.maxHp*share); h.id=u.id;
   G.fx.push({k:'spell',s:'mend',x:u.x,y:u.y,r:T*2,t:1.2,owner:0}); return u;
+}
+
+/* ---------- Second wind ----------
+   A lost match goes on from the moment it was lost, with the player back on his feet. All sizes are in WIND. G.winds counts
+   those taken in this match (there from the first one on). What it costs is counted in favours, and doubles: windCost. */
+const WIND={most:5,                                        // at most this many in one match, or in one unbroken run of the Climb: 1, 2, 4, 8, 16
+  base:{hp:0.6,share:0.25,min:4,max:18,goblins:8,purse:[900,400],near:16,rest:2},   // the Keep's health; defenders, as a share of the army limit; goblins and stores made up to these; red's troops within so many tiles are swept away; and its next attack waits this many of its usual pauses
+  td:{hp:0.6,wait:12},                                     // the Keep's health; seconds before the lost wave comes again
+  cards:{hp:0.5,time:45,rally:6},                          // health of the Keep, or of the building given back; at least this long is left to play; Rally in hand
+  wb:{hp:0.6,escorts:2,far:10}};                           // heroes' health; fallen escorts who come back with them; tiles away from where the last hero fell
+const windCost=n=>2**n;
+function secondWind(){
+  const o=G.over, m=favourMode(), W=WIND[m], F=FELL.get(G); if(!o||o.winner!==1||m!=='cards'&&!F) return false;
+  G.over=null;
+  const keep=()=>{const k=placeBuilding('keep',0,F.tx,F.ty,true); k.hp=Math.round(k.maxHp*W.hp); return k};
+  const spawnBy=(type,k,i)=>{const f=nearestFree(((k.x/T)|0)+(i%4)-1,k.ty+k.h+((i/4)|0)), c=f&&tileC(idx(f.tx,f.ty)); return c?spawnUnit(type,0,c.x,c.y):null};
+  if(m==='base'){
+    const k=keep(), P=G.players[0], A=G.ai, rk=keepsOf(1), of=['warrior','marksman'].filter(t=>!unitLock(0,t));
+    const n=clamp(Math.round((G.cap||80)*W.share),W.min,W.max); for(let i=0;i<n;i++) spawnBy(of[i%of.length],k,i);
+    for(let i=G.ents.filter(e=>e.owner===0&&e.type==='worker'&&!e.dead).length;i<W.goblins;i++) spawnBy('worker',k,n+i);
+    P.ore=Math.max(P.ore,W.purse[0]); P.timber=Math.max(P.timber,W.purse[1]);
+    const raise=(type)=>{const d=BLD[type], q=findSpot(0,d.w,d.h); return q&&placeBuilding(type,0,q.tx,q.ty,true)};         // what was burnt and he cannot do without: a Training Ground, and Farms for those who stand and a few more
+    if(!G.ents.some(e=>e.owner===0&&e.type==='training'&&e.done&&!e.dead)) raise('training');
+    while(supplyCap(0)<Math.min(supplyMax(0),supplyUsed(0)+8)&&raise('farm'));
+    A.attacking=false; A.nextAttack=G.time+A.L.rest*W.rest;     // red's attack has spent itself
+    for(const u of G.ents) if(u.kind==='unit'&&u.owner===1&&!UNIT[u.type].worker){delete u.raid;
+      if(Math.hypot(u.x-k.x,u.y-k.y)<W.near*T) kill(u);
+      else if(u.order.t!=='idle'){const h=nearest(rk,u.x,u.y); u.order={t:'idle'}; if(h&&Math.hypot(u.x-h.x,u.y-h.y)>W.near*T){u.order={t:'move',x:h.x,y:h.y+T*3}; if(!goTo(u,h.x,h.y+T*3)) u.order={t:'idle'}}}}
+    G.ents=G.ents.filter(e=>{if(e.dead)G.byId.delete(e.id);return !e.dead});
+  }else if(m==='td'){
+    const D=G.td; keep(); for(const e of G.ents) if(e.owner===1){e.dead=true;G.byId.delete(e.id)} G.ents=G.ents.filter(e=>!e.dead);
+    if(D.next==null) D.wave--; D.queue=[]; D.spawnT=0; D.next=G.time+W.wait; // the wave that broke through is drawn up again
+  }else if(m==='cards'){
+    const C=G.cards, R=C.rules, mult=(R&&R.tough&&R.tough[0]||1), S=C.side[0], own=()=>G.ents.filter(e=>e.owner===0&&e.kind==='bld'&&!e.dead);
+    const put=(type,tx,ty,pg)=>{const b=placeBuilding(type,0,tx,ty,true); b.pg=pg; b.maxHp=Math.round(PG[pg].hp*mult); b.hp=Math.round(b.maxHp*W.hp); return b};
+    if(!own().some(b=>b.pg==='keep')) put('keep',8,26,'keep').awake=true;
+    else if(!(R&&R.bareKeeps)){const x=[3,14].find(x=>!own().some(b=>b.pg==='tower'&&b.tx===x)); if(x!=null) put('tower',x,PG.towerRow,'tower')}
+    for(const b of own()) if(b.pg!=='post') b.hp=Math.max(b.hp,Math.round(b.maxHp*W.hp));
+    const y=(PG.river[1]+1)*T; for(const e of G.ents) if(e.owner===1&&e.kind==='unit'&&!e.dead&&!e.guard&&e.y>y) kill(e);        // red's troops over the river are driven off
+    G.ents=G.ents.filter(e=>{if(e.dead)G.byId.delete(e.id);return !e.dead});
+    const len=(R&&R.len||PG.len)+(C.more||0); if(C.extra||len-G.time<W.time) C.more=(C.more||0)+Math.max(0,Math.ceil(G.time+W.time-len));
+    C.extra=false; C.base=null; S.rally=Math.max(S.rally,W.rally); if(C.fb) C.fb=[pgCount(0),pgCount(1)];
+  }else{
+    const foes=G.ents.filter(e=>e.owner===1&&!e.dead); let at=null, bd=-1;       // a quiet place not far from where the last hero fell
+    for(let i=0;i<16;i++){const x=F.x+Math.cos(i*Math.PI/8)*W.far*T, y=F.y+Math.sin(i*Math.PI/8)*W.far*T; if(!inMap((x/T)|0,(y/T)|0)) continue; const s=wbSpot(x,y,3); if(!s||!findPath(s.x,s.y,F.x,F.y)) continue;
+      const d=Math.min(1e6,...foes.map(e=>Math.hypot(e.x-s.x,e.y-s.y))); if(d>bd){bd=d;at=s}}
+    at=at||{x:F.x,y:F.y}; for(const h of G.wb.band) if(!G.byId.get(h.id)) reviveHero(h,W.hp,at.x,at.y);
+    for(let i=0;i<W.escorts&&G.wb.lost.length;i++){const t=G.wb.lost.shift(), s=wbSpot(at.x+(i-0.5)*T*2,at.y+T,6)||at; spawnUnit(t,0,s.x,s.y); G.wb.revived++}
+  }
+  G.winds=(G.winds||0)+1; if(!G.cards) updateVision(); hooks.onEvent('wind',{mode:m,n:G.winds}); return true;
 }
 
 /* ---------- 5. AI opponent (same rules as the player, and the same fog of war) ----------
@@ -1965,7 +2018,7 @@ function pgTick(dt){
     if(la&&lb) C.fb=[a,b];
   }
   // the clock: at 3:00 more buildings standing wins; if level, extra time where the first building to fall decides; then health
-  const len=R&&R.len||PG.len, extra=pgExtra(R);
+  const len=(R&&R.len||PG.len)+(C.more||0), extra=pgExtra(R);           // more: time added by a second wind
   if(!C.extra&&G.time>=len){
     const a=pgCount(0),b=pgCount(1);
     if(a!==b){pgEnd(a>b?0:1,'time');return}
@@ -1999,7 +2052,7 @@ function pgTwists(dt){
     S.hand=d.slice(0,n);S.queue=d.slice(n);S.rally=Math.min(PG.rally.max,S.rally+PGT.turnRally);hooks.onEvent('pg',{k:'turn',say:R.turn.say});
   }
   if(C.boss) pgBossTick();
-  if(R.siege&&!C.bell&&T0>=(R.len||PG.len)-60){C.bell=true;hooks.onEvent('pg',{k:'bell'})}
+  if(R.siege&&!C.bell&&T0>=(R.len||PG.len)+(C.more||0)-60){C.bell=true;hooks.onEvent('pg',{k:'bell'})}
 }
 // The beast walks the banks of the river, attacks whoever is nearest and is attacked by both sides. The side that fells it
 // gets Rally; after a while it is back.
@@ -2129,7 +2182,7 @@ function pgMaster(o,dt){
   const R=C.rules||{}, foe=1-o, fy=y=>o===0?y:PG.h*T-y, sum=(l,f)=>l.reduce((s,e)=>s+f(e),0), open=R.oneBridge!=null?1-R.oneBridge:null;
   const can=S.hand.map((c,i)=>({c,i,k:c.k,cost:pgCostOf(c)})).filter(h=>h.cost<=S.rally); if(!can.length) return;
   const units=G.ents.filter(e=>e.kind==='unit'&&!e.dead), foes=units.filter(e=>(e.owner===foe||e.owner===2&&fy(e.y)>16*T)&&pgSees(o,e)), mine=units.filter(e=>e.owner===o);
-  const bl=pgBuildings(foe), own=pgBuildings(o), t=G.time, len=R.len||PG.len, end=len+pgExtra(R), fast=t>=PG.rally.fastAt||R.quick;
+  const bl=pgBuildings(foe), own=pgBuildings(o), t=G.time, len=(R.len||PG.len)+(G.cards.more||0), end=len+pgExtra(R), fast=t>=PG.rally.fastAt||R.quick;
   const unitOf=c=>c.k==='hero'?PG_HERO_UNIT[c.cls]:PG_CARDS[c.k].unit, tough=h=>h.k==='warrior'||h.k==='hero'&&PG_TOUGH.has(unitOf(h.c)), ranged=h=>h.k==='marksman'||h.k==='mage'||h.k==='hero'&&!PG_TOUGH.has(unitOf(h.c));
   const three=R.board==='three', laneX=l=>(l===2?9.5:l?14.6:4.4)*T, near=(list,x,y,r)=>list.filter(e=>Math.hypot(e.x-x,e.y-y)<=r+(e.r||0)*0.5);
   const play=(h,x,y)=>{x=clamp(x,T*0.7,PG.w*T-T*0.7); if(!pgSpell(h.c)) y=clamp(y,(PG.river[1]+1.3)*T,(PG.h-0.7)*T);
@@ -3705,7 +3758,8 @@ function newMatch(go0){
 }
 function askClose(){const a=$('ask');if(a)a.remove();$('ovCard').inert=false}
 const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.length-1];
-const HELP_FAVOUR=`<li><b>${FAVOUR.many}:</b> help for one tap in the middle of a match, from Heroes &amp; shop: troops at your Keep, a tower on the road, a new hand, a hero back on his feet. One a match (${FAVOUR.limit.td} towers in tower defence). No match needs one.</li>`;
+const HELP_FAVOUR=`<li><b>${FAVOUR.many}:</b> help for one tap in the middle of a match, from Heroes &amp; shop: troops at your Keep, a tower on the road, a new hand, a hero back on his feet. One a match (${FAVOUR.limit.td} towers in tower defence). No match needs one.</li>
+<li><b>Second wind:</b> a lost match can go on from where it was lost, your Keep or your band on its feet again. Each one in the same match costs twice the last, ${WIND.most} at most. Trying again is always free.</li>`;
 const HELP_SAVE='<li><b>Saving:</b> the match saves by itself every half minute and when you close the game. Pause has Save, and Save and quit; Resume is then on the menu. One saved match at a time, on this device only. An update of the game drops it.</li>';
 const helpRts=()=>{const A=AI_LEVEL, at=l=>Math.round(A[l].first/60), lim=[0,1,2].map(i=>SUPPLY_MAX+HALL_STEP*i), waves=['easy','normal','hard'].map(l=>TD_LEVEL[l].waves);
 return `<ul>
@@ -3731,7 +3785,7 @@ function drawMapThumb(c,id){
   for(const e of G.ents) if(e.kind!=='unit'){g.fillStyle=e.kind==='mine'?'#e3ab3c':TEAM[e.owner].body; g.fillRect(e.tx*sx,e.ty*sy,e.w*sx,e.h*sy)}
   G=keep; setMapSize(kw,kh);
 }
-function mainMenu(){if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
+function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
 const BUILD='23 Dec 11:08';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
@@ -3752,12 +3806,13 @@ function progressHtml(){
   const c=campLoad(), l=ladderLoad(), w=wbLoad(), lw=LADDER.filter(L=>l.won.includes(L.id)).length;
   if(!(c.won.length+c.bonus.length+lw+w.won.length+l.found.length+l.climb)) return '';
   const it=(n,v)=>`<span>${n} <b>${v}</b></span>`;
-  return `<div class="prog" id="prog">${it('Campaign',c.won.length+'/'+CAMPAIGN.length)}${it('Gauntlet',lw+'/'+LADDER.length)}${it('Warband',w.won.length+'/'+WB_MISSIONS.length)}${it('Secrets',l.found.length+'/'+SECRETS.length)}${l.climb?it('Climb','floor '+l.climb):''}</div>`;
+  return `<div class="prog" id="prog">${it('Campaign',c.won.length+'/'+CAMPAIGN.length)}${it('Gauntlet',lw+'/'+LADDER.length)}${it('Warband',w.won.length+'/'+WB_MISSIONS.length)}${it('Secrets',l.found.length+'/'+SECRETS.length)}${l.climb?it('Climb','floor '+l.climb+climbRunText(l)):''}</div>`;
 }
 // how much Gold all players have burned: walletUi's number, when it has one
 function burnLine(){const v=ui.shopTotal, el=$('burn'); if(!el||el.dataset.v===String(v)) return; el.dataset.v=String(v);
   el.textContent=typeof v==='number'&&Number.isFinite(v)?Math.floor(v).toLocaleString('en-US')+' Gold burned by all players':''}
 function menuPage(){
+  if(ui.windBack&&ui.page==='heroes'){const f=ui.windBack;ui.windBack=null;f();return}      // back from the shop to the lost match it was opened from
   ui.page='menu';
   const cp=campLoad(), cn=campNext(cp), sv=saveRead();
   showCard(`<h1 class="cz">DDWC</h1>
@@ -3967,7 +4022,8 @@ function bindHud(){
     if(type==='death'&&e.type==='keep'&&e.owner===0&&!G.cards) keepFell(e);
     if(type==='death') hearDeath(e); else if(type==='card') hearCard(e);
     else if(type==='trained'&&e.owner===0){if(UNIT[e.type].hero)uiSfx('heroin');else sfx(UNIT[e.type].worker?'mutter':'trained',e.x,e.y)}
-    if(type==='over') saveClear();                 // a finished match is not resumed
+    if(type==='over'){saveClear();windNote(e)}     // a finished match is not resumed, unless a second wind takes it up
+    if(type==='wind') toast(e.mode==='td'?'The wave comes again. Your Keep stands':e.mode==='wb'?'Your band stands again':e.mode==='cards'?'Back in the fight':'Your Keep stands again');
     if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
     if(type==='over'&&G.cards) pgEndCard(e)
     else if(type==='over'&&G.wb){ui.wbAim=null;hearEnd(e.winner===0,e.how);wbEnd(e)}
@@ -4081,7 +4137,7 @@ function pgFit(){
 let pgSig='',pgHandTop=-1,pgScoreSig='';
 const PG_HP_SHOW=30;                // seconds before the end when the health bars appear, if the building counts are level
 // when this match's clock runs out (len), and when its extra time does (end); a ladder level may shorten both
-function pgClock(R){R=R||G&&G.cards&&G.cards.rules;const len=R&&R.len||PG.len;return {len,end:len+pgExtra(R)}}
+function pgClock(R){const more=!R&&G&&G.cards&&G.cards.more||0;R=R||G&&G.cards&&G.cards.rules;const len=(R&&R.len||PG.len)+more;return {len,end:len+pgExtra(R)}}
 // the goal in one line, as this match plays
 function pgGoal(R){const {len,end}=pgClock(R||{});
   return R&&R.siege?'Have more buildings standing at '+mmss(len)+', or fell the Keep. Level is not enough.':R&&R.firstBlood?'Fell any red building before you lose one.':R&&R.bareKeeps?'Fell the Keep to win at once. If both still stand at '+mmss(end)+', the healthier one wins.':
@@ -4189,8 +4245,8 @@ function pgEndCard(e){
     const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=def.climb?(mine?climbId(def.climb+1):null):mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
     const fb={first:(mine?'Red':'You')+' lost the first building.'}[e.how];
     if(ui.tour!=null){const b=bonusEnd(e); showResult(e,b.name,fb||how,b.buttons,found,b.line); b.bind(); return}
-    const best=def.climb?ladderLoad().climb:0;
-    showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,(def.climb?'Floor '+def.climb+' · '+(ui.climbBest?'your best':best?'your best is '+best:'not climbed yet')+'. ':'')+(fb||how),(next?`<button class="go" id="lNext">Next ${def.climb?'floor':'level'}</button>`:'')+again+`<button class="go" id="lLad">${def.climb?'The Climb':'Ladder'}</button><button class="go" id="go2">Main menu</button>`,found);
+    const best=def.climb?ladderLoad().climb:0, ranTo=def.climb&&mine===false&&climbNow()?climbNow().run:0;
+    showResult(e,typeof lad==='number'?lad+' · '+def.name:def.name,(def.climb?'Floor '+def.climb+' · '+(ui.climbBest?'your best'+climbRunText(ladderLoad()):best?'your best is '+best+(ranTo>1?', and an unbroken '+ranTo+' ends here':''):'not climbed yet')+'. ':'')+(fb||how),(next?`<button class="go" id="lNext">Next ${def.climb?'floor':'level'}</button>`:'')+again+`<button class="go" id="lLad">${def.climb?'The Climb':'Ladder'}</button><button class="go" id="go2">Main menu</button>`,found);
     if(next) $('lNext').onclick=()=>{ui.started=false;deckPage({id:next})};
     $('go').onclick=()=>{ladderBoot((Math.random()*1e6)|0,lad);ui.started=true;hideCard()};
     $('lLad').onclick=()=>{ui.started=false;ui.mode='cards';if(def.climb)climbPage();else freePlay()};
@@ -4265,6 +4321,7 @@ const BONUS=[
   {id:'siege',   after:18,name:'The Long Siege',game:'td',   level:'normal',mins:31,seed:5303, what:'The Gate Road again, with five more waves and more in each. A hero leads every fifth.'},
   {id:'stand',   after:20,name:'Last Stand',    game:'td',   level:'hard',  mins:44,seed:5404, what:'Twenty waves. Nobody has to hold them all. Everybody may try.'}
 ];
+ui.continueBuy=null;                  // set by the wallet's side: continueBuy(n) spends n favours on a second wind and resolves true or false
 ui.supplies={towers:0,heroSlots:1,stock:0};   // free towers in tower defence, hero slots in The Gauntlet, and favours for the other modes (stock). The wallet's side sets them and may set ui.supplySpent(n), which hears of each use
 const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',master:'Master'};
 /* Progress: {v:2, won:[level numbers], bonus:[ids], lost:{level or bonus id: losses in a row}}. A record without v is from the
@@ -4398,17 +4455,20 @@ function defeatTip(){
 }
 // where the army was when the Keep fell; called as it falls
 function keepFell(k){let away=0,home=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0&&!e.dead&&e.type!=='worker'){if(Math.hypot(e.x-k.x,e.y-k.y)>T*18)away++;else home++} ui.fell={away,home}}
+// after a second loss in a row on a level: one quiet line, if the shop's side has one to say
+function shopHint(){let t=''; if(typeof ui.shopHint==='function') try{t=ui.shopHint()}catch(_){} return typeof t==='string'&&t?`<p class="rshop">${saveEsc(t)}</p>`:''}
 // the end of a campaign level or tower-defence bonus: record it, then Next level / Try again, Level select, Main menu
 function campEnd(e){
   const C=ui.camp, won=e.winner===0;
   if(C.kind==='bonus'){const L=TD_LEVEL[G.td.level], b=bonusEnd(e);
     showResult(e,b.name,won?'You held all '+L.waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+L.waves+'.',b.buttons,null,b.line||(won?'':`<p class="rtip">${defeatTip()}</p>`)); b.bind(); return}
   const n=C.n, L=CAMPAIGN[n-1], p0=campLoad(), next=won&&n<CAMPAIGN.length?n+1:null, bi=won?BONUS.findIndex(B=>B.after===n&&!p0.bonus.includes(B.id)):-1;
-  campMark(n,won);
+  const losses=campMark(n,won);
+  const hint=losses>=2?shopHint():'';
   showResult(e,'Level '+n+' · '+L.name,won?(L.keeps?'Every red Keep has fallen.':'The red Keep has fallen.'):'Your Keep has fallen.',
     `${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}${bi>=0?`<button class="go" id="cBonus">Bonus · ${BONUS[bi].name}</button>`:''}
     <button class="go" id="cSel">Level select</button><button class="go" id="cMain">Main menu</button>`,null,
-    won?(n===LEAD_FROM-1?'<p class="rnext">Next: your hero joins the fight.</p>':bi>=0?`<p class="rnext">A bonus is open, and with it another way to play.</p>`:n===CAMPAIGN.length?'<p class="rnext">The Hidden Court is yours. The campaign is won.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>`:'');
+    won?(n===LEAD_FROM-1?'<p class="rnext">Next: your hero joins the fight.</p>':bi>=0?`<p class="rnext">A bonus is open, and with it another way to play.</p>`:n===CAMPAIGN.length?'<p class="rnext">The Hidden Court is yours. The campaign is won.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>${hint}`:'');
   if(next) $('cNext').onclick=()=>levelCard(next);
   if(bi>=0) $('cBonus').onclick=()=>bonusCard(bi);
   if($('cAgain')) $('cAgain').onclick=()=>campStart(n);
@@ -4597,8 +4657,17 @@ function ladderLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(ladderKey
   p.won=Array.isArray(p.won)?p.won.filter(id=>ok(id)&&!ladderDef(id).climb):[]; p.found=Array.isArray(p.found)?p.found.filter(id=>typeof id==='string'&&ok(id)&&!ladderDef(id).climb):[];
   p.streak=p.streak&&typeof p.streak.id==='number'&&ok(p.streak.id)&&p.streak.n>0?{id:p.streak.id,n:p.streak.n|0}:null; p.stuck=ok(p.stuck)&&typeof p.stuck==='number'?p.stuck:null;
   p.climb=Number.isInteger(p.climb)&&p.climb>0&&p.climb<1e6?p.climb:0;       // the highest floor of the Endless Climb won
+  for(const k of ['run','winds','on']) p[k]=Number.isInteger(p[k])&&p[k]>0&&p[k]<1e6?p[k]:0;
+  p.run=Math.min(p.run,p.climb);
   return p}
-function ladderSave(p){try{localStorage.setItem(ladderKey,JSON.stringify({won:p.won,found:p.found,streak:p.streak,stuck:p.stuck,climb:p.climb}))}catch(_){}}
+/* The Climb's unbroken run: run is how many new floors were won in a row without a loss, winds the second winds taken in it,
+   on the floor being played. Losing the next floor, or leaving it, ends the run; a second wind keeps it. Floors already won can
+   be played again without touching it. The best floor (climb) never goes down. */
+function ladderSave(p){try{localStorage.setItem(ladderKey,JSON.stringify({won:p.won,found:p.found,streak:p.streak,stuck:p.stuck,climb:p.climb,...(p.run?{run:p.run}:null),...(p.winds?{winds:p.winds}:null),...(p.on?{on:p.on}:null)}))}catch(_){}}
+const climbRunText=p=>p.run>1?' · unbroken '+p.run:'';
+const climbNow=()=>{const m=G&&G.cards&&ui.pgLadder&&/^climb-(\d+)$/.exec(ui.pgLadder.id); if(!m) return null; const p=ui.windSnap&&ui.windSnap[ladderKey]?JSON.parse(ui.windSnap[ladderKey]):ladderLoad(); return +m[1]===(p.climb|0)+1?{winds:p.winds|0,run:p.run|0}:null};      // the next floor in play, as the run stood before the defeat; null in any other match
+// a next floor begun and neither finished nor waiting as the saved match was left: the run is over
+function climbLeft(){const p=ladderLoad(); if(!p.on) return p; const s=saveRead(); if(s&&s.ui&&s.ui.pgLadder&&s.ui.pgLadder.id===climbId(p.on)) return p; p.on=p.run=p.winds=0; ladderSave(p); return p}
 const LADDER_TIER=16;                                     // the first tier; winning its last level opens the second
 const ladderOpen=(p,L)=>L.id===1||p.won.includes(L.id-1);
 // what a level asks of the match: its rules, the opponent's deck, the Quiet Yard's borrowed theme
@@ -4640,7 +4709,7 @@ function ladderFacts(e,id,p){
 function ladderEnd(e){
   const id=ui.pgLadder&&ui.pgLadder.id; if(id==null) return [];
   const p=ladderLoad(), def=ladderDef(id), found=[]; ui.climbBest=false;
-  if(def.climb){if(e.winner===0&&def.climb>p.climb){p.climb=def.climb;ui.climbBest=true}}
+  if(def.climb){if(def.climb>p.climb){p.on=0; if(e.winner===0){p.climb=def.climb;p.run++;ui.climbBest=true}else p.run=p.winds=0}}
   else if(e.winner===0){
     if(!p.won.includes(id)) p.won.push(id);
     if(def.quiet&&p.stuck!=null){if(!p.won.includes(p.stuck))p.won.push(p.stuck);p.streak=null}      // the Quiet Yard counts for the level you were stuck on
@@ -4657,7 +4726,8 @@ function ladderEnd(e){
 // a ladder match starts here: the level's rules, the player's deck (or the level's), the opponent's deck or a copy of yours
 function ladderBoot(seed,id){
   const p=ladderLoad(), def=ladderDef(id), R=ladderRules(def,p);
-  if(def.climb) seed=climbSeed(def.climb);                  // a floor is the same match for everyone
+  if(def.climb){seed=climbSeed(def.climb);                  // a floor is the same match for everyone
+    if(HAS_DOM){const c=climbLeft(); if(def.climb===c.climb+1){if(c.on) c.run=c.winds=0; c.on=def.climb; ladderSave(c)}}}
   const mine=def.fixed?def.fixed.map(k=>({k})):pgDeckCards();
   ui.pgLevel=def.opp;ui.pgSeed=seed;ui.pgLadder={id};
   pgNewGame(seed,[null,def.opp],[mine,def.mirror?mine.map(c=>({...c})):null],1,R);
@@ -4680,7 +4750,7 @@ function ladderHtml(){
     return `<button class="lvl bonus ${w?'won':'open'}" data-lad="${id}"><b>${S.name}</b><span>${LEVEL_NAME[S.opp]}${S.mirror?' · Mirror':''}${tw.length?' · '+tw.map(k=>twistText(k,0,ladderRules(S,p))).join(', '):''}</span><i>${w?'Won':'Found'}</i></button>`}).join('');
   return `<h3 class="cz" style="margin:12px 0 4px">The ladder</h3><p class="secrets">Secrets found: <b>${p.found.length} of ${SECRETS.length}</b></p>
     ${next?ladderTile(next,p,true):''}
-    ${climbOpen(p)?`<button class="lvl open climb" id="lClimb"><b>The Endless Climb</b><span>${p.climb?'Your best: floor '+p.climb:'Floors without end, the same for everyone'}</span><i>Next: floor ${p.climb+1}</i></button>`:''}
+    ${climbOpen(p)?`<button class="lvl open climb" id="lClimb"><b>The Endless Climb</b><span>${p.climb?'Your best: floor '+p.climb+climbRunText(p):'Floors without end, the same for everyone'}</span><i>Next: floor ${p.climb+1}</i></button>`:''}
     ${lv}
     ${sec?`<h3 class="cz" style="margin:14px 0 6px">Secrets</h3><div class="lvls">${sec}</div>`:''}
     <h3 class="cz" style="margin:14px 0 6px">Quick match · no twist</h3><div class="modes">${['easy','normal','hard'].map(l=>`<button class="modeb" data-quick="${l}">${LEVEL_NAME[l]}</button>`).join('')}</div>
@@ -4697,12 +4767,12 @@ function ladderBind(){
 }
 // the Endless Climb's page: the next floor, and any floor already won
 function climbPage(){
-  ui.page='climb'; ui.mode='cards'; const p=ladderLoad(), top=p.climb+1; let at=clamp(ui.climbAt||p.climb,1,Math.max(1,p.climb));
+  ui.page='climb'; ui.mode='cards'; const p=climbLeft(), top=p.climb+1; let at=clamp(ui.climbAt||p.climb,1,Math.max(1,p.climb));
   const tile=(n,wide)=>{const F=climbFloor(n), R=ladderRules(F,p), tw=ladderTwists(R);
     return `<button class="lvl open ${wide?'nextup':'won'}" data-floor="${n}"><b>${F.name}</b><span>${LEVEL_NAME[F.opp]} · ${tw.length?tw.map(k=>twistText(k,0,R)).join(', '):'Plain'}</span>${wide?`<em>${F.about}</em>`:''}<i>${wide?'Your next floor':'Won · play it again'}</i></button>`};
   const draw=()=>{const sc=$('ovCard').scrollTop;
-    showCard(`${pageHead('The Endless Climb')}<h2 style="margin-top:0">${p.climb?'Your best: floor '+p.climb:'Every floor is the same for every player'}</h2>
-    <p class="note" style="margin-bottom:12px">Win a floor and the next one opens. Lose, and you try it again: you never slide back. A boss waits on every tenth floor; every fifth between them is a landing.</p>
+    showCard(`${pageHead('The Endless Climb')}<h2 style="margin-top:0">${p.climb?'Your best: floor '+p.climb+climbRunText(p):'Every floor is the same for every player'}</h2>
+    <p class="note" style="margin-bottom:12px">Win a floor and the next one opens. Lose, and you try it again: your best floor stays. Floors won one after another without a loss are an unbroken run. A boss waits on every tenth floor; every fifth between them is a landing.</p>
     ${tile(top,true)}
     ${p.climb?`<h3 class="cz" style="margin:14px 0 6px">Floors behind you</h3><div class="stepper">${[-10,-1].map(d=>`<button class="pgm" data-by="${d}" ${at<=1?'disabled':''}>${d===-1?'−':'−10'}</button>`).join('')}<b>Floor ${at}</b>${[1,10].map(d=>`<button class="pgm" data-by="${d}" ${at>=p.climb?'disabled':''}>${d===1?'+':'+10'}</button>`).join('')}</div>${tile(at,false)}`:''}`,'tavern');
     bindBack(); $('pBack').onclick=freePlay; $('ovCard').scrollTop=sc;
@@ -4763,9 +4833,43 @@ function resultHtml(e,name,note,found,line){
     <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${line||''}${ld}${found&&found.length?`<div class="rfound">${found.map(n=>`<p>Found: <b>${n}</b></p>`).join('')}</div>`:''}${gold}<p class="rurl">${GAME_URL}</p></div>`;
 }
 // the card with this mode's buttons under it, and Hide buttons last
+/* The second wind on the result page. What it costs is counted in favours; ui.continueBuy does the rest and answers true or
+   false. Nothing here knows a price, a balance or a wallet. Until the answer is in, the whole card waits. */
+const windTaken=()=>{const c=climbNow(); return c?c.winds:G.winds||0};       // in the Climb the count runs through the whole unbroken run
+const windCan=()=>!!(G&&G.over&&G.over.winner===1&&windTaken()<WIND.most&&(G.cards||FELL.get(G)));
+function windLabel(){const b=$('cWind'); if(b) b.textContent=typeof ui.continueBuy==='function'?'Second wind · '+windCost(windTaken())+' Gold':'Second wind needs a wallet'}
+function windSay(t){const m=$('windMsg'); if(m) m.textContent=t}
+function windTap(){
+  const b=$('cWind'), match=G; if(!b||b.disabled||!windCan()) return;
+  if(typeof ui.continueBuy!=='function'){                  // to the shop, and Back leads to this very card
+    const keep=[...$('ovCard').childNodes], cls=$('ovCard').className, bg=$('ov').style.backgroundImage, sc=ui.scene;
+    heroesPage(); ui.windBack=()=>{$('ovCard').className=cls;$('ov').style.backgroundImage=bg;ui.scene=sc;$('ovCard').replaceChildren(...keep);ui.page=null;windLabel();$('ovCard').scrollTop=0}; return}
+  const all=[...document.querySelectorAll('.rbtns button')], was=all.map(x=>x.disabled), text=b.textContent;
+  for(const x of all) x.disabled=true; b.textContent='Waiting for the wallet…'; windSay('');
+  const back=t=>{if(!b.isConnected) return; all.forEach((x,i)=>x.disabled=was[i]); b.textContent=text; windSay(t)};
+  let p; try{p=Promise.resolve(ui.continueBuy(windCost(windTaken())))}catch(_){p=Promise.reject()}
+  p.then(ok=>{if(ok!==true){back('Nothing was spent.');return}
+      if(G!==match||!G.over||!b.isConnected) return;
+      windGo()},
+    ()=>back('No answer from the wallet. Look in Heroes & shop before you try again.'));
+}
+// the match goes on: what the defeat wrote down is taken back, but anything found is kept
+function windGo(){
+  const S=ui.windSnap||{}, found=ladderLoad().found, c=climbNow();
+  for(const k in S) try{if(S[k]==null)localStorage.removeItem(k);else localStorage.setItem(k,S[k])}catch(_){}
+  const p=ladderLoad(); let ch=false; for(const id of found) if(!p.found.includes(id)){p.found.push(id);ch=true} if(c){p.winds=c.winds+1;ch=true} if(ch) ladderSave(p);
+  if(!secondWind()) return; ui.windSnap=null;
+  ui.sel=[];ui.pgSel=null;ui.pgAim=null;ui.wbAim=null;ui.placing=null;cmdSig=infoSig='';pgSig=''; ui.started=true; hideCard();
+  if(!G.cards){const at=G.ents.find(x=>x.owner===0&&(G.wb?x.kind==='unit'&&UNIT[x.type].hero:x.type==='keep')); if(at) centreOn(at.x,at.y)}
+  hud(); saveNow();
+}
+// kept from the moment of defeat, before the end card writes anything
+function windNote(e){ui.windSnap=null; if(e.winner!==1) return; const S=ui.windSnap={}; for(const k of [campKey,ladderKey]) try{S[k]=localStorage.getItem(k)}catch(_){}}
 function showResult(e,name,note,buttons,found,line){      // line: one more sentence under the numbers (what comes next, or advice)
   const won=e.winner===0;
-  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns">${buttons}<button class="rhide" id="rHide">Hide buttons</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
+  const can=windCan();
+  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns${can?' rw':''}">${buttons}${can?`<button class="go" id="cWind"></button><p id="windMsg" role="status"></p>`:''}<button class="rhide" id="rHide">Hide buttons</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
+  if(can){windLabel();$('cWind').onclick=windTap}
   $('rHide').onclick=()=>{const ov=$('ov');ov.classList.add('clean');
     setTimeout(()=>window.addEventListener('pointerdown',ev=>{ov.classList.remove('clean');ev.stopPropagation();ev.preventDefault()},{once:true,capture:true}),0)};
 }
