@@ -30,7 +30,7 @@ def golden_specs(quick):
                 seed = 1000 + i; i += 1                        # the same seed for a name in the quick and the full run
                 if quick and not (sz == 'medium' and lv == 'normal'): continue
                 out.append((f'skirmish {mp_} {sz} {lv}', {'mode': 'skirmish', 'map': mp_, 'size': sz, 'level': lv, 'seed': seed}, 900))
-    for n in ([1] if quick else [1, 5, 10]): out.append((f'campaign {n}', {'mode': 'campaign', 'n': n}, 1500))
+    for n in ([1] if quick else [1, 3, 5, 8, 10, 13, 16, 18, 20]): out.append((f'campaign {n}', {'mode': 'campaign', 'n': n}, 1500))
     for w in ([10] if quick else [10, 15, 20]): out.append((f'tower defence {w} waves', {'mode': 'td', 'waves': w, 'seed': 300 + w}, 4000))
     for lv in (['normal'] if quick else ['easy', 'normal', 'hard']): out.append((f'gauntlet {lv}', {'mode': 'gauntlet', 'level': lv, 'seed': 77}, 400))
     for i in ([1, 6] if quick else [1, 2, 3, 4, 5, 6]): out.append((f'warband {i} · full band', {'mode': 'warband', 'id': i, 'heroes': 4}, 900))
@@ -41,7 +41,7 @@ def ladder_ids(page_eval):
     return page_eval("[...LADDER.map(L=>L.id),...SECRETS.map(S=>S.id)]")
 
 RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 4242}, 900),
-                ('campaign 1', {'mode': 'campaign', 'n': 1}, 1500),
+                ('campaign 1', {'mode': 'campaign', 'n': 1}, 1500), ('campaign 7 (two roads)', {'mode': 'campaign', 'n': 7}, 900), ('campaign 13 (two Keeps, a hero in the raids)', {'mode': 'campaign', 'n': 13}, 900), ('campaign 20 (three Keeps)', {'mode': 'campaign', 'n': 20}, 900),
                 ('tower defence 10 waves', {'mode': 'td', 'waves': 10, 'seed': 777}, 4000),
                 ('gauntlet normal', {'mode': 'gauntlet', 'level': 'normal', 'seed': 31}, 400),
                 ('ladder 8 (fog)', {'mode': 'ladder', 'id': 8, 'seed': 81}, 400),
@@ -52,12 +52,16 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
                 ('the climb, floor 19', {'mode': 'ladder', 'id': 'climb-19', 'seed': 1}, 400), ('the climb, floor 30 (boss)', {'mode': 'ladder', 'id': 'climb-30', 'seed': 1}, 400),
                 ('warband 5 · full band', {'mode': 'warband', 'id': 5, 'heroes': 4}, 900)]
 
+RESUME_SPECS += [('campaign 6, a favour used', {'mode': 'campaign', 'n': 6, 'fav': 150}, 900), ('ladder 5, a favour used', {'mode': 'ladder', 'id': 5, 'seed': 51, 'fav': 40}, 400), ('warband 6, a favour used', {'mode': 'warband', 'id': 6, 'heroes': 4, 'fav': 1}, 900)]
+
+RESUME_SPECS += [('campaign 20, two second winds', {'mode': 'campaign', 'n': 20, 'wind': 2}, 1200), ('tower defence 20 waves, a second wind', {'mode': 'td', 'waves': 20, 'seed': 320, 'wind': 1}, 4000), ('ladder 13, two second winds', {'mode': 'ladder', 'id': 13, 'seed': 131, 'wind': 2}, 600), ('warband 6 alone, a second wind', {'mode': 'warband', 'id': 6, 'heroes': 1, 'wind': 1}, 900)]
+
 # Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
-QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('tower defence', RESUME_SPECS[2][1], 4000),
-              ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', RESUME_SPECS[5][1], 400),
+QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('campaign 7', {'mode': 'campaign', 'n': 7}, 900), ('campaign 13', {'mode': 'campaign', 'n': 13}, 900), ('campaign 20', {'mode': 'campaign', 'n': 20}, 900), ('tower defence', next(s[1] for s in RESUME_SPECS if s[0].startswith('tower')), 4000),
+              ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', next(s[1] for s in RESUME_SPECS if s[0].startswith('ladder 16')), 400),
               ('gauntlet · ladder 20 (boss)', {'mode': 'ladder', 'id': 20, 'seed': 201, 'deck': 'spells'}, 400), ('gauntlet · ladder 26 (the stone)', {'mode': 'ladder', 'id': 26, 'seed': 261}, 400), ('gauntlet · ladder 29 (second face)', {'mode': 'ladder', 'id': 29, 'seed': 291}, 400), ('gauntlet · ladder 30 (boss, crumbling walls)', {'mode': 'ladder', 'id': 30, 'seed': 301}, 400),
               ('gauntlet · the climb, floor 14', {'mode': 'ladder', 'id': 'climb-14', 'seed': 1}, 400), ('gauntlet · the climb, floor 20 (boss)', {'mode': 'ladder', 'id': 'climb-20', 'seed': 1, 'deck': 'spells'}, 400),
-              ('campaign bonus gauntlet', {'mode': 'bonus', 'i': 1, 'seed': 5}, 400)] + \
+              ('campaign bonus gauntlet', {'mode': 'bonus', 'i': 0}, 400), ('campaign bonus warband', {'mode': 'bonus', 'i': 2}, 900)] + \
              [(f'warband {i}', {'mode': 'warband', 'id': i, 'heroes': n}, 900) for i, n in [(1, 2), (2, 4), (3, 4), (4, 4), (5, 4), (6, 4), (6, 1)]]
 
 # ---------- a page ----------
@@ -71,7 +75,7 @@ class Page:
     def load(self, storage=None, keep=False):
         if not keep:
             self.p.goto(self.url); self.p.wait_for_timeout(200)
-            self.p.evaluate("(s)=>{localStorage.clear();for(const k in s)localStorage.setItem(k,s[k])}", storage if storage is not None else {'ddwc.hints': 'off'})
+            self.p.evaluate("(s)=>{localStorage.clear();for(const k in s)localStorage.setItem(k,s[k])}", storage if storage is not None else {'ddwc.hints': 'hide'})
         self.p.reload(); self.p.wait_for_timeout(600)
         self.p.add_script_tag(path=str(HERE / 'harness.js'))
     def ev(self, js, arg=None): return self.p.evaluate(js, arg) if arg is not None else self.p.evaluate(js)
@@ -124,7 +128,7 @@ def t_quit(b, url, name, spec, cap, only=None):
         if only and what not in only: continue
         k = 3 + 5 * i; bad = []                                      # so many thirtieths of a second into the next second
         try:
-            pg.ev("(localStorage.clear(),localStorage.setItem('ddwc.hints','off'))"); pg.ev("(s)=>RG.start(s)", spec); pg.ev(f"(RG.drive({P}),RG.step(),RG.ticks({k}))")
+            pg.ev("(localStorage.clear(),localStorage.setItem('ddwc.hints','hide'))"); pg.ev("(s)=>RG.start(s)", spec); pg.ev(f"(RG.drive({P}),RG.step(),RG.ticks({k}))")
             pg.ev("localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}))"); want = pg.ev("[saveLabel(),RG.fingerprint(DDWC.G),DDWC.G.time]")
             pg.p.tap('#bPause'); pg.p.tap('#psQuit')
             if not pg.ev("!!document.getElementById('rGo')&&!!document.getElementById('mFree')&&!ui.started"): raise Exception('Save and quit did not reach a menu with Resume')
@@ -189,8 +193,8 @@ def t_pause(b, url, quick):
     fresh(); tap('bPause'); tap('psDrop'); tap('psSave'); tap('psDrop'); chk('abandon · another button takes back the first tap', ev("ui.started&&!!document.getElementById('psDrop')"))
     # starting over a saved match: every Start button asks once; no keeps the save and the page, yes starts
     starts = [('skirmish', "(ui.mode='skirmish',freePlay())", '#go', '!G.td&&!G.cards&&!G.wb'), ('tower defence', "(ui.mode='td',freePlay())", '#go2', '!!G.td'), ('ladder', "deckPage({id:1})", '#dStart', '!!G.cards'), ('quick match', "deckPage({quick:'easy'})", '#dStart', '!!G.cards'),
-              ('bonus gauntlet', "bonusStart(1)", '.pgstart', '!!G.cards'), ('warband', "(ui.mode='warband',wbBandPage(1))", '#wbStart', '!!G.wb'), ('campaign', "levelCard(1)", '#cGo', "ui.camp&&ui.camp.n===1"),
-              ('bonus tower defence', "(campSave({...campLoad(),won:CAMPAIGN.map((L,i)=>i+1)}),levelSelect())", '.lvl[data-b="0"]', '!!G.td')]
+              ('bonus gauntlet', "bonusCard(0)", '#cGo', '!!G.cards&&ui.tour===0'), ('bonus gauntlet, its deck page', "bonusPick(0)", '#dStart', '!!G.cards&&ui.tour===0'), ('bonus warband', "bonusCard(2)", '#cGo', '!!G.wb&&ui.tour===2'), ('warband', "(ui.mode='warband',wbBandPage(1))", '#wbStart', '!!G.wb'), ('campaign', "levelCard(1)", '#cGo', "ui.camp&&ui.camp.n===1"),
+              ('bonus tower defence', "bonusCard(1)", '#cGo', '!!G.td&&ui.tour===1')]
     for n, js, sel, is_ in starts:
         bad = []
         try:
@@ -210,10 +214,11 @@ def t_pause(b, url, quick):
 
 LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push([n,!!c,c?'':d||'']);
  for(const n of w.camp){const L=CAMPAIGN[n-1];RG.start({mode:'campaign',n});RG.drive(30);
-   chk('campaign '+n+' · '+L.name, G().cap===L.limit&&G().maxTier===L.tier&&supplyMax(0)<=L.limit&&supplyUsed(0)<=L.limit&&G().ai.L===AI_LEVEL[L.enemy]&&(n===1?G().lead==='locked':G().lead!=='locked')&&!G().over,
-     'cap '+G().cap+' tier '+G().maxTier+' supply '+supplyUsed(0)+'/'+supplyMax(0))}
+   chk('campaign '+n+' · '+L.name, G().cap===L.limit&&G().maxTier===L.tier&&supplyMax(0)<=L.limit&&supplyUsed(0)<=L.limit&&!Object.values(AI_LEVEL).includes(G().ai.L)&&Object.keys(L.red).every(k=>k in TOUR_RED)&&keepsOf(1).length===(L.keeps||[]).length+1&&(n<LEAD_FROM?G().lead==='locked':G().lead!=='locked')&&!G().over,
+     'cap '+G().cap+' tier '+G().maxTier+' supply '+supplyUsed(0)+'/'+supplyMax(0)+' keeps '+keepsOf(1).length);
+   for(const k in TEACH) if(TEACH[k]>n){const why=k==='marksman'||k==='mage'?unitLock(0,k):bldLock(0,k);chk('campaign '+n+' · '+k+' is locked and says when it comes',why&&why.includes('level '+TEACH[k]),why)}}
  for(const i of w.bonus){const B=BONUS[i];RG.start({mode:'bonus',i,seed:5});RG.drive(30);
-   chk('bonus · '+B.name, B.game==='cards'?(G().cards&&G().cards.side[1].level===B.level&&!G().cards.rules):(G().td&&G().td.level===B.level),'')}
+   chk('bonus · '+B.name, ui.tour===i&&(B.game==='cards'?G().cards&&ui.pgLadder&&ui.pgLadder.id===B.ladder:B.game==='band'?G().wb&&G().wb.mission===B.mission:G().td&&G().td.level===B.level),'')}
  for(const id of w.ladder){const def=ladderDef(id);RG.start({mode:'ladder',id,seed:9});const C=G().cards,R=C.rules||{},bad=[];
    const red=[...C.side[1].hand,...C.side[1].queue], blds=o=>G().ents.filter(e=>e.kind==='bld'&&e.owner===o&&e.pg!=='post');
    const theme=def.mirror?null:def.quiet?ladderDef(ladderLoad().stuck)||LADDER[0]:def;
@@ -292,7 +297,7 @@ WALK = r"""(()=>{const steps=[];const click=id=>{const e=document.getElementById
   for(const m of modes){const b=document.querySelector('.modeb[data-mode="'+m+'"]');if(!b)return 'no '+m+' button';b.click();
     if(m==='warband'){const w=document.querySelector('[data-wb="1"]');if(!w)return 'mission list did not draw';w.click();if(!document.getElementById('wbStart'))return 'band page did not draw';click('pBack')}}
   const l=document.querySelector('[data-lad="1"]');if(l)l.click();if(!document.getElementById('dStart'))return 'deck page did not draw';
-  click('pBack');click('pBack');click('cOpen');if(!document.querySelector('.lvl'))return 'level select did not draw';click('cBack');
+  click('pBack');click('pBack');click('cOpen');if(!document.querySelector('.lvl'))return 'level select did not draw';document.querySelector('.lvl[data-n]:not([disabled])').click();click('cSel');bonusCard(0);click('cSel');click('pBack');
   click('mHelp');click('pBack');if(document.getElementById('mHeroes')){click('mHeroes');click('pBack')}
   return 'ok'})()"""
 
@@ -313,9 +318,9 @@ PAGES_JS = {
  'menu': "mainMenu()",
  'free play · skirmish': "(ui.mode='skirmish',freePlay())",
  'free play · tower defence': "(ui.mode='td',freePlay())",
- 'free play · ladder': "(ui.mode='cards',ui.pgLaunch=null,freePlay())",
+ 'free play · ladder': "(ui.mode='cards',freePlay())",
  'deck page': "deckPage({id:1})",
- 'ladder, both tiers open': "(LADH([...Array(22).keys()].map(i=>i+1),['mirror','den']),ui.mode='cards',ui.pgLaunch=null,ui.lFold=[true,true],freePlay())",
+ 'ladder, both tiers open': "(LADH([...Array(22).keys()].map(i=>i+1),['mirror','den']),ui.mode='cards',ui.lFold=[true,true],freePlay())",
  'ladder, all won': "(LADH([...Array(30).keys()].map(i=>i+1),SECRETS.map(S=>S.id)),ui.mode='cards',ui.lFold=null,freePlay())",
  'deck page · a boss': "deckPage({id:25})",
  'the climb': "(LADH([...Array(20).keys()].map(i=>i+1),['mirror'],23),climbPage())",
@@ -331,7 +336,13 @@ PAGES_JS = {
  'heroes and shop': "heroesPage()",
  'help': "helpPage()",
  'sound page': "soundPage()",
- 'level select': "levelSelect()",
+ 'level select': "(TOUR([1,2,3,4,5,6]),levelSelect())",
+ 'level select, every chapter open': "(TOUR([...Array(20).keys()].map(i=>i+1),['gauntlet','gate']),ui.cFold=CHAPTERS.map(()=>true),levelSelect())",
+ 'menu, with the tour': "(TOUR([1,2,3,4]),LADH([...Array(16).keys()].map(i=>i+1),['mirror','den','fog'],12),ui.shopTotal=1234567,mainMenu())",
+ **{f'bonus card {i}': f"bonusCard({i})" for i in range(5)},
+ **{f'result card · bonus {i} won': f"(RG.start({{mode:'bonus',i:{i}}}),RG.drive(20),BONUS[{i}].game==='cards'?pgEnd(0,'keep'):kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===(BONUS[{i}].game==='td'?0:1))),DDWC.fast(0.1))" for i in (0, 1, 2)},
+ 'result card · a bonus lost twice': "(campMark('stand',false),RG.start({mode:'bonus',i:4}),RG.drive(20),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0)),DDWC.fast(0.1))",
+ 'result card · campaign win, a bonus opens': "(RG.start({mode:'campaign',n:4}),RG.drive(20),keepsOf(1).slice().forEach(kill),DDWC.fast(0.1))",
  'result card · skirmish win': "(RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5}),RG.drive(60),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===1)),DDWC.fast(0.1))",
  'result card · ladder win': "(RG.start({mode:'ladder',id:2,seed:5}),RG.drive(20),pgEnd(0,'keep'))",
  'match · skirmish, Keep selected': "(RG.start({mode:'skirmish',map:'crags',size:'medium',level:'normal',seed:5}),RG.drive(60),select([DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0).id]))",
@@ -341,10 +352,10 @@ PAGES_JS = {
  'match · skirmish, Forge selected': "(RG.start({mode:'skirmish',map:'wildwood',size:'medium',level:'normal',seed:7}),RG.drive(420),select([DDWC.G.ents.find(e=>e.type==='forge'&&e.owner===0).id]))",
  'match · tower defence, goblin selected': "(RG.start({mode:'td',waves:10,seed:5}),RG.drive(60),select([DDWC.G.ents.find(e=>e.type==='worker'&&e.owner===0).id]))",
  'match · gauntlet, extra time': "(()=>{for(let s=1;s<60;s++){RG.start({mode:'ladder',id:6,seed:s});RG.drive(200);if(DDWC.G.cards.extra&&!DDWC.G.over)break}})()",
- 'match · campaign 1, a hint up': "(ui.hintsOff=false,RG.start({mode:'campaign',n:1}),hintTick(),ui.hintsOff=true)",
- 'level card': "levelCard(5)",
+ 'match · campaign 1, a hint up': "(ui.hintsOff=false,RG.start({mode:'campaign',n:1}),ui.started=true,hintTick(),ui.hintsOff=true)",
+ **{f'level card {n}': f"levelCard({n})" for n in (1, 3, 9, 16, 20)},
  'result card · campaign defeat': "(RG.start({mode:'campaign',n:8}),RG.drive(30),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0)),DDWC.fast(0.1))",
- 'free play · warband': "(ui.mode='warband',ui.pgLaunch=null,freePlay())",
+ 'free play · warband': "(ui.mode='warband',freePlay())",
  'band page': "(ui.heroSlots=4,ui.heroPool=[1816,...RG.WBB.band(5,4).heroes.slice(1)].map(s=>({slot:s,play:false})),ui.wbPick=null,wbBandPage(5))",
  'match · warband, four heroes': "(RG.start({mode:'warband',id:5,heroes:4}),RG.drive(45))",
  **{f'pause page · {k}': f"(RG.start({json.dumps(v)}),RG.drive(30),pausePage())" for k, v in MATCHES.items()},
@@ -353,10 +364,10 @@ PAGES_JS = {
  'result card · warband win': "(RG.start({mode:'warband',id:1,heroes:2}),RG.drive(900))",
 }
 def t_layout(b, url, size_name, quick, shots):
-    rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'off', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
-    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found,climb)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null,climb}));window.LADO=()=>localStorage.setItem('ddwc.ladder',old)}")
+    rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'hide', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
+    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found,climb)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null,climb}));window.TOUR=(won,bonus)=>localStorage.setItem('ddwc.campaign',JSON.stringify({v:2,won,bonus:bonus||[],lost:{}}));window.LADO=()=>{localStorage.setItem('ddwc.ladder',old);localStorage.removeItem('ddwc.campaign')}}")
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'the climb', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
+        if quick and name not in ('menu', 'level select', 'level select, every chapter open', 'bonus card 0', 'result card · bonus 0 won', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'the climb', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
@@ -365,10 +376,10 @@ def t_layout(b, url, size_name, quick, shots):
         if r['over']: bad.append('; '.join(r['over']))
         if size_name == '393x852' and name.startswith('match') and r['panel'] > PANEL_MAX: bad.append(f"command panel covers {r['panel']:.0%} of the screen")
         if r['sideways']: bad.append('scrolls sideways')
-        if name.startswith(('menu', 'pause page', 'question')) and r['cardScrolls']: bad.append('the card needs scrolling')
+        if name.startswith(('menu', 'pause page', 'question', 'level card', 'bonus card')) and r['cardScrolls']: bad.append('the card needs scrolling')
         if name.startswith('result') and r['cardScrolls']: bad.append('result card needs scrolling')
         if shots: pg.p.screenshot(path=str(Path(shots) / f"{size_name}-{name.replace(' · ', '-').replace(' ', '_').replace(',', '')}.png"))
-        rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad))); pg.ev("LADO();ui.lFold=null")
+        rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad))); pg.ev("LADO();ui.lFold=null;ui.cFold=null;ui.shopTotal=null")
     rows += extra_rows(pg, 'layout ' + size_name); pg.close(); return rows, None
 
 def t_leave(b, url, size_name, quick):
@@ -500,18 +511,22 @@ def t_sound(b, url, quick):
     rows += extra_rows(pg, 'sound'); pg.close(); return rows, None
 
 CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,hint=()=>{hintTick();const h=document.getElementById('hint');return h.style.display==='none'?'':h.dataset.id};
- // hints on level 1: timber when nobody is on the trees; the attack with enough troops, long before red comes
- ui.hintsOff=false; RG.start({mode:'campaign',n:1}); let k=G().ents.find(e=>e.type==='keep'&&e.owner===0), seen=[];
+ // hints: timber when nobody is on the trees; the attack with enough troops; each level its own, quiet once the level is won
+ localStorage.removeItem('ddwc.campaign'); ui.hintsOff=false; RG.start({mode:'campaign',n:1}); let k=G().ents.find(e=>e.type==='keep'&&e.owner===0), seen=[];
  while(G().time<60){if(!k.queue.length)train(0,k,'worker');DDWC.fast(1);const h=hint();if(!seen.includes(h))seen.push(h)}
  chk('hint · timber when nobody is on the trees',seen.includes('timber'),seen.join(','));
  for(const w of G().ents.filter(e=>e.owner===0&&e.type==='worker').slice(0,2)) DDWC.gatherTimberNear(w); chk('hint · timber goes once two goblins are on the trees',hint()!=='timber',hint());
  for(const [t,w] of [['farm',2],['training',3]]){const f=DDWC.findSpot(0,w,w);placeBuilding(t,0,f.tx,f.ty,true)}
- for(let i=0;i<HINT_ARMY;i++) spawnUnit('warrior',0,k.x+80+i*12,k.y+110); chk('hint · attack at '+HINT_ARMY+' troops, before red sets out',hint()==='attack'&&G().time<G().ai.L.first,hint()+' at '+G().time);
+ for(let i=0;i<HINT_ARMY1;i++) spawnUnit('warrior',0,k.x+80+i*12,k.y+110); chk('hint · attack at '+HINT_ARMY1+' troops on level 1',hint()==='attack',hint()+' at '+G().time);
+ for(let n=1;n<=CAMPAIGN.length;n++){const own=HINTS.filter(H=>H.level===n);chk('hint · level '+n+' has its own',own.length>=1&&(n===1||own.length<=2),own.length);
+   const got=new Set(),txt=[];RG.start({mode:'campaign',n});for(let t=20;t<=(n===1?300:660)&&!G().over;t+=5){RG.drive(t);const h=hint();if(h){got.add(h);txt.push(document.getElementById('hint').textContent)}}
+   chk('hint · level '+n+' shows at least one of its own, and no other level’s',got.size>0&&[...got].every(id=>own.some(H=>H.id===id))&&!txt.some(t=>/undefined|NaN|Infinity|\{/.test(t)),[...got].join()+' '+txt.find(t=>/undefined|NaN|Infinity|\{/.test(t)))}
+ campSave({won:[1],bonus:[],lost:{}});RG.start({mode:'campaign',n:1});DDWC.fast(30);chk('hint · none on a level already won',hint()==='',hint());
  ui.hintsOff=true; hintTick();
- // the first win names what comes next; a defeat gives one line of advice
- RG.start({mode:'campaign',n:1});RG.drive(5);kill(G().ents.find(e=>e.type==='keep'&&e.owner===1));DDWC.fast(0.1);
- chk('level 1 won · what comes next',!!document.querySelector('.rnext'),'no line');
- for(const [m,s] of [['level',{mode:'campaign',n:3}],['td',{mode:'bonus',i:0}]]){RG.start(s);RG.drive(5);kill(G().ents.find(e=>e.type==='keep'&&e.owner===0));DDWC.fast(0.1);
+ // the win before the hero comes names him; a defeat gives one line of advice
+ RG.start({mode:'campaign',n:LEAD_FROM-1});RG.drive(5);keepsOf(1).slice().forEach(e=>kill(e));DDWC.fast(0.1);
+ chk('level '+(LEAD_FROM-1)+' won · what comes next',/hero/.test((document.querySelector('.rnext')||{}).textContent),'no line');
+ for(const [m,s] of [['level',{mode:'campaign',n:3}],['td',{mode:'bonus',i:1}]]){localStorage.removeItem('ddwc.campaign');RG.start(s);RG.drive(5);kill(G().ents.find(e=>e.type==='keep'&&e.owner===0));DDWC.fast(0.1);
    const t=document.querySelector('.rtip'); chk('defeat advice · '+m,t&&t.textContent===DEFEAT_TIPS[m][0].text({P:G().players[0],s:G().stats}),t&&t.textContent)}
  const base=()=>({P:{ore:0,timber:0,up:{weapons:1,armor:1}},s:{trained:[20,0],towers:[9,0]},seen:{farm:1},away:0,home:9});
  const set={level:[x=>x.s.trained[0]=0,x=>x.seen={},x=>{x.away=8;x.home=2},x=>x.s.trained[0]=6,x=>x.P.ore=900,x=>x.P.up={weapons:0,armor:0},x=>0],td:[x=>x.s.towers[0]=2,x=>x.P.ore=700,x=>x.P.up={weapons:0},x=>0]};
@@ -539,6 +554,121 @@ CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'
  chk('help · nothing undefined',!/undefined|NaN|\[object/.test(H),'');
  deckPage({id:1});chk('deck page · the goal',[...document.querySelectorAll('.lline')].some(p=>p.textContent==='Goal: Have more buildings standing at 3:00. Fell the Keep to win at once.'),[...document.querySelectorAll('.lline')].map(p=>p.textContent).join(' | '));
  mainMenu();return out}"""
+TOUR_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,$=id=>document.getElementById(id),raw=()=>JSON.parse(localStorage.getItem('ddwc.campaign')||'null');
+ const text=()=>$('ovCard').innerText.replace(/\s+/g,' '), wipe=()=>{for(const k of ['ddwc.campaign','ddwc.ladder','ddwc.warband'])localStorage.removeItem(k)};
+ const end=(i,won)=>{const B=BONUS[i];RG.start({mode:'bonus',i});RG.drive(3);
+   if(B.game==='cards') pgEnd(won?0:1,'keep'); else if(B.game==='band') won?kill(G().ents.find(e=>e.type==='keep'&&e.owner===1)):G().ents.filter(e=>e.owner===0&&e.kind==='unit').forEach(e=>kill(e));
+   else if(won) win(0); else kill(G().ents.find(e=>e.type==='keep'&&e.owner===0)); DDWC.fast(1)};
+ function win(w){G().over={winner:w};hooks.onEvent('over',G().over)}
+ // old progress: twelve levels to twenty
+ for(const [old,bonus,to,bon] of [[3,[3],6,'gate'],[6,[3,6],11,'gate,gauntlet'],[12,[3,6,9,12],20,'gate,gauntlet,siege,stand']]){
+   localStorage.setItem('ddwc.campaign',JSON.stringify({won:Array.from({length:old},(_,i)=>i+1),bonus}));const p=campLoad();
+   chk('old progress · '+old+' wins become '+to,p.won.length===to&&Math.max(...p.won)===to&&p.bonus.slice().sort().join()===bon.split(',').sort().join(),JSON.stringify(p));
+   mainMenu();chk('old progress · '+old+' wins, the menu',text().includes('Campaign '+to+'/'+CAMPAIGN.length),text());
+   levelSelect();chk('old progress · '+old+' wins, the page',to===20?text().includes('Every level is won'):document.querySelector('.nextup').dataset.n===String(to+1),text().slice(0,200))}
+ // a bonus opens after its level and not before
+ for(let i=0;i<BONUS.length;i++){const B=BONUS[i],upto=n=>campSave({won:Array.from({length:n},(_,k)=>k+1),bonus:[],lost:{}});
+   upto(B.after-1);chk('bonus '+B.id+' · shut before level '+B.after,!bonusOpen(campLoad(),B),'');upto(B.after);chk('bonus '+B.id+' · open after level '+B.after,bonusOpen(campLoad(),B),'');
+   ui.cFold=CHAPTERS.map(()=>true);levelSelect();document.querySelector('.lvl[data-b="'+i+'"]').click();const c=text();chk('bonus '+B.id+' · its card',c.includes(B.what)&&(!B.job||c.includes(B.job))&&!/undefined|NaN/.test(c),c);ui.cFold=null}
+ chk('bonuses · the hero’s job is said once per kind of hero',BONUS.filter(B=>B.job).length===2,'');
+ // the door at the end: once won, or lost twice; its numbers are the tables', its buttons go where they say
+ const say={gauntlet:()=>(LADDER.length-1)+' more levels in '+PG_NAME+', and '+(SECRETS.length-ladderLoad().found.length)+' secrets',gate:()=>[10,15].join(', ')+' or '+TD_LEVEL.hard.waves+' waves',warband:()=>'Five more missions',siege:()=>TD_LEVEL.hard.waves+' waves',stand:()=>'The Endless Climb'};
+ const there={gauntlet:()=>!!document.querySelector('[data-lad]'),gate:()=>ui.mode==='td'&&!!$('go2'),warband:()=>!!document.querySelector('[data-wb]'),siege:()=>ui.mode==='td'&&!!$('go2'),stand:()=>!!document.querySelector('[data-lad]')||!!document.querySelector('[data-floor]')};
+ for(let i=0;i<BONUS.length;i++){const B=BONUS[i];wipe();
+   end(i,true);const d=document.querySelector('.rdoor');let t=d&&d.textContent;chk('door '+B.id+' · won, with its numbers',t&&t.toLowerCase().includes(say[B.id]().toLowerCase()),t+' / '+say[B.id]());
+   chk('door '+B.id+' · the bonus is marked won',raw()&&raw().bonus.includes(B.id),JSON.stringify(raw()));$('cSel').click();chk('door '+B.id+' · Campaign goes to the campaign',!!document.querySelector('.lvl[data-n]')&&ui.tour==null,'');
+   end(i,true);$('cDoor').click();chk('door '+B.id+' · its button goes there',there[B.id](),text().slice(0,120));
+   wipe();end(i,false);chk('door '+B.id+' · not after one loss',!document.querySelector('.rdoor')&&!!$('cAgain'),'');end(i,false);chk('door '+B.id+' · after the second loss',!!document.querySelector('.rdoor')&&!!$('cAgain')&&!campLoad().bonus.length,'')}
+ wipe();end(0,true);chk('the Gauntlet bonus counts on the ladder',ladderLoad().won.includes(1),'');end(2,true);chk('the Warband bonus counts as its first mission',wbLoad().won.includes(1),'');
+ localStorage.setItem('ddwc.ladder',JSON.stringify({won:Array.from({length:16},(_,i)=>i+1),found:[],streak:null,stuck:null}));end(4,true);chk('door stand · the climb is open',/how high can you go/.test(document.querySelector('.rdoor').textContent),'');$('cDoor').click();chk('door stand · to the climb',!!document.querySelector('[data-floor]'),text().slice(0,90));
+ // one block of progress, from the tables; the community's burn only when it is a number
+ wipe();campSave({won:[1,2,3,4],bonus:[],lost:{}});localStorage.setItem('ddwc.ladder',JSON.stringify({won:Array.from({length:16},(_,i)=>i+1),found:['mirror','den','fog'],streak:null,stuck:null,climb:12}));mainMenu();
+ for(const w of ['Campaign 4/'+CAMPAIGN.length,'Gauntlet 16/'+LADDER.length,'Warband 0/'+WB_MISSIONS.length,'Secrets '+ladderLoad().found.length+'/'+SECRETS.length,'Climb floor 12']) chk('menu · '+w,text().includes(w),text());
+ ui.shopTotal=null;burnLine();chk('menu · no burn line without a number',!/burned/.test(text()),'');ui.shopTotal=98765.4;burnLine();chk('menu · the burn line',/98[,.\s]?765 Gold burned by all players/.test(text()),text());ui.shopTotal=null;
+ // several red Keeps: the match ends with the last one
+ for(const L of CAMPAIGN){const n=CAMPAIGN.indexOf(L)+1;if(!L.keeps)continue;RG.start({mode:'campaign',n});RG.drive(2);const ks=keepsOf(1).slice();ks.forEach((x,i)=>{if(i<ks.length-1){kill(x);DDWC.fast(.2)}});const mid=!G().over;kill(ks[ks.length-1]);DDWC.fast(.2);chk('level '+n+' · all '+ks.length+' Keeps must fall',mid&&G().over&&G().over.winner===0,'')}
+ // free play is as it was: none of the campaign's fields in it
+ RG.start({mode:'skirmish',map:'divide',size:'small',level:'hard',seed:5});RG.drive(300);chk('skirmish · nothing of the campaign in it',!('tour' in G())&&G().ai.L===AI_LEVEL.hard&&!G().ents.some(e=>'raid' in e||e.order&&e.order.post),'');
+ wipe();mainMenu();return out}"""
+def t_tour(b, url, quick):
+    """The campaign as the tour of the four modes: progress, doors, menu."""
+    pg = Page(b, url); pg.load(); rows = [('the tour', n, ok, d) for n, ok, d in pg.ev(TOUR_JS)]
+    if not quick:                                          # red comes when the card says it does: also through a forest, and past a second Keep
+        for n in pg.ev("CAMPAIGN.map((L,i)=>i+1).filter(n=>CAMPAIGN[n-1].red.first<1e6)"):
+            t, f = pg.ev("(n)=>{RG.start({mode:'campaign',n});const G=DDWC.G,f=G.ai.L.first;while(!DDWC.G.over&&!(G.ai.sent>0)&&G.time<f+240)MAPS[G.map].sealed?RG.drive(G.time+1):DDWC.fast(1);return [G.ai.sent>0?G.time:null,f]}", n)
+            rows.append(('the tour', f'level {n} · the first attack sets out when the card says', t is not None and t <= f + 60 or n in pg.ev("CAMPAIGN.map((L,i)=>MAPS[L.map].sealed?i+1:0)") and t is not None, f'said {f}, came {t}'))
+    rows += extra_rows(pg, 'the tour'); pg.close(); return rows, None
+
+FAVOUR_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,b=document.getElementById('bFav'),text=()=>b.innerText.replace(/\s+/g,' '),off=()=>b.getAttribute('aria-disabled')==='true',
+ count=f=>G().ents.filter(e=>!e.dead&&f(e)).length, army=()=>count(e=>e.kind==='unit'&&e.owner===0&&e.type!=='worker'), F=()=>RG.fingerprint(G());
+ const specs={campaign:{mode:'campaign',n:3},skirmish:{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},gauntlet:{mode:'ladder',id:3,seed:5},warband:{mode:'warband',id:5,heroes:4}};
+ let calls=0; ui.supplySpent=n=>{calls+=n;ui.supplies.stock-=n};
+ const fell=()=>{kill(G().byId.get(G().wb.band[1].id));DDWC.fast(1)}, begin=(k,stock)=>{ui.supplies.stock=stock;RG.start(specs[k]);RG.drive(30);if(k==='warband')fell();calls=0;hud()};
+ for(const k in specs){
+   begin(k,0);let f=F();chk(k+' · nothing to spend: grey, and says where favours come from',off()&&/Heroes & shop/.test(text())&&b.getBoundingClientRect().width>=44&&b.getBoundingClientRect().height>=44,text());
+   b.click();chk(k+' · nothing to spend: a tap changes nothing',F()===f&&calls===0,calls);
+   begin(k,3);chk(k+' · one to spend: ready',!off()&&/Favour 3/.test(text()),text());
+   const a=army(), C=G().cards, hand=C&&C.side[0].hand.slice(), all=C&&[...C.side[0].hand,...C.side[0].queue].map(c=>c.k).sort().join(), heroes=G().wb&&G().wb.band.filter(h=>G().byId.get(h.id)).length;
+   b.click();
+   if(C) chk(k+' · a new hand from the same deck',C.side[0].hand.every(c=>!hand.includes(c))&&[...C.side[0].hand,...C.side[0].queue].map(c=>c.k).sort().join()===all,'');
+   else if(heroes) chk(k+' · a hero stands again, with his number',G().wb.band.filter(h=>G().byId.get(h.id)).length===heroes+1&&G().wb.band.every(h=>{const u=G().byId.get(h.id);return u&&u.heroSlot===h.slot}),'');
+   else chk(k+' · troops at the Keep',army()===a+favourTroops(),a+' then '+army());
+   chk(k+' · supplySpent once, with 1',calls===1&&ui.supplies.stock===2,calls);
+   if(k==='warband')fell(); f=F();hud();chk(k+' · one a match',off()&&/Used/.test(text()),text());b.click();favour();chk(k+' · a second one does nothing',F()===f&&calls===1&&G().favours===1,calls)}
+ delete ui.supplySpent;begin('campaign',2);b.click();chk('without supplySpent the count still goes down',ui.supplies.stock===1,ui.supplies.stock);
+ ui.supplies.stock=1;RG.start(specs.warband);RG.drive(5);hud();chk('warband · nobody has fallen: grey',off()&&/Revive/.test(text()),text());const f0=F();b.click();chk('warband · nobody has fallen: a tap spends nothing',F()===f0&&ui.supplies.stock===1,'');
+ {const u=G().byId.get(G().wb.band[0].id);u.hp=u.maxHp*.3;hud();const t=text();b.click();chk('warband · a badly hurt hero is healed',/Heal/.test(t)&&u.hp===u.maxHp&&ui.supplies.stock===0,t)}
+ // tower defence: the favour is the supply tower, as before
+ ui.supplies.stock=0;ui.supplies.towers=2;let tw=0;ui.towerSpent=n=>tw+=n;RG.start({mode:'td',waves:10,seed:5});DDWC.fast(2);hud();chk('tower defence · supply towers',!off()&&/2/.test(text()),text());
+ b.click();chk('tower defence · a tap starts placing one',ui.placing&&ui.placing.type==='tower','');cancelPlace();for(let i=0;i<2;i++){const k=G().ents.find(e=>e.type==='keep'&&e.owner===0);out:for(let y=k.ty-6;y<k.ty+9;y++)for(let x=k.tx-6;x<k.tx+9;x++)if(canPlace('tower',x,y)){build(0,'tower',x,y,[]);break out}}hud();chk('tower defence · both used, each reported once',off()&&/Used/.test(text())&&tw===2,text()+' '+tw);
+ delete ui.towerSpent;ui.supplies={towers:0,heroSlots:1};hud();RG.start(specs.campaign);RG.drive(5);hud();chk('a shop that knows no stock counts as none',off()&&/Heroes & shop/.test(text()),text());
+ ui.supplies={towers:0,heroSlots:1,stock:0};mainMenu();return out}"""
+def t_favours(b, url, quick):
+    """Favours (supplies): what one does in each mode, the limit, and the line to the shop's side."""
+    pg = Page(b, url); pg.load(); rows = [('favours', n, ok, d) for n, ok, d in pg.ev(FAVOUR_JS)]
+    rows += extra_rows(pg, 'favours'); pg.close(); return rows, None
+
+WIND_JS = r"""async()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,$=id=>document.getElementById(id),F=()=>RG.fingerprint(G()),rest=()=>new Promise(r=>setTimeout(r,0));
+ const store=()=>JSON.stringify(['ddwc.campaign','ddwc.ladder','ddwc.warband'].map(k=>localStorage.getItem(k))), card=()=>$('ovCard').innerText.replace(/\s+/g,' ').trim(), wipe=()=>['ddwc.campaign','ddwc.ladder','ddwc.warband'].forEach(k=>localStorage.removeItem(k));
+ const lose=()=>{if(G().cards) pgEnd(1,'extra'); else G().ents.filter(e=>e.owner===0&&(G().wb?e.kind==='unit':e.type==='keep')).forEach(e=>kill(e)); DDWC.fast(1)};
+ const specs={campaign:{mode:'campaign',n:8},skirmish:{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},'tower defence':{mode:'td',waves:10,seed:5},gauntlet:{mode:'ladder',id:3,seed:5},climb:{mode:'ladder',id:'climb-1',seed:5},warband:{mode:'warband',id:5,heroes:4},'bonus gauntlet':{mode:'bonus',i:0},'bonus tower defence':{mode:'bonus',i:1},'bonus warband':{mode:'bonus',i:2}};
+ for(const k in specs){wipe();ui.continueBuy=null;RG.start(specs[k]);RG.drive(k==='tower defence'?150:20);const s0=store();lose();await new Promise(r=>setTimeout(r,120));      // a frame first: drawing marks the puffs it has drawn
+  
+   const b=()=>$('cWind');chk(k+' · no wallet: says so',b()&&b().textContent==='Second wind needs a wallet',b()&&b().textContent);
+   const c0=card(),f0=F();b().click();const shop=!!$('wallet');$('pBack').click();chk(k+' · no wallet: opens Heroes & shop, and Back comes back to the lost match',shop&&card()===c0&&F()===f0,card().slice(0,80));
+   const asked=[];let res,rej;ui.continueBuy=n=>{asked.push(n);return new Promise((a,z)=>{res=a;rej=z})};windLabel();chk(k+' · the first costs 1',b().textContent==='Second wind · 1 Gold',b().textContent);
+   const c1=card(),s1=store();b().click();b().click();await rest();chk(k+' · pending: it waits, and a second tap does nothing',asked.length===1&&/Waiting/.test(b().textContent)&&[...document.querySelectorAll('.rbtns button')].every(x=>x.disabled)&&G().over,asked.join());
+   res(false);await rest();chk(k+' · false: nothing was spent, and the card is as it was',card()===c1.replace('1 Gold','1 Gold Nothing was spent.')&&[...document.querySelectorAll('.rbtns button')].every(x=>!x.disabled)&&F()===f0&&store()===s1,card());
+   b().click();rej(new Error('x'));await rest();chk(k+' · no answer: it says so, and nothing goes on',/No answer from the wallet/.test(card())&&G().over,'');
+   b().click();res('yes');await rest();chk(k+' · anything but true is a no',G().over&&/Nothing was spent/.test(card()),'');
+   b().click();res(true);await rest();const up=G().wb?G().ents.some(e=>e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero):G().ents.some(e=>e.type==='keep'&&e.owner===0);
+   chk(k+' · true: the match goes on',!G().over&&up&&G().winds===1&&$('ov').style.display==='none'&&!!saveRead(),'');
+   chk(k+' · the defeat is taken back',store()===s0||k==='climb'&&ladderLoad().winds===1&&ladderLoad().on===1,s0+' '+store());
+   ui.paused=true;asked.length=0;for(let i=0;i<5;i++){DDWC.fast(k.includes('tower')?20:3);if(G().over)hideCard();else lose();if(!b())break;b().click();res(true);await rest();ui.paused=true}
+   chk(k+' · it doubles, five at most',asked.join()==='2,4,8,16'&&G().over&&!b(),asked.join())}
+ // a win and a draw offer none
+ RG.start(specs.gauntlet);RG.drive(5);pgEnd(0,'keep');chk('a win offers none',!$('cWind'),'');RG.start(specs.gauntlet);RG.drive(5);pgEnd(-1,'health');chk('a draw offers none',!$('cWind'),'');
+ // the shop's quiet line: after the second defeat on the same level, if there is one
+ wipe();const L=()=>{RG.start(specs.campaign);RG.drive(5);lose();return (document.querySelector('.rshop')||{}).textContent};
+ delete ui.shopHint;L();chk('two defeats, no line without shopHint',!L(),'');wipe();ui.shopHint=()=>'A <b>line</b>';chk('one defeat, no line',!L(),'');chk('two defeats, the shop’s line, as text',L()==='A <b>line</b>',L());delete ui.shopHint;
+ // the Climb's unbroken run
+ wipe();localStorage.setItem('ddwc.ladder',JSON.stringify({won:Array.from({length:16},(_,i)=>i+1),found:[],streak:null,stuck:null,climb:20}));
+ const P=()=>ladderLoad(), floor=n=>{RG.start({mode:'ladder',id:'climb-'+n,seed:1});RG.drive(3)}, w=n=>{floor(n);pgEnd(0,'keep')}, st=()=>P().climb+'/'+P().run;
+ chk('climb · old progress starts without a run',st()==='20/0',st());w(21);w(22);w(23);chk('climb · three floors in a row',st()==='23/3'&&/unbroken 3/.test(card()),st()+card());
+ w(10);floor(10);pgEnd(1,'keep');chk('climb · a floor behind you changes nothing, won or lost',st()==='23/3',st());
+ let buy;const cost=[];ui.continueBuy=n=>{cost.push(n);return Promise.resolve(true)};floor(24);pgEnd(1,'keep');chk('climb · a lost floor ends the run, not the best',st()==='23/0'&&/unbroken 3 ends here/.test(card()),st()+card());
+ $('cWind').click();await rest();ui.paused=true;chk('climb · a second wind keeps it',st()==='23/3'&&!G().over,st());pgEnd(0,'keep');chk('climb · and it goes on',st()==='24/4',st());
+ floor(25);pgEnd(1,'keep');$('cWind').click();await rest();ui.paused=true;pgEnd(0,'keep');chk('climb · the price runs on through the run',cost.join()==='1,2'&&st()==='25/5',cost.join()+' '+st());
+ climbPage();chk('climb · shown beside the best floor',/floor 25 · unbroken 5/.test(card()),card().slice(0,200));mainMenu();chk('climb · and on the menu',/floor 25 · unbroken 5/.test(card()),card());
+ floor(26);pgEnd(1,'keep');$('go').click();ui.paused=true;pgEnd(0,'keep');chk('climb · a free retry: the run begins again',st()==='26/1'&&P().winds===0,st());
+ w(27);floor(28);ui.started=true;saveNow();ui.started=false;chk('climb · a floor saved and left waiting keeps the run',climbLeft().run===2,st());saveClear();chk('climb · a floor abandoned ends it',climbLeft().run===0&&P().climb===27,st());
+ localStorage.setItem('ddwc.ladder',JSON.stringify({won:[],found:[],climb:3,run:-4,winds:'x',on:1.5}));chk('climb · nonsense in the run is dropped',P().run===0&&P().winds===0&&P().on===0,'');
+ ui.continueBuy=null;wipe();mainMenu();return out}"""
+def t_wind(b, url, quick):
+    """The second wind: the button in all its states, what comes back, the price, the Climb's unbroken run."""
+    pg = Page(b, url); pg.load(); rows = [('second wind', n, ok, d) for n, ok, d in pg.ev(WIND_JS)]
+    rows += extra_rows(pg, 'second wind'); pg.close(); return rows, None
+
 def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
     rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
@@ -594,7 +724,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'ladder': 'ladder', 'sound': 'sound'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'ladder': 'ladder', 'sound': 'sound'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -605,7 +735,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -645,9 +775,12 @@ def main():
     if want('scenery'): jobs.append(('scenery', (o.quick,)))
     if want('sound'): jobs.append(('sound', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
+    if want('tour'): jobs.append(('tour', (o.quick,)))
+    if want('favours'): jobs.append(('favours', (o.quick,)))
+    if want('wind'): jobs.append(('wind', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 4, 'ladder': 3, 'sound': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'ladder': 3, 'sound': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -666,7 +799,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:

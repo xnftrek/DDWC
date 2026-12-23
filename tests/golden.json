@@ -3,32 +3,92 @@
  "campaign 1": {
   "end": "won",
   "how": null,
-  "t": 337.27,
+  "t": 265.77,
   "units": [
-   22,
+   14,
    1
   ],
-  "fp": "23cf3da41be60ecd"
+  "fp": "55f4b1dcc6bd792f"
  },
  "campaign 10": {
+  "end": "lost",
+  "how": null,
+  "t": 678.27,
+  "units": [
+   16,
+   40
+  ],
+  "fp": "c010d43141a9798f"
+ },
+ "campaign 13": {
+  "end": "cap",
+  "how": null,
+  "t": 1500,
+  "units": [
+   25,
+   52
+  ],
+  "fp": "78f3008aae07aafd"
+ },
+ "campaign 16": {
+  "end": "lost",
+  "how": null,
+  "t": 971.07,
+  "units": [
+   1,
+   27
+  ],
+  "fp": "96ca4f9d170ced63"
+ },
+ "campaign 18": {
+  "end": "lost",
+  "how": null,
+  "t": 1000.8,
+  "units": [
+   0,
+   58
+  ],
+  "fp": "541e88788a8ad013"
+ },
+ "campaign 20": {
+  "end": "lost",
+  "how": null,
+  "t": 1310.53,
+  "units": [
+   2,
+   57
+  ],
+  "fp": "9a81a72188a6d492"
+ },
+ "campaign 3": {
   "end": "won",
   "how": null,
-  "t": 469.17,
+  "t": 566.87,
   "units": [
-   39,
+   26,
    2
   ],
-  "fp": "42612fd84334d32e"
+  "fp": "a9a21fd46773800c"
  },
  "campaign 5": {
   "end": "won",
   "how": null,
-  "t": 413.6,
+  "t": 558.2,
   "units": [
-   40,
-   1
+   36,
+   0
   ],
-  "fp": "e4447ced1834e72b"
+  "fp": "75875df7a4ecce99"
+ },
+ "campaign 8": {
+  "end": "won",
+  "how": null,
+  "t": 541.63,
+  "units": [
+   38,
+   8
+  ],
+  "fp": "0896b25249d7b4d4"
  },
  "climb 1": {
   "end": "lost",
