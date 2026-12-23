@@ -54,6 +54,8 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
 
 RESUME_SPECS += [('campaign 6, a favour used', {'mode': 'campaign', 'n': 6, 'fav': 150}, 900), ('ladder 5, a favour used', {'mode': 'ladder', 'id': 5, 'seed': 51, 'fav': 40}, 400), ('warband 6, a favour used', {'mode': 'warband', 'id': 6, 'heroes': 4, 'fav': 1}, 900)]
 
+RESUME_SPECS += [('campaign 20, two second winds', {'mode': 'campaign', 'n': 20, 'wind': 2}, 1200), ('tower defence 20 waves, a second wind', {'mode': 'td', 'waves': 20, 'seed': 320, 'wind': 1}, 4000), ('ladder 13, two second winds', {'mode': 'ladder', 'id': 13, 'seed': 131, 'wind': 2}, 600), ('warband 6 alone, a second wind', {'mode': 'warband', 'id': 6, 'heroes': 1, 'wind': 1}, 900)]
+
 # Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
 QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('campaign 7', {'mode': 'campaign', 'n': 7}, 900), ('campaign 13', {'mode': 'campaign', 'n': 13}, 900), ('campaign 20', {'mode': 'campaign', 'n': 20}, 900), ('tower defence', next(s[1] for s in RESUME_SPECS if s[0].startswith('tower')), 4000),
               ('gauntlet · ladder 6', {'mode': 'ladder', 'id': 6, 'seed': 7, 'deck': 'spells'}, 400), ('gauntlet · ladder 16', next(s[1] for s in RESUME_SPECS if s[0].startswith('ladder 16')), 400),
@@ -626,6 +628,47 @@ def t_favours(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('favours', n, ok, d) for n, ok, d in pg.ev(FAVOUR_JS)]
     rows += extra_rows(pg, 'favours'); pg.close(); return rows, None
 
+WIND_JS = r"""async()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,$=id=>document.getElementById(id),F=()=>RG.fingerprint(G()),rest=()=>new Promise(r=>setTimeout(r,0));
+ const store=()=>JSON.stringify(['ddwc.campaign','ddwc.ladder','ddwc.warband'].map(k=>localStorage.getItem(k))), card=()=>$('ovCard').innerText.replace(/\s+/g,' ').trim(), wipe=()=>['ddwc.campaign','ddwc.ladder','ddwc.warband'].forEach(k=>localStorage.removeItem(k));
+ const lose=()=>{if(G().cards) pgEnd(1,'extra'); else G().ents.filter(e=>e.owner===0&&(G().wb?e.kind==='unit':e.type==='keep')).forEach(e=>kill(e)); DDWC.fast(1)};
+ const specs={campaign:{mode:'campaign',n:8},skirmish:{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},'tower defence':{mode:'td',waves:10,seed:5},gauntlet:{mode:'ladder',id:3,seed:5},climb:{mode:'ladder',id:'climb-1',seed:5},warband:{mode:'warband',id:5,heroes:4},'bonus gauntlet':{mode:'bonus',i:0},'bonus tower defence':{mode:'bonus',i:1},'bonus warband':{mode:'bonus',i:2}};
+ for(const k in specs){wipe();ui.continueBuy=null;RG.start(specs[k]);RG.drive(k==='tower defence'?150:20);const s0=store();lose();await new Promise(r=>setTimeout(r,120));      // a frame first: drawing marks the puffs it has drawn
+  
+   const b=()=>$('cWind');chk(k+' · no wallet: says so',b()&&b().textContent==='Second wind needs a wallet',b()&&b().textContent);
+   const c0=card(),f0=F();b().click();const shop=!!$('wallet');$('pBack').click();chk(k+' · no wallet: opens Heroes & shop, and Back comes back to the lost match',shop&&card()===c0&&F()===f0,card().slice(0,80));
+   const asked=[];let res,rej;ui.continueBuy=n=>{asked.push(n);return new Promise((a,z)=>{res=a;rej=z})};windLabel();chk(k+' · the first costs 1',b().textContent==='Second wind · 1 Gold',b().textContent);
+   const c1=card(),s1=store();b().click();b().click();await rest();chk(k+' · pending: it waits, and a second tap does nothing',asked.length===1&&/Waiting/.test(b().textContent)&&[...document.querySelectorAll('.rbtns button')].every(x=>x.disabled)&&G().over,asked.join());
+   res(false);await rest();chk(k+' · false: nothing was spent, and the card is as it was',card()===c1.replace('1 Gold','1 Gold Nothing was spent.')&&[...document.querySelectorAll('.rbtns button')].every(x=>!x.disabled)&&F()===f0&&store()===s1,card());
+   b().click();rej(new Error('x'));await rest();chk(k+' · no answer: it says so, and nothing goes on',/No answer from the wallet/.test(card())&&G().over,'');
+   b().click();res('yes');await rest();chk(k+' · anything but true is a no',G().over&&/Nothing was spent/.test(card()),'');
+   b().click();res(true);await rest();const up=G().wb?G().ents.some(e=>e.owner===0&&e.kind==='unit'&&UNIT[e.type].hero):G().ents.some(e=>e.type==='keep'&&e.owner===0);
+   chk(k+' · true: the match goes on',!G().over&&up&&G().winds===1&&$('ov').style.display==='none'&&!!saveRead(),'');
+   chk(k+' · the defeat is taken back',store()===s0||k==='climb'&&ladderLoad().winds===1&&ladderLoad().on===1,s0+' '+store());
+   ui.paused=true;asked.length=0;for(let i=0;i<5;i++){DDWC.fast(k.includes('tower')?20:3);if(G().over)hideCard();else lose();if(!b())break;b().click();res(true);await rest();ui.paused=true}
+   chk(k+' · it doubles, five at most',asked.join()==='2,4,8,16'&&G().over&&!b(),asked.join())}
+ // a win and a draw offer none
+ RG.start(specs.gauntlet);RG.drive(5);pgEnd(0,'keep');chk('a win offers none',!$('cWind'),'');RG.start(specs.gauntlet);RG.drive(5);pgEnd(-1,'health');chk('a draw offers none',!$('cWind'),'');
+ // the shop's quiet line: after the second defeat on the same level, if there is one
+ wipe();const L=()=>{RG.start(specs.campaign);RG.drive(5);lose();return (document.querySelector('.rshop')||{}).textContent};
+ delete ui.shopHint;L();chk('two defeats, no line without shopHint',!L(),'');wipe();ui.shopHint=()=>'A <b>line</b>';chk('one defeat, no line',!L(),'');chk('two defeats, the shop’s line, as text',L()==='A <b>line</b>',L());delete ui.shopHint;
+ // the Climb's unbroken run
+ wipe();localStorage.setItem('ddwc.ladder',JSON.stringify({won:Array.from({length:16},(_,i)=>i+1),found:[],streak:null,stuck:null,climb:20}));
+ const P=()=>ladderLoad(), floor=n=>{RG.start({mode:'ladder',id:'climb-'+n,seed:1});RG.drive(3)}, w=n=>{floor(n);pgEnd(0,'keep')}, st=()=>P().climb+'/'+P().run;
+ chk('climb · old progress starts without a run',st()==='20/0',st());w(21);w(22);w(23);chk('climb · three floors in a row',st()==='23/3'&&/unbroken 3/.test(card()),st()+card());
+ w(10);floor(10);pgEnd(1,'keep');chk('climb · a floor behind you changes nothing, won or lost',st()==='23/3',st());
+ let buy;const cost=[];ui.continueBuy=n=>{cost.push(n);return Promise.resolve(true)};floor(24);pgEnd(1,'keep');chk('climb · a lost floor ends the run, not the best',st()==='23/0'&&/unbroken 3 ends here/.test(card()),st()+card());
+ $('cWind').click();await rest();ui.paused=true;chk('climb · a second wind keeps it',st()==='23/3'&&!G().over,st());pgEnd(0,'keep');chk('climb · and it goes on',st()==='24/4',st());
+ floor(25);pgEnd(1,'keep');$('cWind').click();await rest();ui.paused=true;pgEnd(0,'keep');chk('climb · the price runs on through the run',cost.join()==='1,2'&&st()==='25/5',cost.join()+' '+st());
+ climbPage();chk('climb · shown beside the best floor',/floor 25 · unbroken 5/.test(card()),card().slice(0,200));mainMenu();chk('climb · and on the menu',/floor 25 · unbroken 5/.test(card()),card());
+ floor(26);pgEnd(1,'keep');$('go').click();ui.paused=true;pgEnd(0,'keep');chk('climb · a free retry: the run begins again',st()==='26/1'&&P().winds===0,st());
+ w(27);floor(28);ui.started=true;saveNow();ui.started=false;chk('climb · a floor saved and left waiting keeps the run',climbLeft().run===2,st());saveClear();chk('climb · a floor abandoned ends it',climbLeft().run===0&&P().climb===27,st());
+ localStorage.setItem('ddwc.ladder',JSON.stringify({won:[],found:[],climb:3,run:-4,winds:'x',on:1.5}));chk('climb · nonsense in the run is dropped',P().run===0&&P().winds===0&&P().on===0,'');
+ ui.continueBuy=null;wipe();mainMenu();return out}"""
+def t_wind(b, url, quick):
+    """The second wind: the button in all its states, what comes back, the price, the Climb's unbroken run."""
+    pg = Page(b, url); pg.load(); rows = [('second wind', n, ok, d) for n, ok, d in pg.ev(WIND_JS)]
+    rows += extra_rows(pg, 'second wind'); pg.close(); return rows, None
+
 def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
     rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
@@ -681,7 +724,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'ladder': 'ladder', 'sound': 'sound'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'ladder': 'ladder', 'sound': 'sound'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -692,7 +735,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -734,9 +777,10 @@ def main():
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     if want('tour'): jobs.append(('tour', (o.quick,)))
     if want('favours'): jobs.append(('favours', (o.quick,)))
+    if want('wind'): jobs.append(('wind', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'ladder': 3, 'sound': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'ladder': 3, 'sound': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -755,7 +799,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
