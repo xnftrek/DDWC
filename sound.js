@@ -272,9 +272,9 @@ const TUNE={A:[[62,2],[65,1],[69,2],[67,1],[65,2],[64,1],[62,3],[60,2],[64,1],[6
   C:[[69,2],[72,1],[74,3],[72,1],[71,1],[69,1],[67,3],[65,2],[67,1],[69,2],[65,1],[67,6]],D:[[69,2],[72,1],[74,2],[72,1],[71,2],[69,1],[67,3],[65,1],[64,1],[62,1],[64,2],[60,1],[62,6]]};
 const CH={d:[50,57,62,65],c:[48,55,60,64],a:[45,52,57,60],f:[53,57,60,65],g:[47,55,59,62],b:[46,53,58,62]};
 const HARM={A:'ddca',B:'ddcd',C:'fgdc',D:'fgad'};
-const PREF='ddwc.sound', DEF={fx:70,place:70,music:70,pick:{}};
+const PREF='ddwc.sound', DEF={fx:35,place:60,music:45,pick:{mine:'b',sword:'b'}};   // Spike's choices by ear, 24 Dec; a player's own saved choices win
 const st={ctx:null,bus:null,muted:false,buf:new Map(),want:[],asked:new Set(),busy:false,worker:null,synth:null,voices:[],last:{},turn:{},count:{},beds:{},heat:0,place:null,placeV:1,oddAt:[],band:{mode:'none',at:0,rest:0,run:0},timer:0,quietTill:0,uiAt:-9,made:0,pref:load()};
-function load(){let p={};try{p=JSON.parse(localStorage.getItem(PREF)||'{}')||{}}catch(_){} const n=(v,d)=>typeof v==='number'&&v>=0&&v<=100?v:d, k=p.pick&&typeof p.pick==='object'?p.pick:{},o={};for(const c in k)if(k[c]==='a'||k[c]==='b')o[c]=k[c];return {fx:n(p.fx,DEF.fx),place:n(p.place,DEF.place),music:n(p.music,DEF.music),pick:o}}
+function load(){let p={};try{p=JSON.parse(localStorage.getItem(PREF)||'{}')||{}}catch(_){} const n=(v,d)=>typeof v==='number'&&v>=0&&v<=100?v:d, k=p.pick&&typeof p.pick==='object'?p.pick:{},o=Object.assign({},DEF.pick);for(const c in k)if(k[c]==='a'||k[c]==='b')o[c]=k[c];return {fx:n(p.fx,DEF.fx),place:n(p.place,DEF.place),music:n(p.music,DEF.music),pick:o}}
 function keep(){try{localStorage.setItem(PREF,JSON.stringify(st.pref))}catch(_){}}
 const synth=()=>st.synth||(st.synth=DDWC_SYNTH());
 const law=v=>Math.pow(v/70,1.7);                                // a slider at 70 is the mix as designed
