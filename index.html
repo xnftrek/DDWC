@@ -362,6 +362,7 @@ button.tile.lock{opacity:.4}
 .shop i{font-style:normal;color:var(--ore);letter-spacing:2px}
 .shop small{color:var(--dim)}
 .shop .note{margin:8px 0 0}
+.shop.top .rk{display:inline-block;min-width:22px;color:var(--ore)}.shop.top .tr.you{color:var(--ore)}.shop.top .tr .sh{margin:0;white-space:nowrap}
 </style>
 <style>
 /* Locked and unaffordable buttons stay tappable, so a tap can say why (cmds uses aria-disabled, not disabled) */
@@ -3786,7 +3787,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='24 Dec 06:07';   // stamped at release; shown on the menu page only
+const BUILD='24 Dec 06:20';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3848,7 +3849,7 @@ function heroesPage(){
   showCard(`${pageHead('Heroes &amp; shop')}
   <p class="note" style="margin:0 0 10px">Your leader joins your army from the Tavern, and your heroes are cards in ${PG_NAME}.</p>
   <div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
-  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div>`,'tavern');
+  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div><div id="wTop"></div>`,'tavern');
   bindBack(); walletUi();
 }
 function helpPage(){
@@ -3944,7 +3945,7 @@ function walletUi(){
     return why?{say:why}:false;
   }
   // the Gold side of the spending hooks: hero slots, favours in stock, the second wind and the shop's hint
-  const applyShop=()=>{ui.shop=shop?shop.levels.slice():null;ui.shopTotal=shop?shop.totalBurned:null;ui.heroSlots=Math.max(1,shop?shop.slots:0);
+  const applyShop=()=>{ui.shop=shop?shop.levels.slice():null;ui.shopTotal=shop?shop.totalBurned:null;ui.shopMine=shop?shop.burned:null;ui.heroSlots=Math.max(1,shop?shop.slots:0);
     stockNow();
     ui.towerSpent=ui.supplySpent=spend;
     ui.favourGold=shop?shop.prices.pack/shop.prices.packSize:null;       // what one favour costs, for the second wind's label
@@ -3981,6 +3982,18 @@ function walletUi(){
       row(ic('dd/coin.png'),FAVOUR.many,left?left+' left':'',pr.packSize+' more. One tap in a match: troops at your Keep, a tower, a new hand, a hero back up. They also pay for a second wind','towers',pr.pack)+
       `<p class="note">Gold burned in DDWC so far: <b>${fmt(shop.totalBurned)}</b>${shop.burned?' · by this wallet: <b>'+fmt(shop.burned)+'</b>':''}.<br>${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'What this wallet has bought already applies in your matches. Connect it only to buy more.'}</p></div>`;
   }
+  // Top burners: read from the chain, for anyone, wallet or not. A wallet is shown by the ends of its address.
+  let topSeq=0;
+  async function showTop(fresh){
+    if(!LIVE||!LIVE.top||!document.getElementById('wTop')) return;
+    const seq=++topSeq, w=/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(ui.wallet||'')?ui.wallet:'', short=a=>a?esc(a.slice(0,4)+'…'+a.slice(-4)):'a wallet';
+    let T; try{T=await LIVE.top(w,fresh)}catch(_){return}
+    if(seq!==topSeq||!document.getElementById('wTop')) return;
+    if(!T.rows.length){$('wTop').innerHTML='';return}
+    $('wTop').innerHTML=`<div class="shop top"><div class="sh"><b>Top burners</b> · ${LIVE.cluster} test · ${T.players} ${T.players===1?'player':'players'}</div>`+
+      T.rows.map((r,i)=>`<div class="tr${r.you?' you':''}"><span><b class="rk">${i+1}</b><span>${short(r.wallet)}${r.you?' · you':''}</span></span><span class="sh">${fmt(r.burned)}<span class="coin"></span></span></div>`).join('')+
+      (T.you&&T.you.rank>T.rows.length?`<p class="note">You are ${T.you.rank} of ${T.players}, with ${fmt(T.you.burned)} Gold burned.</p>`:!T.you&&w?'<p class="note">This wallet has burned no Gold yet. One coin puts it on the board.</p>':'')+'</div>';
+  }
   async function refreshShop(){
     if(!LIVE||!ui.wallet) return;
     try{shop=await LIVE.shop(ui.wallet)}
@@ -4011,12 +4024,12 @@ function walletUi(){
       const cnt={};for(const h of list)if(h.addr!==null||h.slot!==HOUSE||n===list.length)cnt[HD.cls[h.slot]]=(cnt[HD.cls[h.slot]]||0)+1;
       msg(n+' heroes: '+[...order].filter(c=>cnt[c]).map(c=>cnt[c]+' '+CLS_NAME[c]).join(', ')+'. Warrior #1816 is free; your own heroes need a hero slot from the Gold shop.'+src);
     }
-    restore();showGrid();showSel();await refreshShop();
+    restore();showGrid();showSel();await refreshShop();showTop();
   }
   async function act(fn,done){
     if(busy) return; busy=true;showSel();showShop();msg('Waiting for your wallet…');
     try{await fn();msg(done);uiSfx('gold')}catch(e){msg(e.message||'That did not go through.')}
-    busy=false;await refreshShop();
+    busy=false;await refreshShop();showTop(true);
   }
   $('wLoad').onclick=load;inp.addEventListener('keydown',e=>{if(e.key==='Enter')load()});
   if(LIVE&&document.getElementById('wConn')) $('wConn').onclick=async()=>{
@@ -4027,7 +4040,7 @@ function walletUi(){
     for(const x of $('wGrid').children)x.classList.toggle('on',x===b);showSel()});
   $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const w=b.dataset.w;
     if(w==='slot')act(()=>LIVE.buy('slot'),'Hero slot bought.');else if(w==='towers')act(()=>LIVE.buy('towers'),FAVOUR.many+' bought.');else act(()=>LIVE.buy(+w),LIVE.TRACKS[+w].name+' upgraded.')});
-  withHouse();if(!inp.value)restore();showGrid();showSel(); if(inp.value) load();
+  withHouse();if(!inp.value)restore();showGrid();showSel(); if(inp.value) load(); else showTop();
 }
 function hudArt(){                                  // pixel icons for ore, timber and supply, used in the bar, the costs and the cards
   const r=document.documentElement.style; r.setProperty('--px-ore',`url(${pixURL('ore')})`); r.setProperty('--px-timber',`url(${pixURL('timber')})`);

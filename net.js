@@ -199,8 +199,40 @@ function buy(what,packs){
   }
   return send(ixs);
 }
+/* ---- top burners ----
+   Every player's record holds the Gold that wallet has burned, but not the wallet's address: the record's own address is made
+   from it and cannot be turned back. So the wallet is read from the record's first transaction (whoever paid for it), and then
+   proved: the record's address is made again from that wallet and must come out the same. A proven pair never changes, so it is
+   kept on the device and asked for only once. */
+const PLAYER_KIND='cdde7007a59bceda';   // the first eight bytes of every player2 record
+let topAt=0, topKeep=null;
+async function top(wallet,fresh){
+  if(!fresh&&topKeep&&Date.now()-topAt<60000&&topKeep.wallet===(wallet||'')) return topKeep;
+  const W=await web3(), PK=W.PublicKey, P=new PK(C.program), hex=d=>[...d.subarray(0,8)].map(b=>b.toString(16).padStart(2,'0')).join('');
+  const pdaOf=w=>PK.findProgramAddressSync([enc.encode('player2'),new PK(w).toBytes()],P)[0].toBase58();
+  const all=await rpc(C.shopRpc,'getProgramAccounts',[C.program,{encoding:'base64',commitment:'confirmed',filters:[{dataSize:64}]}]);
+  const recs=all.map(a=>({key:a.pubkey,d:bytes(a.account.data[0])})).filter(r=>r.d.length===64&&hex(r.d)===PLAYER_KIND)
+    .map(r=>({key:r.key,burned:u64(r.d,56)/GOLD})).filter(r=>r.burned>0).sort((a,b)=>b.burned-a.burned||(a.key<b.key?-1:1));
+  let known={}; try{known=JSON.parse(localStorage.getItem('ddwc.owners')||'{}')||{}}catch(_){known={}}
+  let mine=''; if(wallet) try{mine=pdaOf(wallet);known[mine]=wallet}catch(_){mine=''}
+  const rows=recs.slice(0,10);
+  for(const r of rows){
+    if(typeof known[r.key]==='string'){r.wallet=known[r.key];continue}
+    try{
+      const sg=await rpc(C.shopRpc,'getSignaturesForAddress',[r.key,{limit:1000,commitment:'confirmed'}]);
+      if(!sg.length||sg.length>=1000) continue;                      // too long a history to find its start in one request: left unnamed
+      const tx=await rpc(C.shopRpc,'getTransaction',[sg[sg.length-1].signature,{encoding:'json',commitment:'confirmed',maxSupportedTransactionVersion:0}]);
+      const m=tx&&tx.transaction&&tx.transaction.message, n=m&&m.header?m.header.numRequiredSignatures:0;
+      for(const k of (m?m.accountKeys:[]).slice(0,n)) if(pdaOf(k)===r.key){r.wallet=known[r.key]=k;break}
+    }catch(_){}
+  }
+  try{localStorage.setItem('ddwc.owners',JSON.stringify(known))}catch(_){}
+  const at=mine?recs.findIndex(r=>r.key===mine):-1;
+  topAt=Date.now();
+  return topKeep={wallet:wallet||'',players:recs.length,rows:rows.map(r=>({wallet:r.wallet||null,burned:r.burned,you:r.key===mine})),you:at<0?null:{rank:at+1,burned:recs[at].burned}};
+}
 async function addresses(){const m=await slots(),out=[];for(const [k,v] of m)out[v]=k;return out}
-const L=window.DDWC_LIVE={cluster:C.cluster,address:null,addresses,hasWallet:()=>!!provider(),connect,heroes,shop,buy,
+const L=window.DDWC_LIVE={cluster:C.cluster,address:null,addresses,hasWallet:()=>!!provider(),connect,heroes,shop,buy,top,
   TRACKS:[{name:'Combat',note:'+5% damage per level'},{name:'Vitality',note:'+5% troop health per level'},
           {name:'Fortune',note:'Goblins carry 1 more per level'},{name:'Luck',note:'2% per level to fell an ordinary troop in one strike'}]};
 })();
