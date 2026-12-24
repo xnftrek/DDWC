@@ -139,6 +139,12 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .menu button{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-height:62px;font-size:18px;font-weight:700}
 #ov .menu small{font-size:13px;font-weight:600;opacity:.8}
 #ov .big{border:8px solid transparent;border-radius:0;border-image:url(dd/tan.png) 10 fill/8px stretch;background:none;color:#3a2410;image-rendering:pixelated}
+#ov .menu .dchips{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:2px 8px}#ov .menu .dchips i{font-style:normal;font-size:12px;line-height:1.5;font-weight:700;padding:0 8px;border-radius:9px;background:#3a2410;color:#ffe9a0}
+#ov .dname{margin:4px 0 2px;text-align:center;font-size:20px;line-height:1.25;color:#ffd257}
+#ov .dheros{display:flex;justify-content:center;gap:8px;margin:8px 0}
+#ov .dtwo{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}#ov .dtwo>div{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 6px;background:#0005;border:1px solid var(--line);border-radius:8px;text-align:center;font-size:13px;line-height:1.35;color:var(--dim)}
+#ov .dtwo b{font-size:17px;color:#ffd257}#ov .dtwo button{min-height:44px;width:100%;margin:auto 0 0;font-size:14px;font-weight:700}
+#ov .dhist{margin:0 0 8px;padding:0;list-style:none;font-size:13px}#ov .dhist li{display:grid;grid-template-columns:52px 1fr auto;gap:8px;margin:0;padding:5px 4px;border-bottom:1px solid #fff1;text-align:left}#ov .dhist li b{color:#ffd257;text-align:right}#ov .dhist li small{display:block;color:var(--dim)}
 #ov .leadln{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin:12px 0 0;padding:4px 10px;background:#0004;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px}
 #ov .leadln .tile{width:36px;height:36px;border-width:1px}
 #ov .prog{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--dim)}#ov .prog b{color:var(--ore)}
@@ -565,6 +571,10 @@ const MAPS={wildwood:{name:'Wildwood',note:'Open ground and scattered woods. Bas
 // after each wave is beaten; size(n): troops in wave n; hp: extra health per wave.
 const TD_LEVEL={easy:{waves:10,first:75,gap:30,size:n=>2+n,hp:0.07},normal:{waves:15,first:75,gap:25,size:n=>3+Math.round(n*1.4),hp:0.09},
                 hard:{waves:20,first:75,gap:25,size:n=>3+Math.round(n*1.6),hp:0.12}};
+// the waves of the match at hand: its difficulty's, or its own (the daily's, kept in the match as plain numbers)
+const tdLevel=D=>D.rules?{...D.rules,size:n=>D.rules.base+Math.round(n*D.rules.per)}:TD_LEVEL[D.level];
+// waves beaten so far; when they come by the clock, those before the oldest one still on the road
+const tdHeld=D=>{if(!tdLevel(D).every) return Math.max(0,D.wave-1); let n=D.queue.length?D.wave-1:D.wave; for(const u of G.ents) if(u.wave&&!u.dead) n=Math.min(n,u.wave-1); return n};
 const TD_TOWER={dmg:14,range:190,cd:1.1};    // a tower's bow in tower defence, where towers are all you have
 const BOUNTY={worker:[5,3],warrior:[8,6],marksman:[8,6],mage:[10,8],hero_warrior:[50,40],hero_marksman:[50,40],hero_mage:[50,40],hero_merchant:[50,40]};   // [ore, timber] paid for each enemy killed
 const TD_GATE={tx:62,ty:6};
@@ -607,7 +617,7 @@ function newGame(seed,level,map,size,maxTier,rules){
   }
   if(tour) tourMap(tour);
   {const a=G.ents.find(e=>e.type==='keep'&&e.owner===0); G.ai.guess={x:a.x,y:a.y}}   // the map is mirrored, so the AI expects you opposite it, as a player would
-  if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;const tl=TD_LEVEL[level]?level:'easy';G.td={level:tl,wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[tl].first};G.freeTowers=rules&&rules.freeTowers|0}
+  if(MAPS[map].td){const P=G.players[0];P.ore=400;P.timber=300;const tl=TD_LEVEL[level]?level:'easy';G.td={level:tl,wave:0,queue:[],spawnT:0,t:0,next:TD_LEVEL[tl].first};if(rules&&rules.td){G.td.rules=rules.td;G.td.next=rules.td.first}G.freeTowers=rules&&rules.freeTowers|0}
   for(const owner of [0,1]){
     const k=G.ents.find(e=>e.type==='keep'&&e.owner===owner); if(!k) continue;            // tower defence: the red side has no Keep
     const n0=G.td?5:1;                              // a skirmish starts with a single goblin
@@ -1274,14 +1284,15 @@ function tick(dt){
   if(G.td) tdTick(dt);
   else if(G.cards) pgTick(dt);
   else if(G.wb) wbTick(dt);
-  else{G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}}
+  else{G.ai.t-=dt; if(G.ai.t<=0){G.ai.t=1;aiTick()}
+    if(G.daily&&G.daily.clock&&G.time>=G.daily.clock-1e-6){G.over={winner:1,how:'clock'};hooks.onEvent('over',G.over)}}      // a daily battle against the clock
 }
 
 /* Tower defence director: sends each wave's troops out of the gate one by one and keeps them marching on your Keep. Once a
    wave is beaten, a building break counts down to the next (D.next; null while a wave is out). The match is won when the
    last wave is beaten. Troops in later waves have more health and Forge upgrades. */
 function tdTick(dt){
-  const D=G.td, L=TD_LEVEL[D.level], k=G.ents.find(e=>e.type==='keep'&&e.owner===0); if(!k) return;
+  const D=G.td, L=tdLevel(D), k=G.ents.find(e=>e.type==='keep'&&e.owner===0); if(!k) return;
   if(D.queue.length){
     D.spawnT-=dt;
     if(D.spawnT<=0){
@@ -1289,6 +1300,7 @@ function tdTick(dt){
       const u=spawnUnit(D.queue.shift(),1,(TD_GATE.tx-0.5)*T,(TD_GATE.ty+0.5)*T+(G.rand()-.5)*T*1.6);
       u.maxHp=Math.round(u.maxHp*(1+L.hp*(D.wave-1))*(UNIT[u.type].hero?TD_HERO_HP:1));u.hp=u.maxHp;
       u.order={t:'amove',x:k.x,y:k.y};goTo(u,k.x,k.y);
+      if(L.every){u.wave=D.wave; if(!D.queue.length&&D.wave<L.waves) D.next=G.time+L.every}      // waves by the clock: the next one does not wait for this one to be beaten
     }
   }else if(D.next==null){                         // a wave is out: when it is beaten, start the break, or win after the last
     if(!G.ents.some(e=>e.owner===1)){if(D.wave>=L.waves){G.over={winner:0};hooks.onEvent('over',G.over);return} D.next=G.time+L.gap;hooks.onEvent('break',{n:D.wave})}
@@ -1305,7 +1317,7 @@ function tdTick(dt){
 }
 // Call the next wave now, for a bonus of ore for the time saved. Returns the bonus, or -1 if a wave is still coming out.
 function sendWave(){
-  const D=G.td; if(!D||D.next==null||D.wave>=TD_LEVEL[D.level].waves) return -1;   // only during a break
+  const D=G.td; if(!D||D.next==null||D.wave>=tdLevel(D).waves) return -1;   // only during a break
   const bonus=Math.max(0,Math.round((D.next-G.time)*1.5)); G.players[0].ore+=bonus; D.next=G.time; return bonus;
 }
 
@@ -1348,7 +1360,7 @@ function wbSpot(x,y,maxR,w,h){
 }
 // band: {heroes:[{slot,num,cls,play}], escorts:{warrior,marksman,mage}}
 function wbNewGame(id,band,seed,shop){
-  const M=WB_MISSIONS.find(m=>m.id===id)||WB_MISSIONS[0];
+  const M=typeof id==='object'?id:WB_MISSIONS.find(m=>m.id===id)||WB_MISSIONS[0];      // a row of its own: the daily's
   newGame(seed!=null?seed:M.seed,'normal',M.map,M.size);
   const pk=G.ents.find(e=>e.type==='keep'&&e.owner===0), ek=G.ents.find(e=>e.type==='keep'&&e.owner===1);
   const start={x:pk.x,y:pk.y};
@@ -1495,14 +1507,15 @@ function reviveHero(h,share,x,y){
    A lost match goes on from the moment it was lost, with the player back on his feet. All sizes are in WIND. G.winds counts
    those taken in this match (there from the first one on). What it costs is counted in favours, and doubles: windCost. */
 const WIND={most:5,                                        // at most this many in one match, or in one unbroken run of the Climb: 1, 2, 4, 8, 16
-  base:{hp:0.6,share:0.25,min:4,max:18,goblins:8,purse:[900,400],near:16,rest:2},   // the Keep's health; defenders, as a share of the army limit; goblins and stores made up to these; red's troops within so many tiles are swept away; and its next attack waits this many of its usual pauses
+  base:{hp:0.6,share:0.25,min:4,max:18,goblins:8,purse:[900,400],near:16,rest:2,clock:90},   // the Keep's health; defenders, as a share of the army limit; goblins and stores made up to these; red's troops within so many tiles are swept away; and its next attack waits this many of its usual pauses; clock: seconds more, when it was the daily's clock that ran out
   td:{hp:0.6,wait:12},                                     // the Keep's health; seconds before the lost wave comes again
   cards:{hp:0.5,time:45,rally:6},                          // health of the Keep, or of the building given back; at least this long is left to play; Rally in hand
   wb:{hp:0.6,escorts:2,far:10}};                           // heroes' health; fallen escorts who come back with them; tiles away from where the last hero fell
 const windCost=n=>2**n;
 function secondWind(){
-  const o=G.over, m=favourMode(), W=WIND[m], F=FELL.get(G); if(!o||o.winner!==1||m!=='cards'&&!F) return false;
+  const o=G.over, m=favourMode(), W=WIND[m], F=FELL.get(G); if(!o||o.winner!==1||m!=='cards'&&o.how!=='clock'&&!F) return false;
   G.over=null;
+  if(o.how==='clock'){G.daily.clock+=W.clock; G.winds=(G.winds||0)+1; hooks.onEvent('wind',{mode:'clock',n:G.winds}); return true}
   const keep=()=>{const k=placeBuilding('keep',0,F.tx,F.ty,true); k.hp=Math.round(k.maxHp*W.hp); return k};
   const spawnBy=(type,k,i)=>{const f=nearestFree(((k.x/T)|0)+(i%4)-1,k.ty+k.h+((i/4)|0)), c=f&&tileC(idx(f.tx,f.ty)); return c?spawnUnit(type,0,c.x,c.y):null};
   if(m==='base'){
@@ -3575,11 +3588,11 @@ function hud(){
   const P=G.players[0];
   $('rOre').textContent=Math.floor(P.ore);$('rTim').textContent=Math.floor(P.timber);
   const used=supplyUsed(0),cap=supplyCap(0);$('rSup').textContent=used+'/'+cap;$('pSup').classList.toggle('full',used>=cap);
-  const s=Math.floor(G.time);$('rTime').textContent=((s/60)|0)+':'+String(s%60).padStart(2,'0');
+  const ck=G.daily&&G.daily.clock||0, s=ck?Math.max(0,Math.ceil(ck-G.time)):Math.floor(G.time);$('rTime').textContent=((s/60)|0)+':'+String(s%60).padStart(2,'0');$('rTime').classList.toggle('hot',!!ck&&s<=60);      // against the clock it counts down
   let idle=0,army=0;for(const e of G.ents)if(e.kind==='unit'&&e.owner===0){if(e.type==='worker'){if(e.order.t==='idle')idle++}else army++}
   $('nIdle').textContent=idle;$('nArmy').textContent=army;
   document.body.classList.toggle('wb',!!G.wb); {const t=G.wb?'Select all':'Army'; if($('tArmy').textContent!==t) $('tArmy').textContent=t} wbHud();
-  if(G.td){const D=G.td,L=TD_LEVEL[D.level],left=D.next==null?0:Math.max(0,Math.ceil(D.next-G.time));
+  if(G.td){const D=G.td,L=tdLevel(D),left=D.next==null?0:Math.max(0,Math.ceil(D.next-G.time));
     $('bWave').style.display='';$('nWave').textContent=D.wave+'/'+L.waves;
     $('tWave').textContent=D.next==null?(D.queue.length?'Coming':'Fighting'):'Next '+((left/60)|0)+':'+String(left%60).padStart(2,'0')+' · Send'}
   else $('bWave').style.display='none';
@@ -3806,10 +3819,10 @@ function leaderLine(){
 }
 // everything won so far in one block, counted from the tables; nothing until there is something to show
 function progressHtml(){
-  const c=campLoad(), l=ladderLoad(), w=wbLoad(), lw=LADDER.filter(L=>l.won.includes(L.id)).length;
-  if(!(c.won.length+c.bonus.length+lw+w.won.length+l.found.length+l.climb)) return '';
+  const c=campLoad(), l=ladderLoad(), w=wbLoad(), lw=LADDER.filter(L=>l.won.includes(L.id)).length, d=dailyStreak();
+  if(!(d+c.won.length+c.bonus.length+lw+w.won.length+l.found.length+l.climb)) return '';
   const it=(n,v)=>`<span>${n} <b>${v}</b></span>`;
-  return `<div class="prog" id="prog">${it('Campaign',c.won.length+'/'+CAMPAIGN.length)}${it('Gauntlet',lw+'/'+LADDER.length)}${it('Warband',w.won.length+'/'+WB_MISSIONS.length)}${it('Secrets',l.found.length+'/'+SECRETS.length)}${l.climb?it('Climb','floor '+l.climb+climbRunText(l)):''}</div>`;
+  return `<div class="prog" id="prog">${it('Campaign',c.won.length+'/'+CAMPAIGN.length)}${it('Gauntlet',lw+'/'+LADDER.length)}${it('Warband',w.won.length+'/'+WB_MISSIONS.length)}${it('Secrets',l.found.length+'/'+SECRETS.length)}${l.climb?it('Climb','floor '+l.climb+climbRunText(l)):''}${d?it('Daily',countOf(d,'day')+' in a row'):''}</div>`;
 }
 // how much Gold all players have burned: walletUi's number, when it has one
 function burnLine(){const v=ui.shopTotal, el=$('burn'); if(!el||el.dataset.v===String(v)) return; el.dataset.v=String(v);
@@ -3822,6 +3835,7 @@ function menuPage(){
   ${sv?`<div class="resume"><button class="go" id="rGo">Resume<small>${saveEsc(sv.label)}</small></button><button class="reset" id="rDrop">Discard</button></div>`:''}
   <div class="menu">
     <button class="go" id="cOpen">${cp.won.length?'Continue campaign':'Campaign'}<small>${cp.won.length?cp.won.length+' of '+CAMPAIGN.length+' won · next: '+cn+' · '+CAMPAIGN[cn-1].name:numWord(CAMPAIGN.length)+' levels in '+numWord(CHAPTERS.length).toLowerCase()+' chapters'}</small></button>
+    ${dailyButton()}
     <button class="big" id="mFree">Free play<small>Every mode, open from the start: skirmish, tower defence, ${PG_NAME} (${LADDER.length} levels) and ${WB_NAME} (${WB_MISSIONS.length} missions)</small></button>
     ${HD?`<button class="big" id="mHeroes">Heroes &amp; shop<small>Your leader${LIVE?' and the Gold shop':''}</small></button>`:''}
     <button class="big" id="mHelp">Help<small>How to play</small></button>
@@ -3835,7 +3849,7 @@ function menuPage(){
    const c=getComputedStyle(p),f=parseFloat,vv=window.visualViewport,d=$('diag'),o=$('ov').getBoundingClientRect();
    if(d)d.textContent=`screen ${screen.width}x${screen.height} · inner ${innerWidth}x${innerHeight} · doc ${document.documentElement.clientWidth}x${document.documentElement.clientHeight} · vv ${vv?Math.round(vv.width)+'x'+Math.round(vv.height)+'@'+Math.round(vv.offsetTop):'-'} · ov ${Math.round(o.top)}-${Math.round(o.bottom)} · safe ${f(c.paddingTop)}/${f(c.paddingRight)}/${f(c.paddingBottom)}/${f(c.paddingLeft)} · ${navigator.standalone?'app':'browser'}`;p.remove()}
   burnLine();
-  $('cOpen').onclick=levelSelect; $('mFree').onclick=freePlay; $('mHelp').onclick=helpPage;
+  $('cOpen').onclick=levelSelect; $('mDaily').onclick=dailyPage; $('mFree').onclick=freePlay; $('mHelp').onclick=helpPage;
   if(HD){$('mHeroes').onclick=heroesPage; $('mLeader').onclick=heroesPage}
   if(sv){$('rGo').onclick=saveResume;
     $('rDrop').onclick=()=>{const b=$('rDrop');if(!b.dataset.sure){b.dataset.sure=1;b.textContent='Tap again to discard';return} saveClear();menuPage()}}
@@ -3860,6 +3874,7 @@ function helpPage(){
   <h3 class="cz" style="margin:12px 0 6px">Skirmish, campaign and tower defence</h3>${once(helpRts())}
   <h3 class="cz" style="margin:12px 0 6px">${PG_NAME}</h3>${once(helpPg())}
   <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${once(helpWb())}
+  <h3 class="cz" style="margin:12px 0 6px">The daily</h3>${helpDaily()}
   <h3 class="cz" style="margin:12px 0 6px">Saving</h3><ul>${HELP_SAVE.replace('<b>Saving:</b> the','The')}</ul>
   <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects (on open ground it lets go), right-click orders and sets the rally point, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
@@ -4071,9 +4086,10 @@ function bindHud(){
     if(type==='death') hearDeath(e); else if(type==='card') hearCard(e);
     else if(type==='trained'&&e.owner===0){if(UNIT[e.type].hero)uiSfx('heroin');else sfx(UNIT[e.type].worker?'mutter':'trained',e.x,e.y)}
     if(type==='over'){saveClear();windNote(e)}     // a finished match is not resumed, unless a second wind takes it up
-    if(type==='wind') toast(e.mode==='td'?'The wave comes again. Your Keep stands':e.mode==='wb'?'Your band stands again':e.mode==='cards'?'Back in the fight':'Your Keep stands again');
+    if(type==='wind') toast(e.mode==='clock'?WIND.base.clock+' seconds more':e.mode==='td'?'The wave comes again. Your Keep stands':e.mode==='wb'?'Your band stands again':e.mode==='cards'?'Back in the fight':'Your Keep stands again');
     if(type==='built'&&G.td&&ui.towerFree>(G.freeTowers|0)){if(ui.towerSpent)ui.towerSpent(ui.towerFree-(G.freeTowers|0));ui.towerFree=G.freeTowers|0}   // a bought supply tower was placed: count it as used
     if(type==='over'&&G.cards) pgEndCard(e)
+    else if(type==='over'&&G.daily){ui.wbAim=null;hearEnd(e.winner===0,e.how);dailyEnd(e)}
     else if(type==='over'&&G.wb){ui.wbAim=null;hearEnd(e.winner===0,e.how);wbEnd(e)}
     else if(type==='wb') wbToast(e);
     else if(type==='favour'){toast(e.mode==='base'?'A favour repaid: '+e.n+' troops at your Keep':e.mode==='cards'?'A new hand':e.n?'Your hero stands again':'Your hero is whole again');uiSfx('freed')}
@@ -4084,7 +4100,7 @@ function bindHud(){
     else if(type==='death'&&G.cards&&e.pg==='post'){}
     else if(type==='over'&&ui.camp){hearEnd(e.winner===0);campEnd(e)}
     else if(type==='over'){const won=e.winner===0;hearEnd(won);
-      showResult(e,G.td?'Tower defence':'Skirmish',G.td?(won?'You held all '+TD_LEVEL[G.td.level].waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+TD_LEVEL[G.td.level].waves+'.'):won?'The red Keep has fallen.':'Your Keep has fallen.',
+      showResult(e,G.td?'Tower defence':'Skirmish',G.td?(won?'You held all '+tdLevel(G.td).waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+tdLevel(G.td).waves+'.'):won?'The red Keep has fallen.':'Your Keep has fallen.',
         `<button class="go" id="go">${won?'Play again':'Try again'}</button><button class="go" id="go2">Main menu</button>`);
       $('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()};$('go2').onclick=mainMenu}
     else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('built',e.x,e.y)}
@@ -4288,6 +4304,7 @@ function pgEndCard(e){
     extra:(mine?'Red':'You')+' lost the first building in extra time.',held:'Level on buildings at '+mmss(len)+', and red has held.',
     health:W<0?'Level on buildings and on their health at '+mmss(end)+'.':'Level on buildings; '+(mine?'yours':'red’s')+' had more health left at '+mmss(end)+'.'}[e.how]||'';
   const again=`<button class="go" id="go">${mine?'Play again':'Try again'}</button>`;
+  if(G.daily){hearEnd(mine,e.how);dailyEnd(e,how);return}
   const lad=ui.pgLadder&&ui.pgLadder.id!=null?ui.pgLadder.id:null;
   if(lad!=null){                                         // a ladder level: record it, announce what was found, offer the next
     const found=ladderEnd(e); hearEnd(mine,e.how,found); const def=ladderDef(lad), next=def.climb?(mine?climbId(def.climb+1):null):mine&&typeof lad==='number'&&lad<LADDER.length?lad+1:null;
@@ -4846,6 +4863,79 @@ function deckPage(spec){
       ui.started=true;hideCard()})};
   if(!fixed) pgDeckBind();
 }
+/* ---------- The daily challenge: the fight (part of 9) ----------
+   One fight a day, the same for everyone, made from the UTC date alone: dailyPlan(day) gives the same plan on any machine, with
+   no connection. A day is a whole number, days since 1 January 1970 in UTC.
+   DAILY holds one row per kind of day, and the kinds take turns in the table's order. Deleting a row takes that kind out (and
+   changes which kind falls on which day, past days too).
+   A row: id; what: the kind in a player's words; mins: its length, measured; goal and score: what to do and what counts, for the
+   card; make(R,q,day): everything else about the day. R is the day's own generator; q counts this kind's turns, so that maps,
+   boards and twists come round one after another instead of by chance:
+     name, tale, twist (one or two lines), hero (a slot: the day's hero, one of the collection), and the match itself.
+   Everyone fights with the same things: the day's hero, band and deck, no shop upgrades, no bonus for a hero in play.
+   In the match, G.daily = {day, id, try, practice, clock} says which day it belongs to, whatever the date is when it ends. */
+const DAY_MS=864e5, dayNow=()=>Math.floor(Date.now()/DAY_MS), dayDate=d=>new Date(d*DAY_MS);
+const dayText=d=>dayDate(d).getUTCDate()+' '+['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][dayDate(d).getUTCMonth()];
+const dayRng=(d,salt)=>{const r=rng((Math.imul(d,48271)^(salt*7919))>>>0); r();r(); return r};      // the first draws of near seeds are alike
+const pickOf=(R,a)=>a[Math.floor(R()*a.length)], turnOf=(q,a)=>a[q%a.length];
+// a hero of the collection, of one of these classes
+const dayHero=(R,cls)=>{const c=pickOf(R,cls), all=[]; for(let i=0;HD&&i<HD.num.length;i++) if(HD.cls[i]===c) all.push(i); return all.length?pickOf(R,all):1816};
+const DAY_PLACE={wildwood:['The Fox’s Glade','Hollow Oak','The Charcoal Burners’ Wood','Badger Hill','The Green Mile'],divide:['The Old Wall','Three Passes','The Border Post','Gallows Pass','The Smugglers’ Way'],
+  crags:['The Broken Teeth','Eagle Rock','The Goat Path','Stonefall','The Whistling Crags'],road:['The Salt Road','The Pilgrims’ Road','The King’s Mile','Cartwright’s Bend','The Long Hill']};
+const DAY_WHEN=['at First Light','before the Rain','after the Rain','at Dusk','in the Wind','under a Red Moon','on Market Day','when the Bells Rang','in the First Frost','at Noon'], dayWhen=d=>turnOf(d+Math.floor(d/20),DAY_WHEN);
+const DAY_BOARD=[[{},['The Miller’s Crossing','Two Bridges','The Old Causeway','The Toll Gate']],[{board:'ford'},['The Ford','Heron Water','The Shallows']],[{board:'three'},['Three Bridges','The Weavers’ Bridges']],[{oneBridge:0},['The Broken Bridge','The Last Bridge']]];
+const DAY_TWIST=[[{night:true},'at Night'],[{fog:true},'in the Fog'],[{quick:true},'in a Hurry'],[{hand:3},'with Empty Pockets'],[{relic:true},'and the Singing Stone'],[{beast:1},'and the Beast'],[{knit:[4,4]},'where Walls Mend'],[{crumble:true},'where Walls Crumble']];
+const DAY_DECKS=[{warrior:2,marksman:2,mage:1,goblins:1,post:1},{warrior:2,marksman:2,goblins:1,fire:1,mend:1},{marksman:2,mage:2,warrior:2,frost:1},{goblins:2,warrior:2,mage:1,marksman:1,fire:1}];
+const DAILY=[
+  {id:'gauntlet',what:PG_NAME,mins:3,goal:'Have more buildings standing than red when time is up, or fell its Keep.',score:'Buildings standing, yours against red’s; a Keep that falls takes the rest with it. Then the time.',
+    make(R,q){const b=turnOf(q,DAY_BOARD), t=turnOf(q*3+Math.floor(q/8),DAY_TWIST), red=turnOf(q*2+Math.floor(q/7),CLIMB_DECKS);
+      return {name:turnOf(Math.floor(q/4),b[1])+' '+t[1],hero:dayHero(R,['W','K','M']),deck:pickOf(R,DAY_DECKS),opp:'normal',rules:{...b[0],...t[0],tough:[0.7,0.5],deck:[null,{heroes:1,plain:red[1]}]},tale:red[0]}}},
+  {id:'sprint',what:'A battle against the clock',mins:6,goal:'Fell the red Keep before eight minutes are up.',score:'The time you need. If the Keep still stands, how much of it is gone.',
+    make(R,q,day){const map=turnOf(q,['wildwood','divide','crags']), first=150+30*Math.floor(R()*3), guard=5+Math.floor(R()*4), wave=4+Math.floor(R()*3);
+      return {name:turnOf(Math.floor(q/3),DAY_PLACE[map])+' '+dayWhen(day),hero:dayHero(R,['W','K','M']),map,size:'small',clock:480,start:{goblins:6,purse:[450,300]},
+        rules:{cap:40,lead:'open',tour:{no:{},ore:1.5,wood:map==='crags'?4:0,red:{first,wave,grow:2,most:12,rest:75,guard,guardUp:1,camp:[guard-2,2],goblins:3,workers:7,gap:14}}},
+        tale:'Red comes out at about '+mmss(first)+', '+numWord(wave).toLowerCase()+' strong.'}}},
+  {id:'band',what:WB_NAME,mins:3,goal:'Clear the way and fell the red Keep.',score:'Heroes still standing. Then the time.',
+    make(R,q,day){const map=turnOf(q+1,['wildwood','divide','crags']), hs=['W','K','M'].map(c=>dayHero(R,[c])), site=['shrine','prisoners','chest'].filter(()=>R()<0.7), name=turnOf(Math.floor(q/3)+2,DAY_PLACE[map])+' '+dayWhen(day);
+      const e=pickOf(R,[{warrior:3,marksman:2,mage:0},{warrior:2,marksman:1,mage:2},{warrior:4,marksman:1,mage:0},{warrior:1,marksman:4,mage:0}]);
+      return {name,hero:hs[0],heroes:hs,escorts:e,mission:{id:'daily',name,map,size:'large',seed:0,heroes:3,budget:0,camps:6,troops:4,towers:1+Math.floor(R()*2),goal:8,up:1,sites:site.length?site:['shrine']},tale:'Three heroes who have never met, and '+numWord(e.warrior+e.marksman+e.mage).toLowerCase()+' who follow them.'}}},
+  {id:'purse',what:'Tower defence, one purse',mins:7,goal:'Hold the road with towers. Nothing to mine or chop: there is your purse, and what each kill pays.',score:'Waves held. Then the time: call a wave early to save some.',
+    make(R,q,day){const waves=10, base=1+Math.floor(R()*2), per=0.8+0.1*Math.floor(R()*3), purse=[800+50*Math.floor(R()*3),600+25*Math.floor(R()*3)];
+      return {name:turnOf(q,DAY_PLACE.road)+' '+dayWhen(day),hero:null,map:'road',purse,td:{waves,first:40,every:28,gap:0,base,per,hp:0.06},tale:'Ten waves, half a minute apart. They will not wait for each other.'}}}
+];
+// which row a day has: the kinds take turns in the table's order, so the same kind comes back only when all the others have been
+const dailyKind=day=>((day%DAILY.length)+DAILY.length)%DAILY.length;
+const dailyPlans=new Map();
+function dailyPlan(day){
+  if(!dailyPlans.has(day)){const K=DAILY[dailyKind(day)], P=K.make(dayRng(day,3),Math.floor(day/DAILY.length),day); P.day=day; P.id=K.id; P.K=K; P.seed=(day*7919+101)%1000003; if(P.mission) P.mission.seed=P.seed; dailyPlans.set(day,P)}
+  return dailyPlans.get(day);
+}
+// the match itself, for a day: the same state every time. o: {try, practice, towers}
+const dayCard=s=>({slot:s,num:HD?HD.num[s]:s,cls:HD?HD.cls[s]:'W',play:false});
+const dayDeck=P=>[{k:'hero',...dayCard(P.hero)},...Object.keys(P.deck).flatMap(k=>Array.from({length:P.deck[k]},()=>({k})))];      // eight cards; spells too, which pgDeckFrom leaves out
+function dailyNew(day,o){
+  const P=dailyPlan(day); o=o||{};
+  if(P.id==='gauntlet') pgNewGame(P.seed,[null,P.opp],[dayDeck(P),null],1,P.rules);
+  else if(P.id==='band') wbNewGame(P.mission,{heroes:P.heroes.map(dayCard),escorts:P.escorts},P.seed,null);
+  else if(P.id==='purse'){newGame(P.seed,'normal','road','medium',3,{td:P.td,freeTowers:o.towers|0});
+    const Q=G.players[0]; Q.ore=P.purse[0];Q.timber=P.purse[1];Q.leader=null;                     // one purse: no mines, and trees that give nothing
+    for(const m of G.ents) if(m.kind==='mine'){setOcc(m,0);G.byId.delete(m.id)} G.ents=G.ents.filter(e=>e.kind!=='mine'); G.treeAmt.fill(0); for(const u of G.ents) if(u.type==='worker'){u.order={t:'idle'};u.path=null}}
+  else{newGame(P.seed,'normal',P.map,P.size,1,P.rules); const Q=G.players[0], k=G.ents.find(e=>e.type==='keep'&&e.owner===0); Q.leader=dayCard(P.hero); Q.ore=P.start.purse[0];Q.timber=P.start.purse[1];
+    for(let i=1;i<P.start.goblins;i++){const f=freeSpotNear(k,i), u=spawnUnit('worker',0,f.x,f.y); if(i%3===2) gatherTimberNear(u); else gatherOre(u)}}
+  G.daily={day,id:P.id,try:o.try||0,practice:!!o.practice,...(P.clock?{clock:P.clock}:null)};
+  return P;
+}
+/* A result: {won, m, t, w, f, n}: won; m, the kind's own number (the more the better); t, the match time; w second winds and
+   f favours used; n, which try of the day. dailyBetter orders two of them: without a second wind before with one, won before
+   lost, the higher number, then the time: the shorter of two wins, the longer of two defeats. */
+function dailyResult(){
+  const won=!!G.over&&G.over.winner===0, id=G.daily.id, k=G.ents.find(e=>e.type==='keep'&&e.owner===1);
+  const b=id==='gauntlet'?[0,1].map(s=>G.over&&G.over.how==='keep'&&(G.over.winner===0?1:0)===s?0:pgCount(s)):null;      // a fallen Keep takes its whole side with it
+  const m=b?(b[0]-b[1])*10+b[0]:id==='sprint'?(won?100:k?Math.min(99,Math.floor(100-100*k.hp/k.maxHp)):0):id==='purse'?(won?tdLevel(G.td).waves:tdHeld(G.td)):won?G.wb.band.filter(h=>G.byId.get(h.id)).length:G.wb.camps.filter(c=>c.cleared).length;
+  return {won,m,t:Math.floor(G.time*10+1e-6)/10,w:G.winds||0,f:favoursUsed(),n:G.daily.try,...(b?{b}:null)};
+}
+const dailyBetter=(a,b)=>!b||!!a&&((a.w?1:0)!==(b.w?1:0)?!a.w:a.won!==b.won?a.won:a.m!==b.m?a.m>b.m:a.won?a.t<b.t:a.t>b.t);
+
 /* ---------- The result card (part of 9) ----------
    One screen that reads as a picture on its own: the DDWC title, the outcome, what was played and where, the match's
    numbers from G.stats, the leader, and the game's address. A defeat gets a plainer card with the same numbers. "Share"
@@ -4868,7 +4958,7 @@ function resultHtml(e,name,note,found,line){
     where=LEVEL_NAME[C.side[1].level]+' opponent'+(tw.length?' · '+tw.map(k=>twistText(k,0,C.rules)).join(', '):'');
     tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood',held:'Red held'}[e.how]||'–','How it ended'),tile(pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings left · you – red'),
       tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
-  }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
+  }else if(G.td){const L=tdLevel(G.td), held=won?L.waves:tdHeld(G.td);
     where=MAPS[G.map].name+' · '+L.waves+' waves · '+LEVEL_NAME[G.td.level];
     tiles=[tile(t,'Match time'),tile(held+' of '+L.waves,'Waves held'),tile(s.towers[0],'Towers built'),tile(s.lost[1],'Enemy troops felled')];
   }else if(G.wb){const W=G.wb, alive=W.band.filter(h=>G.byId.get(h.id));
@@ -4879,6 +4969,7 @@ function resultHtml(e,name,note,found,line){
     where=MAPS[G.map].name+' · '+SIZES[G.size].name+' map · '+(G.tour?'Army limit '+G.cap:LEVEL_NAME[lv]+' enemy');
     tiles=[tile(t,'Match time'),tile(s.trained[0],'Troops trained'),tile(s.lost[0],'Troops lost'),tile(s.lost[1],'Enemy troops felled'),tile(s.bldLost[1],'Enemy buildings destroyed')];
   }
+  if(G.daily) where=dailyTitle(G.daily)+' · '+dailyPlan(G.daily.day).K.what;
   const gold=won&&typeof ui.shopTotal==='number'&&Number.isFinite(ui.shopTotal)?`<p class="rgold">Gold burned in DDWC so far: <b>${Math.round(ui.shopTotal).toLocaleString('en-US')}</b></p>`:'';
   const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards||G.wb?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
   return `<div class="result ${won?'win':'loss'}"><p class="rbrand cz">DDWC</p>
@@ -4898,8 +4989,9 @@ function shareArt(){
   const font=f=>document.fonts&&document.fonts.load?document.fonts.load(f,'DDWC 0123').catch(()=>{}):null;
   return SHARE.ready=Promise.all([...Object.entries(SHARE.art).map(([k,v])=>one(k,v)),font('800 40px Cinzel'),font('600 40px Cinzel')]);
 }
+const favoursUsed=()=>(G.favours||0)+(G.td?Math.max(0,(ui.favTowers|0)-(G.freeTowers|0)):0);      // supply towers placed count as well
 const countOf=(n,one,many)=>n+' '+(n===1?one:many||one+'s');
-// what the picture says: {out, brag, name, where, lead, time, nums:[[value,label]], marks, mine, all}
+// what the picture says: {out, brag, brag2 (a daily's score, under its date), name, where, lead, time, nums:[[value,label]], marks, mine, all}
 function shareFacts(){
   const {e}=ui.result, won=e.winner===0, s=G.stats||newStats(), time=mmss(G.time), felled=[s.lost[1],'Enemy troops felled'];
   const B=ui.tour!=null?BONUS[ui.tour]:null, bonus=B?'Campaign bonus · ':'';
@@ -4913,7 +5005,7 @@ function shareFacts(){
       nums=[left,['Floor '+p.climb,'Best so far'],felled]}
     else if(def){const num=typeof def.id==='number'; brag=num?'Level '+def.id+' of '+LADDER.length:'A secret level'; name=def.name; nums=[left,[p.found.length+' of '+SECRETS.length,'Secrets found'],felled]}
     else{brag=(won?'Won ':e.winner<0?'Drawn ':'Lost ')+pgCount(0)+' – '+pgCount(1); name='Quick match'; nums=[left,[G.cards.side[0].played,'Cards played'],felled]}
-  }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
+  }else if(G.td){const L=tdLevel(G.td), held=won?L.waves:tdHeld(G.td);
     brag=held+' of '+L.waves+' waves held'; name=B?B.name:'Tower defence'; where=bonus+(B?'Tower defence · ':'')+MAPS[G.map].name+' · '+LEVEL_NAME[G.td.level]; nums=[[s.towers[0],'Towers built'],felled];
   }else if(G.wb){const W=G.wb, M=wbDef(W.mission), up=W.band.filter(h=>G.byId.get(h.id)).length;
     brag='Mission '+M.id+' of '+WB_MISSIONS.length; name=M.name; where=bonus+WB_NAME; nums=[[up+' of '+W.band.length,'Heroes standing'],[W.camps.filter(c=>c.cleared&&!c.goal).length+' of '+(W.camps.length-1),'Camps cleared'],felled];
@@ -4922,10 +5014,12 @@ function shareFacts(){
     if(ui.camp&&ui.camp.kind==='level'){const L=CAMPAIGN[ui.camp.n-1]; brag='Level '+ui.camp.n+' of '+CAMPAIGN.length; name=L.name; where='Campaign · '+CHAPTERS[chapterOf(ui.camp.n)].name}
     else{const lv=Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===G.ai.L)||ui.level; brag=won?'Won in '+time:'Held out for '+time; name=MAPS[G.map].name+', '+SIZES[G.size].name.toLowerCase()+' map'; where='Skirmish · '+LEVEL_NAME[lv]+' enemy'}
   }
-  const fav=(G.favours||0)+(G.td?Math.max(0,(ui.favTowers|0)-(G.freeTowers|0)):0), mk=[];
+  let brag2='';
+  if(G.daily){const P=dailyPlan(G.daily.day); brag=dailyTitle(G.daily); brag2=dailyScore(P.id,dailyResult())+(G.daily.try===1&&!G.daily.practice&&!winds?' · first try':''); name=P.name; where=P.K.what}
+  const fav=favoursUsed(), mk=[];
   if(winds) mk.push(countOf(winds,'second wind')+inRun); if(fav) mk.push(countOf(fav,FAVOUR.name,FAVOUR.many));
   const gold=v=>typeof v==='number'&&Number.isFinite(v)?Math.floor(v):null, mine=gold(ui.shopMine), all=gold(ui.shopTotal), big=v=>v.toLocaleString('en-US');
-  return {out:e.winner<0?'Draw':won?'Victory':'Defeat',won,brag,name,where,lead:resultLead(),time,nums,marks:mk.length?'With '+mk.join(' and '):'',
+  return {out:e.winner<0?'Draw':won?'Victory':'Defeat',won,brag,brag2,name,where,lead:resultLead(),time,nums,marks:mk.length?'With '+mk.join(' and '):'',
     mine:mine>0?big(mine)+' Gold burned':'',all:all!=null?big(all)+' Gold burned by all players':''};
 }
 // the picture itself, 1080 by 1350, big things first; every line of text shrinks to its width rather than be cut
@@ -4947,8 +5041,9 @@ function shareDraw(F){
     q.globalCompositeOperation='saturation';q.globalAlpha=.7;q.fillStyle='#808080';q.fillRect(0,0,g.width,g.height); q.globalAlpha=1;q.globalCompositeOperation='source-atop';q.fillStyle='rgba(0,0,0,.15)';q.fillRect(0,0,g.width,g.height);
     q.globalCompositeOperation='destination-in';q.drawImage(im.banner,0,0); c.drawImage(g,mid-368,142,736,208)}}
   text(F.out,mid,246,82,480,{f:CZ,w:800,c:'#4a2c10',sh:'#ffe9a0',d:3});
-  text(F.brag,mid,462,112,900,{f:CZ,w:800,c:F.won?'#ffd257':'#efe2c4',sh:'#000a',d:6});
-  text(F.name,mid,536,54,900); text(F.where,mid,586,34,900,{w:500,c:'#d8c8a4'});
+  const big={f:CZ,w:800,c:F.won?'#ffd257':'#efe2c4',sh:'#000a',d:6};
+  if(F.brag2){text(F.brag,mid,424,72,900,{...big,c:'#efe2c4'}); text(F.brag2,mid,508,84,900,big); text(F.name,mid,562,42,900); text(F.where,mid,604,30,900,{w:500,c:'#d8c8a4'})}
+  else{text(F.brag,mid,462,112,900,big); text(F.name,mid,536,54,900); text(F.where,mid,586,34,900,{w:500,c:'#d8c8a4'})}
   // the hero, ten times the size of his own pixels, beside the match time
   const L=F.lead&&im.heroes&&HD?F.lead:null, x0=L?632:mid;
   if(L){nine(im.tan,112,626,292,292,10,16);px(true);c.fillStyle='#1d1813';c.fillRect(128,642,260,260);const z=im.heroes.width/HD.cols;c.drawImage(im.heroes,(L.slot%HD.cols)*z,((L.slot/HD.cols)|0)*z,z,z,128,642,260,260);
@@ -4986,7 +5081,7 @@ function shareClose(){const a=$('share'); if(!a) return; if(a.dataset.url) URL.r
 /* The second wind on the result page. What it costs is counted in favours; ui.continueBuy does the rest and answers true or
    false. Nothing here knows a price, a balance or a wallet. Until the answer is in, the whole card waits. */
 const windTaken=()=>{const c=climbNow(); return c?c.winds:G.winds||0};       // in the Climb the count runs through the whole unbroken run
-const windCan=()=>!!(G&&G.over&&G.over.winner===1&&windTaken()<WIND.most&&(G.cards||FELL.get(G)));
+const windCan=()=>!!(G&&G.over&&G.over.winner===1&&windTaken()<WIND.most&&(G.cards||G.over.how==='clock'||FELL.get(G)));
 function windLabel(){const b=$('cWind'); if(b) {const n=windCost(windTaken()), g=ui.favourGold;   // in Gold while a favour costs a whole number of it (one, today); otherwise in favours
   b.textContent=typeof ui.continueBuy!=='function'?'Second wind needs a wallet':'Second wind · '+(g==null||Number.isInteger(n*g)?n*(g||1)+' Gold':n+' '+(n===1?FAVOUR.name:FAVOUR.many));
   if(typeof ui.windNote==='function'&&typeof ui.continueBuy==='function'){let t='';try{t=ui.windNote(n)}catch(_){} if(t) windSay(t)}}}
@@ -5016,7 +5111,7 @@ function windGo(){
   hud(); saveNow();
 }
 // kept from the moment of defeat, before the end card writes anything
-function windNote(e){ui.windSnap=null; if(e.winner!==1) return; const S=ui.windSnap={}; for(const k of [campKey,ladderKey]) try{S[k]=localStorage.getItem(k)}catch(_){}}
+function windNote(e){ui.windSnap=null; if(e.winner!==1) return; const S=ui.windSnap={}; for(const k of [campKey,ladderKey,dayKey]) try{S[k]=localStorage.getItem(k)}catch(_){}}
 function showResult(e,name,note,buttons,found,line){      // line: one more sentence under the numbers (what comes next, or advice)
   const won=e.winner===0;
   const can=windCan();
@@ -5026,14 +5121,100 @@ function showResult(e,name,note,buttons,found,line){      // line: one more sent
   $('rShare').onclick=shareTap;
 }
 
+/* ---------- The daily challenge on screen (part of 9) ----------
+   The button on the menu page, the day's card, what is kept, and the end of a daily match. The fights are in DAILY, above.
+   One key, ddwc.daily: {v, days:{day:{id,name,tries,done,best,wind}}, run:{from,last}}. best is the best result without a second
+   wind, wind the best with one, listed under it; done says a match of that day was played to its end. The last DAY_KEEP days are
+   kept; run is the row of days played without a gap, so that a long one outlives them. Yesterday's fight played again is
+   practice and writes nothing. */
+const dayKey='ddwc.daily', DAY_KEEP=30;
+function dailyLoad(){
+  let p=null; try{p=JSON.parse(localStorage.getItem(dayKey)||'null')}catch(_){p=null}
+  const ok=x=>!!x&&typeof x==='object'&&!Array.isArray(x), num=Number.isFinite, res=x=>ok(x)&&num(x.m)&&num(x.t)?x:null, out={v:1,days:{},run:null};
+  if(ok(p)&&ok(p.days)) for(const k in p.days){const d=p.days[k]; if(/^\d+$/.test(k)&&ok(d)) out.days[k]={id:String(d.id),name:String(d.name),tries:num(d.tries)?d.tries:0,done:!!d.done,best:res(d.best),wind:res(d.wind)}}
+  if(ok(p)&&ok(p.run)&&num(p.run.from)&&num(p.run.last)&&p.run.from<=p.run.last) out.run={from:p.run.from,last:p.run.last};
+  return out;
+}
+function dailySave(p){const ks=Object.keys(p.days).map(Number).sort((a,b)=>b-a); for(const k of ks.slice(DAY_KEEP)) delete p.days[k]; try{localStorage.setItem(dayKey,JSON.stringify(p))}catch(_){}}
+const dailyRow=(p,day)=>p.days[day]||(p.days[day]={id:dailyPlan(day).id,name:dailyPlan(day).name,tries:0,done:false,best:null,wind:null});
+// a try begins: counted at once, so that a first try is only ever the first
+function dailyTry(day){const p=dailyLoad(), d=dailyRow(p,day); d.tries++; dailySave(p); return d.tries}
+// a match of this day has ended: true when it is the day's new best
+function dailyRecord(day,r){
+  const p=dailyLoad(), d=dailyRow(p,day), k=r.w?'wind':'best', was=d.best||d.wind, better=dailyBetter(r,d[k]); if(better) d[k]=r; d.done=true;
+  let last=p.run?Math.max(p.run.last,day):day, from=last; const done=x=>p.days[x]&&p.days[x].done, old=p.run;
+  while(done(from-1)||old&&from-1>=old.from&&from-1<=old.last) from--;
+  p.run={from,last}; dailySave(p); return better&&dailyBetter(r,was);
+}
+// days played in a row, up to today or yesterday; 0 once a day has been missed
+function dailyStreak(){const q=dailyLoad().run; return q&&q.last>=dayNow()-1?q.last-q.from+1:0}
+const dailyTitle=D=>(D.practice?'Practice ':'Daily ')+dayText(D.day);
+// a result in as few words as can be read at a glance
+const dailyScore=(id,r)=>id==='gauntlet'?(r.b||[0,0]).join('\u00a0–\u00a0')+' · '+mmss(r.t):id==='sprint'?(r.won?mmss(r.t):r.m+'% of the Keep'):id==='purse'?(r.won?'All waves · '+mmss(r.t):countOf(r.m,'wave')):r.won?countOf(r.m,'hero','heroes')+' · '+mmss(r.t):countOf(r.m,'camp');
+const dailyMarks=r=>[r.n===1?'first try':'try '+r.n,r.w?countOf(r.w,'second wind'):'',r.f?countOf(r.f,FAVOUR.name,FAVOUR.many):''].filter(Boolean).join(' · ');
+const helpDaily=()=>`<ul><li><b>One fight a day,</b> the same for every player, from the date alone. It changes at midnight UTC. ${DAILY.map(K=>K.what).join(', ')}: they take turns.</li>
+<li><b>Everyone fights with the same things:</b> the day’s hero, band or deck. Shop upgrades rest, and count again everywhere else.</li>
+<li><b>Try as often as you like:</b> the best score of the day is kept, and the first try is marked. A score with a second wind is listed under one without.</li>
+<li><b>In a row:</b> play a fight to its end each day, won or lost. Yesterday’s can be played again for practice.</li></ul>`;
+function dailyButton(){
+  const day=dayNow(), P=dailyPlan(day), d=dailyLoad().days[day], n=dailyStreak();
+  return `<button class="big" id="mDaily"><span class="dchips">Daily${d&&d.done?'<i>✓ Played</i>':''}${n?`<i>${countOf(n,'day')} in a row</i>`:''}</span><small>${P.name} · ${P.K.what} · ${P.K.mins}&nbsp;minutes</small></button>`;
+}
+// what everyone brings today, in one line
+function dailyGear(P){
+  const h=s=>HD?'#'+HD.num[s]+' ('+CLS_NAME[HD.cls[s]]+')':'the Captain', list=(o,nm)=>Object.keys(o).filter(k=>o[k]).map(k=>o[k]+' '+nm(k,o[k])).join(', '), many=n=>n==='Marksman'?'Marksmen':n+'s';
+  return P.id==='gauntlet'?`hero ${h(P.hero)}; ${list(P.deck,(k,n)=>n>1&&!/^(goblins|fire|frost)$/.test(k)?many(PG_CARDS[k].name):PG_CARDS[k].name)}`:
+    P.id==='band'?`heroes ${andList(P.heroes.map(h))}; ${list(P.escorts,(k,n)=>n>1?many(UNIT[k].name):UNIT[k].name)}`:
+    P.id==='purse'?`${P.purse[0]} ore and ${P.purse[1]} timber`:`hero ${h(P.hero)}, from the Tavern; ${P.start.goblins} goblins, ${P.start.purse[0]} ore, ${P.start.purse[1]} timber`;
+}
+function dailyPage(){
+  ui.camp=null;ui.tour=null;ui.started=false;ui.page='daily';
+  const day=dayNow(), P=dailyPlan(day), p=dailyLoad(), t=p.days[day], y=p.days[day-1], Y=dailyPlan(day-1), left=Math.ceil(((day+1)*DAY_MS-Date.now())/6e4), n=dailyStreak();
+  const score=(d,none)=>{const a=d&&(d.best||d.wind); if(!a) return `<span>${none}</span>`;
+    return `<b>${dailyScore(d.id,a)}</b><span>${dailyMarks(a)}</span>${d.best&&d.wind?`<span>With a second wind: ${dailyScore(d.id,d.wind)}</span>`:''}`};
+  const tw=P.id==='gauntlet'?ladderTwists(P.rules):[], hs=P.heroes||(P.hero!=null?[P.hero]:[]), old=Object.keys(p.days).map(Number).filter(d=>d<day).sort((a,b)=>b-a);
+  showCard(`${pageHead('The daily')}
+    <h2 style="margin-top:0">${dayText(day)} · ${P.K.what} · ${mins(P.K.mins)}</h2><p class="dname cz">${P.name}</p><p class="lline tale">${P.tale}</p>
+    ${hs.length&&HD?`<div class="dheros">${hs.map(i=>`<span class="tile" style="${tileCss(i,52)}"></span>`).join('')}</div>`:''}
+    <ul><li><b>Goal:</b> ${P.K.goal}</li>${tw.length?`${tw.map(k=>`<li><b>${twistText(k,0,P.rules)}:</b> ${twistText(k,1,P.rules)}</li>`).join('')}`:''}<li><b>What counts:</b> ${P.K.score}</li><li><b>The same for everyone:</b> ${dailyGear(P)}. Shop upgrades rest in the daily.</li></ul>
+    <button class="go" id="dGo">${t&&t.tries?'Play again':'Start'}</button>
+    <div class="dtwo"><div><span>Today${t&&t.tries?' · '+countOf(t.tries,'try','tries'):''}</span>${score(t,t&&t.tries?'Not finished yet':'Not played yet')}</div>
+      <div><span>Yesterday · ${Y.name}</span>${score(y,'Not played')}<button class="big" id="dYes">Practise it</button></div></div>
+    ${old.length?`<button class="fold" id="dFold" aria-expanded="false"><b>The last ${DAY_KEEP} days</b><span>${old.length} played</span></button><div id="dHist"></div>`:''}
+    <p class="note" style="text-align:center">The next one comes at midnight UTC, in ${left>=60?((left/60)|0)+' h '+(left%60)+' min':left+' min'}.</p>`,'training');
+  bindBack();
+  $('dGo').onclick=()=>{if(dayNow()!==day){dailyPage();toast('A new day has begun');return} newMatch(()=>dailyBoot(day,false))};
+  $('dYes').onclick=()=>newMatch(()=>dailyBoot(day-1,true));
+  if(old.length) $('dFold').onclick=()=>{const b=$('dFold'), on=b.getAttribute('aria-expanded')!=='true'; b.setAttribute('aria-expanded',on);
+    $('dHist').innerHTML=on?`<ul class="dhist">${old.map(k=>{const d=p.days[k], a=d.best||d.wind; return `<li><span>${dayText(k)}</span><span>${saveEsc(d.name)}${a?`<small>${dailyMarks(a)}</small>`:''}</span><b>${a?dailyScore(d.id,a):'–'}</b></li>`}).join('')}</ul>`:''};
+}
+// a daily match starts here: the day's own fight, whatever leader, band, deck or shop levels the player has
+function dailyBoot(day,practice){
+  dailyNew(day,{try:practice?0:dailyTry(day),practice,towers:ui.supplies.towers});
+  ui.camp=null;ui.tour=null;ui.pgLadder=null; ui.towerFree=ui.favTowers=G.freeTowers|0;
+  ui.sel=G.wb?G.ents.filter(e=>e.kind==='unit'&&e.owner===0).map(e=>e.id):[]; ui.placing=null;ui.pgSel=null;ui.pgAim=null;ui.wbAim=null;
+  cmdSig=infoSig='';pgSig='';alarmSeen=0;ui.hint=null;ui.seen={};ui.fell=null;ui.saveAt=-1e9;
+  if(HAS_DOM){document.body.classList.toggle('pg',!!G.cards);$('place').style.display='none';buildTerrain();
+    if(G.cards) pgFit(); else{cam.z=vw<700?0.7:1; const u=G.ents.find(e=>e.owner===0&&(G.wb?e.kind==='unit':e.type==='keep')); if(u) centreOn(u.x,u.y-40)}}
+  ui.started=true;hideCard();
+}
+function dailyEnd(e,how){
+  const D=G.daily, P=dailyPlan(D.day), won=e.winner===0, r=dailyResult(), again=D.practice||D.day!==dayNow();
+  const note=how||(e.how==='clock'?'Time is up. '+(100-r.m)+'% of the red Keep still stands.':P.id==='purse'?(won?'You held all '+tdLevel(G.td).waves+' waves.':'Your Keep fell. '+countOf(r.m,'wave')+' beaten.'):won?'The red Keep has fallen.':P.id==='band'?'The last of your heroes has fallen.':'Your Keep has fallen.');
+  let line='Practice: the score you had for that day stands.';
+  if(!D.practice){const top=dailyRecord(D.day,r), d=dailyLoad().days[D.day], b=d.best||d.wind, n=dailyStreak(); line=(D.try===1&&top?'First try: '+dailyScore(P.id,r):top?'Your best of the day: '+dailyScore(P.id,r):'Your best of the day stays '+dailyScore(d.id,b))+(n>1?' · '+n+' days in a row':'')}
+  showResult(e,P.name,note,`<button class="go" id="go">${again?'Practise it':won?'Play again':'Try again'}</button><button class="go" id="dBack">The daily</button><button class="go" id="go2">Main menu</button>`,null,`<p class="rnext">${line}</p>`);
+  $('go').onclick=()=>{const past=D.practice||D.day!==dayNow();dailyBoot(D.day,past)}; $('dBack').onclick=()=>{ui.started=false;dailyPage()}; $('go2').onclick=mainMenu;
+}
+
 /* ---------- The Warband on screen (part of 9) ----------
    Free play's fourth mode: a mission list, a band page (heroes and escorts), the portrait row with the abilities, the
    things to find on the map, and the result card. The missions and the numbers are in WB_MISSIONS, WB_ESCORT and
    WB_ABILITY (part 4). Progress is one key, ddwc.warband: the missions won. */
 const wbKey='ddwc.warband';
-const wbDef=id=>WB_MISSIONS.find(m=>m.id===id)||null;
+const wbDef=id=>id==='daily'?G&&G.daily?dailyPlan(G.daily.day).mission:null:WB_MISSIONS.find(m=>m.id===id)||null;
 function wbLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(wbKey)||'null')}catch(_){p=null}
-  if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(id=>!!wbDef(id)):[]; return p}
+  if(!p||typeof p!=='object') p={}; p.won=Array.isArray(p.won)?p.won.filter(id=>id!=='daily'&&!!wbDef(id)):[]; return p}
 function wbSave(p){try{localStorage.setItem(wbKey,JSON.stringify({won:p.won}))}catch(_){}}
 const wbOpen=(p,M)=>M.id===1||p.won.includes(M.id-1);
 const WB_SITE_NAME={shrine:'a shrine',prisoners:'prisoners',chest:'a chest'};
@@ -5290,11 +5471,12 @@ function saveDecode(t){
 // what the Resume button says: "The Red Keep · 12:40", "Skirmish · Crags · Large · 8:15"
 function saveLabel(){
   const t=mmss(G.time);
+  if(G.daily) return dailyTitle(G.daily)+' · '+t;
   if(G.cards&&ui.pgLadder&&ui.pgLadder.id!=null){const d=ladderDef(ui.pgLadder.id);return PG_NAME+' · '+(typeof d.id==='number'?d.id+' · ':'')+d.name+' · '+t}
   if(G.cards) return PG_NAME+' · '+(LEVEL_NAME[G.cards.side[1].level]||'')+' opponent · '+t;
   if(G.wb){const M=wbDef(G.wb.mission);return WB_NAME+' · '+M.id+' · '+M.name+' · '+t}
   if(ui.camp&&ui.camp.kind==='level') return ui.camp.n+' · '+CAMPAIGN[ui.camp.n-1].name+' · '+t;
-  if(G.td){const L=TD_LEVEL[G.td.level];return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+L.waves+' waves')+' · wave '+G.td.wave+' of '+L.waves+' · '+t}
+  if(G.td){const L=tdLevel(G.td);return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+L.waves+' waves')+' · wave '+G.td.wave+' of '+L.waves+' · '+t}
   return 'Skirmish · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' · '+LEVEL_NAME[ui.level]+' AI · '+t;
 }
 function saveNow(){

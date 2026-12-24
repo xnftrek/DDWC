@@ -40,6 +40,11 @@ def golden_specs(quick):
 def ladder_ids(page_eval):
     return page_eval("[...LADDER.map(L=>L.id),...SECRETS.map(S=>S.id)]")
 
+def daily_specs(page_eval):
+    """One day of each kind the page's DAILY table has, from 24 December 2026 on; a kind taken out of the table drops out here too."""
+    days = page_eval("DAILY.map((K,i)=>{for(let d=20811;;d++)if(dailyPlan(d).id===K.id)return [K.id,d]})")
+    return [(f'daily · {k}', {'mode': 'daily', 'day': d}, 900) for k, d in days] + [(f'daily · {k}, a second wind', {'mode': 'daily', 'day': d + len(days) * 3, 'wind': 1, 'clock': 150, 'idle': k == 'purse'}, 1200) for k, d in days if k in ('sprint', 'purse')]
+
 RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 4242}, 900),
                 ('campaign 1', {'mode': 'campaign', 'n': 1}, 1500), ('campaign 7 (two roads)', {'mode': 'campaign', 'n': 7}, 900), ('campaign 13 (two Keeps, a hero in the raids)', {'mode': 'campaign', 'n': 13}, 900), ('campaign 20 (three Keeps)', {'mode': 'campaign', 'n': 20}, 900),
                 ('tower defence 10 waves', {'mode': 'td', 'waves': 10, 'seed': 777}, 4000),
@@ -95,7 +100,7 @@ def t_golden(b, url, name, spec, cap, golden):
 
 def t_same(b, url, name, spec, cap):
     pg = Page(b, url); pg.load()
-    a = (pg.ev("(s)=>RG.start(s)", spec), pg.ev(f"RG.drive({cap})"))[1]
+    a = (pg.ev("(s)=>RG.start(s)", spec), pg.ev(f"RG.drive({cap})"))[1]; pg.ev("localStorage.removeItem('ddwc.daily')")      # which try of the day it is stands in a daily's match
     c = (pg.ev("(s)=>RG.start(s)", spec), pg.ev(f"RG.drive({cap})"))[1]
     rows = [('same seed twice', name, a == c, '' if a == c else f'{a} vs {c}')] + extra_rows(pg, name); pg.close(); return rows, None
 
@@ -289,7 +294,7 @@ def t_levels(b, url, quick):
     rows = [('every level starts', n, ok, d) for n, ok, d in pg.ev(LEVEL_JS, w)]
     rows += extra_rows(pg, 'every level starts'); pg.close(); return rows, None
 
-KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband', 'ddwc.sound']
+KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband', 'ddwc.sound', 'ddwc.daily']
 BAD = ['{not json', '"a string"', '12345', '[]', '{"won":"x","found":[1,2],"v":99}', 'null', '']
 WALK = r"""(()=>{const steps=[];const click=id=>{const e=document.getElementById(id);if(!e)throw new Error('missing #'+id);e.click()};
   if(!document.getElementById('mFree')) return 'menu did not draw';
@@ -298,6 +303,7 @@ WALK = r"""(()=>{const steps=[];const click=id=>{const e=document.getElementById
     if(m==='warband'){const w=document.querySelector('[data-wb="1"]');if(!w)return 'mission list did not draw';w.click();if(!document.getElementById('wbStart'))return 'band page did not draw';click('pBack')}}
   const l=document.querySelector('[data-lad="1"]');if(l)l.click();if(!document.getElementById('dStart'))return 'deck page did not draw';
   click('pBack');click('pBack');click('cOpen');if(!document.querySelector('.lvl'))return 'level select did not draw';document.querySelector('.lvl[data-n]:not([disabled])').click();click('cSel');bonusCard(0);click('cSel');click('pBack');
+  click('mDaily');if(!document.getElementById('dGo'))return 'the daily did not draw';const f=document.getElementById('dFold');if(f)f.click();click('pBack');
   click('mHelp');click('pBack');if(document.getElementById('mHeroes')){click('mHeroes');click('pBack')}
   return 'ok'})()"""
 
@@ -305,6 +311,8 @@ def t_storage(b, url, quick):
     rows = []; pg = Page(b, url)
     cases = [('every key = ' + repr(v), {k: v for k in KEYS}) for v in (BAD[:3] if quick else BAD)]
     if not quick: cases += [(k + ' = ' + repr(BAD[0]), {k: BAD[0]}) for k in KEYS]
+    odd = lambda best: json.dumps({'v': 7, 'days': {str(int(time.time() // 86400) - i): best for i in range(3)}, 'run': {'from': 'x', 'last': None}})
+    cases += [('a daily with odd days', {'ddwc.daily': odd({'id': 'gone', 'best': {'m': 3, 't': 9}, 'tries': 'x'})}), ('a daily with no days', {'ddwc.daily': odd(5)})]
     for name, st in cases:
         pg.errors.clear(); pg.load(st)
         try: r = pg.ev(WALK)
@@ -317,6 +325,15 @@ MATCHES = {'skirmish': {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 
 PAGES_JS = {
  'menu': "mainMenu()",
  'free play · skirmish': "(ui.mode='skirmish',freePlay())",
+ 'menu, a daily played': "(DAYAT(20811),DAYS(20811,12),mainMenu())",
+ 'menu, a daily played and a match saved': "(DAYAT(20812),DAYS(20812,12),RG.start({mode:'daily',day:20812}),RG.drive(9),ui.started=true,saveNow(),ui.started=false,menuPage())",
+ **{f'the daily · {i + 1}': f"(DAYAT(20811+{i}),DAYS(20810+{i},9),dailyPage())" for i in range(4)},
+ 'the daily, first visit': "(DAYAT(20812),localStorage.removeItem('ddwc.daily'),dailyPage())",
+ 'the daily, thirty days open': "(DAYAT(20812),DAYS(20812,30),dailyPage(),document.getElementById('dFold').click())",
+ **{f'match · daily {i + 1}': f"(DAYAT(20811+{i}),RG.start({{mode:'daily',day:20811+{i}}}),RG.drive(45))" for i in range(4)},
+ **{f'result card · daily {i + 1}': f"(DAYAT(20811+{i}),DAYS(20810+{i},9),RG.start({{mode:'daily',day:20811+{i}}}),RG.drive(30),DDWC.G.cards?pgEnd(0,'extra'):DDWC.G.td?(DDWC.G.over={{winner:0}},hooks.onEvent('over',DDWC.G.over)):keepsOf(1).slice().forEach(kill),DDWC.fast(0.1))" for i in range(4)},
+ 'result card · daily lost': "(DAYAT(20813),DAYS(20812,9),RG.start({mode:'daily',day:20813}),DDWC.G.time=DDWC.G.daily.clock-1,DDWC.fast(2))",
+ 'share view · daily': "(DAYAT(20812),RG.start({mode:'daily',day:20812}),RG.drive(20),pgEnd(0,'extra'),shareArt().then(()=>new Promise(ok=>{const c=shareDraw(shareFacts());c.toBlob(b=>{shareView(c,b,'x.png');setTimeout(ok,300)})})))",
  'free play · tower defence': "(ui.mode='td',freePlay())",
  'free play · ladder': "(ui.mode='cards',freePlay())",
  'deck page': "deckPage({id:1})",
@@ -366,7 +383,7 @@ PAGES_JS = {
 }
 def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'hide', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
-    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found,climb)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null,climb}));window.TOUR=(won,bonus)=>localStorage.setItem('ddwc.campaign',JSON.stringify({v:2,won,bonus:bonus||[],lost:{}}));window.LADO=()=>{localStorage.setItem('ddwc.ladder',old);localStorage.removeItem('ddwc.campaign')}}")
+    pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found,climb)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null,climb}));window.DAYAT=d=>{Date.now=()=>d*864e5+34e6};window.DAYS=(last,n)=>{const p={v:1,days:{},run:{from:last-n+1,last}};for(let d=last;d>last-n;d--)p.days[d]={id:dailyPlan(d).id,name:dailyPlan(d).name,tries:2,done:true,best:{won:d%3>0,m:7,t:161+d%90,w:0,f:d%5?0:1,n:d%2+1,b:[2,1]},wind:d%4?null:{won:true,m:10,t:300,w:2,f:0,n:2,b:[3,1]}};localStorage.setItem('ddwc.daily',JSON.stringify(p))};window.TOUR=(won,bonus)=>localStorage.setItem('ddwc.campaign',JSON.stringify({v:2,won,bonus:bonus||[],lost:{}}));window.LADO=()=>{localStorage.setItem('ddwc.ladder',old);localStorage.removeItem('ddwc.campaign')}}")
     for name, js in PAGES_JS.items():
         if quick and name not in ('menu', 'level select', 'level select, every chapter open', 'bonus card 0', 'share view', 'result card · bonus 0 won', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'the climb', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
@@ -377,7 +394,8 @@ def t_layout(b, url, size_name, quick, shots):
         if r['over']: bad.append('; '.join(r['over']))
         if size_name == '393x852' and name.startswith('match') and r['panel'] > PANEL_MAX: bad.append(f"command panel covers {r['panel']:.0%} of the screen")
         if r['sideways']: bad.append('scrolls sideways')
-        if name.startswith(('menu', 'pause page', 'question', 'level card', 'bonus card')) and r['cardScrolls']: bad.append('the card needs scrolling')
+        if name.startswith('menu') and pg.ev("document.getElementById('mFree').getBoundingClientRect().bottom>innerHeight"): bad.append('Free play is below the fold')
+        if name.startswith(('menu', 'pause page', 'question', 'level card', 'bonus card')) and r['cardScrolls'] and 'match saved' not in name: bad.append('the card needs scrolling')
         if name.startswith('result') and r['cardScrolls']: bad.append('result card needs scrolling')
         if shots: pg.p.screenshot(path=str(Path(shots) / f"{size_name}-{name.replace(' · ', '-').replace(' ', '_').replace(',', '')}.png"))
         rows.append(('layout', f'{size_name} · {name}', not bad, '; '.join(bad))); pg.ev("LADO();ui.lFold=null;ui.cFold=null;ui.shopTotal=null")
@@ -720,6 +738,68 @@ def t_share(b, url, quick):
         rows += extra_rows(pg, 'share'); pg.close()
     return rows, None
 
+DAILY_JS = r"""async()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,$=id=>document.getElementById(id),rest=()=>new Promise(r=>setTimeout(r,0)),D0=20811,real=Date.now;
+ const at=(d,h)=>{Date.now=()=>d*864e5+(h==null?12:h)*36e5}, raw=()=>localStorage.getItem('ddwc.daily'), card=()=>$('ovCard').innerText.replace(/\s+/g,' ').trim(), day=id=>{for(let d=D0;;d++)if(dailyPlan(d).id===id)return d}, has=id=>DAILY.some(K=>K.id===id);
+ const others=()=>JSON.stringify(Object.keys(localStorage).filter(k=>k!=='ddwc.daily'&&k!=='ddwc.save').sort().map(k=>[k,localStorage.getItem(k)]));
+ const end=won=>{if(G().cards)pgEnd(won?0:1,'extra');else if(G().td&&won){G().over={winner:0};hooks.onEvent('over',G().over)}else if(won)keepsOf(1).slice().forEach(e=>kill(e));else G().ents.filter(e=>e.owner===0&&(G().wb?e.kind==='unit':e.type==='keep')).forEach(e=>kill(e));DDWC.fast(1)};
+ const play=(d,won,t,practice)=>{RG.start({mode:'daily',day:d,practice});RG.drive(t||5);end(won)};
+ localStorage.removeItem('ddwc.daily');const o0=others();
+ // the plan: from the date alone
+ const plan=d=>{const {K,...P}=dailyPlan(d);return JSON.stringify(P)}, a=Array.from({length:14},(_,i)=>plan(D0+i));dailyPlans.clear();chk('a date gives the same plan again',a.every((p,i)=>p===plan(D0+i)),'');
+ let same=0,odd='';const seen=new Set();for(let d=D0;d<D0+400;d++){const P=dailyPlan(d);if(P.id===dailyPlan(d+1).id)same++;if(!/^[A-Z][A-Za-z’' ]+$/.test(P.name)||/undefined/.test(P.name+P.tale+dailyGear(P)))odd=P.name+' '+P.tale;if(d<D0+30)seen.add(P.name)}
+ chk('no kind two days running, over 400 days',!same,same);chk('names are names',!odd,odd);chk('thirty days, thirty names',seen.size===30,seen.size);
+ {const row=DAILY.splice(1,1)[0];dailyPlans.clear();let bad=0;for(let d=D0;d<D0+60;d++)if(dailyPlan(d).id===dailyPlan(d+1).id||dailyPlan(d).id===row.id)bad++;chk('a kind taken out of the table: the rest go round',DAILY.length<2||!bad,bad);DAILY.splice(1,0,row);dailyPlans.clear()}
+ for(const K of DAILY)chk('a kind has all it needs: '+K.id,K.what&&K.goal&&K.score&&K.mins>=3&&K.mins<=8,'');
+ // a level field: seven days, begun by a player with everything and by one with nothing
+ const poor=[],rich=[];for(let i=0;i<7;i++){RG.start({mode:'daily',day:D0+i});poor.push(RG.fingerprint({...G(),daily:null}))}
+ const keep={l:ui.leader,s:ui.heroSlots,z:ui.size,m:ui.map,v:ui.level};ui.shop=[3,3,3,3];ui.heroSlots=4;ui.leader={slot:5,num:HD.num[5],cls:HD.cls[5],play:true};ui.size='large';ui.map='crags';ui.level='hard';ui.mode='td';
+ for(let i=0;i<7;i++){RG.start({mode:'daily',day:D0+i});rich.push(RG.fingerprint({...G(),daily:null}))}
+ chk('shop levels, leader, seats and settings change nothing in seven dailies',poor.join()===rich.join(),'');chk('no shop level in the match',G().players[0].shop.every(v=>!v),G().players[0].shop);
+ RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5});chk('and apply as before in a skirmish',G().players[0].shop.join()==='3,3,3,3'&&!G().daily,G().players[0].shop);
+ RG.start({mode:'gauntlet',level:'normal',seed:5});const g3=G().players[0].shop.join();RG.start({mode:'warband',id:2,heroes:2});chk('in The Gauntlet and The Warband too',g3==='3,3,3,3'&&G().players[0].shop.join()==='3,3,3,3',g3);
+ ui.shop=null;ui.heroSlots=keep.s;ui.leader=keep.l;ui.size=keep.z;ui.map=keep.m;ui.level=keep.v;ui.mode='skirmish';localStorage.removeItem('ddwc.daily');const o1=others();
+ // a week: the 24th won, the 25th tried twice, the 26th skipped, the 27th past midnight, the 28th
+ at(D0);mainMenu();chk('nothing played: no streak, no mark',!/in a row|Played/.test(card()),card());const P0=dailyPlan(D0);
+ chk('the button: the name, the kind, the length',$('mDaily').innerText.includes(P0.name)&&$('mDaily').innerText.includes(P0.K.what)&&/\d.minutes/.test($('mDaily').innerText)&&$('cOpen').nextElementSibling===$('mDaily'),$('mDaily').innerText);
+ $('mDaily').click();chk('the day’s card says what it is, and that shop upgrades rest',[P0.name,P0.K.what,P0.K.goal,'Shop upgrades rest','Not played yet','midnight UTC'].every(t=>card().toLowerCase().includes(t.toLowerCase())),card());
+ $('dGo').click();ui.paused=true;chk('Start begins the day’s fight',G().daily&&G().daily.day===D0&&G().daily.try===1&&ui.started,'');RG.spec={mode:'daily',day:D0};RG.drive(5);end(true);
+ let p=dailyLoad();chk('24th: played, first try, streak 1',p.days[D0].done&&p.days[D0].best.won&&p.days[D0].best.n===1&&dailyStreak()===1,raw());chk('the card says so',/First try/.test(card()),card());
+ let F=shareFacts();chk('the picture leads with the date and the score',F.brag==='Daily 24 Dec'&&F.brag2===dailyScore(P0.id,dailyResult())+' · first try'&&F.name===P0.name,JSON.stringify(F));
+ at(D0+1);play(D0+1,false,30);const b1=JSON.stringify(dailyLoad().days[D0+1].best);chk('25th: a defeat counts as played',dailyStreak()===2,raw());play(D0+1,true,40);p=dailyLoad();chk('25th: the better of two tries is kept',p.days[D0+1].tries===2&&p.days[D0+1].best.won&&p.days[D0+1].best.n===2&&JSON.stringify(p.days[D0+1].best)!==b1,raw());
+ chk('a second try is not called the first',!/first try/i.test(card())&&!/first try/.test(shareFacts().brag2),card());play(D0+1,false,5);chk('a worse try changes nothing but the count',JSON.stringify(dailyLoad().days[D0+1].best)===JSON.stringify(p.days[D0+1].best)&&/stays/.test(card()),card());
+ at(D0+2);mainMenu();chk('26th, before playing: the streak still stands',dailyStreak()===2&&/2 days in a row/.test($('mDaily').innerText)&&!/Played/.test($('mDaily').innerText)&&/Daily 2 days in a row/.test($('prog').innerText.replace(/\s+/g,' ')),$('mDaily').innerText);
+ at(D0+3);chk('27th, the 26th missed: it is over',dailyStreak()===0,dailyStreak());at(D0+3,23.99);RG.start({mode:'daily',day:D0+3});RG.drive(5);at(D0+4,.2);end(true);p=dailyLoad();
+ chk('27th, ended after midnight: counts for the day it began',p.days[D0+3]&&p.days[D0+3].done&&!p.days[D0+4]&&dailyStreak()===1&&G().daily.day===D0+3&&/27 Dec/.test(card()),raw());chk('its “again” is practice now',$('go').textContent==='Practise it',$('go').textContent);
+ play(D0+4,false);chk('28th: two in a row',dailyStreak()===2,raw());mainMenu();chk('the menu marks it',/Played/.test($('mDaily').innerText)&&/2 days in a row/.test($('mDaily').innerText),$('mDaily').innerText);
+ // yesterday, for practice
+ $('mDaily').click();chk('yesterday beside today, and the days before',card().includes(dailyPlan(D0+3).name)&&!!$('dYes')&&!!$('dFold'),card());$('dFold').click();chk('the days before, one line each',document.querySelectorAll('#dHist li').length===3,document.querySelectorAll('#dHist li').length);
+ const r0=raw();$('dYes').click();ui.paused=true;chk('yesterday’s fight, as practice',G().daily.day===D0+3&&G().daily.practice,'');DDWC.fast(9);end(true);chk('practice writes nothing',raw()===r0&&/Practice/.test(card())&&!/first try/i.test(card())&&shareFacts().brag==='Practice 27 Dec',card());
+ // the page left open over midnight
+ at(D0+4);dailyPage();at(D0+5);$('dGo').click();chk('a page left open past midnight does not start the old day',ui.page==='daily'&&!ui.started&&card().includes(dailyPlan(D0+5).name),card().slice(0,80));
+ // second wind and Favours
+ localStorage.removeItem('ddwc.daily');ui.continueBuy=()=>Promise.resolve(true);let first=null;
+ for(const K of DAILY){const d=day(K.id);at(d);RG.start({mode:'daily',day:d});RG.drive(30);end(false);const was=JSON.stringify(dailyLoad().days[d].best);$('cWind').click();await rest();await rest();ui.paused=true;const back=dailyLoad().days[d];
+  chk(K.id+' · a second wind takes the defeat back, not the try',!G().over&&!!was&&!back.best&&!back.done&&back.tries===1,raw());DDWC.fast(1);if(!G().over)end(true);p=dailyLoad().days[d];chk(K.id+' · kept as a score with a second wind',p.wind&&p.wind.w===1&&!p.best&&/1 second wind/.test(shareFacts().marks)&&!/first try/.test(shareFacts().brag2),raw());
+  play(d,false);p=dailyLoad().days[d];chk(K.id+' · a score without one stands above it',p.best&&!p.best.won&&p.wind.won,raw());dailyPage();chk(K.id+' · and both are listed',card().includes('With a second wind: '+dailyScore(K.id,p.wind).replace(/\s+/g,' ')),card())}
+ if(has('sprint')){const d=day('sprint');at(d);RG.start({mode:'daily',day:d});const c=G().daily.clock;G().time=c-1;DDWC.fast(2);chk('against the clock: time runs out',G().over&&G().over.how==='clock'&&/Time is up/.test(card()),card());$('cWind').click();await rest();await rest();ui.paused=true;chk('and a second wind is more time',!G().over&&G().daily.clock===c+WIND.base.clock,G().daily.clock);
+  hideCard();hud();chk('the top bar counts down',$('rTime').textContent===mmss(Math.ceil(G().daily.clock-G().time)),$('rTime').textContent)}
+ if(has('purse')){const d=day('purse');at(d);RG.start({mode:'daily',day:d});chk('one purse: no mine, nothing on the trees',!G().ents.some(e=>e.kind==='mine')&&G().treeAmt.every(v=>!v)&&G().players[0].ore===dailyPlan(d).purse[0],'');for(let i=0;i<10;i++){sendWave();DDWC.fast(12)}
+  const n=tdHeld(G().td);chk('waves called and not beaten are not held',G().over||n<G().td.wave,n+' of '+G().td.wave)}
+ ui.continueBuy=null;const R=(won,m,t,w)=>({won,m,t,w:w||0});chk('the order of scores',dailyBetter(R(false,1,50),R(true,9,50,1))&&dailyBetter(R(true,1,90),R(false,9,50))&&dailyBetter(R(true,3,90),R(true,2,50))&&dailyBetter(R(true,3,50),R(true,3,90))&&dailyBetter(R(false,3,90),R(false,3,50))&&!dailyBetter(R(true,3,50),R(true,3,50)),'');
+ // thirty days kept, and a row that outlives them
+ localStorage.removeItem('ddwc.daily');for(let d=D0;d<D0+45;d++)dailyRecord(d,{won:true,m:1,t:60,w:0,f:0,n:1});at(D0+44);p=dailyLoad();chk('thirty days are kept, the row goes on',Object.keys(p.days).length===30&&dailyStreak()===45,Object.keys(p.days).length+' '+dailyStreak());
+ localStorage.removeItem('ddwc.daily');for(const d of [0,1,3,4])dailyRecord(D0+d,{won:false,m:1,t:60,w:0,f:0,n:1});at(D0+4);const two=dailyStreak();dailyRecord(D0+2,{won:false,m:1,t:60,w:0,f:0,n:1});chk('a day finished late joins the row',two===2&&dailyStreak()===5,two+' '+dailyStreak());
+ localStorage.removeItem('ddwc.daily');chk('no other key is touched',others()===o1&&others()===o0,others());Date.now=real;mainMenu();return out}"""
+def t_daily(b, url, quick):
+    """The daily: the plan from the date, a level field, scores, second winds, a week with a gap and a midnight, practice; and seven days on two devices."""
+    pg = Page(b, url); pg.load(); rows = [('daily', n, ok, d) for n, ok, d in pg.ev(DAILY_JS)]
+    two = Page(b, url, (393, 852)); two.load({'ddwc.hints': 'hide', 'ddwc.size': 'large', 'ddwc.map': 'crags', 'ddwc.mode': 'td'}); two.ev("(ui.shop=[2,1,3,2],ui.heroSlots=3)")
+    for d in range(20811, 20811 + (4 if quick else 7)):
+        js = f"(RG.start({{mode:'daily',day:{d}}}),RG.drive(900))"; A, B = pg.ev(js), two.ev(js); name = pg.ev(f"dailyPlan({d}).name")
+        rows.append(('daily', f'day {d}, {name}: played out alike on two devices', A == B and A['end'] != 'cap', f'{A} vs {B}'))
+    for x in (pg, two): x.errors[:] = [e for e in x.errors if 'TRACKS' not in e]      # shop levels without the shop's own file: only the message naming them has nothing to read
+    rows += extra_rows(pg, 'daily') + extra_rows(two, 'daily'); pg.close(); two.close(); return rows, None
+
 def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
     rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
@@ -775,7 +855,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'ladder': 'ladder', 'sound': 'sound'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -786,7 +866,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -804,7 +884,7 @@ def main():
     if o.shots: Path(o.shots).mkdir(parents=True, exist_ok=True)
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        b = launch(pw); version = b.version; pg = Page(b, url); pg.load(); lad = ladder_ids(pg.ev); pg.close(); b.close()
+        b = launch(pw); version = b.version; pg = Page(b, url); pg.load(); lad = ladder_ids(pg.ev); days = daily_specs(pg.ev); pg.close(); b.close()
     gver = golden.pop('_browser', None)
     if gver and gver != version and want('golden'): print(f'note: golden.json was made with Chromium {gver}, this is {version}; if every golden match fails and nothing else does, see tests/README.md')
     jobs = []
@@ -814,14 +894,14 @@ def main():
         for i in ([1, 10] if o.quick else [1, 5, 10, 17, 20, 30, 44, 60]): specs.append((f'climb {i}', {'mode': 'ladder', 'id': f'climb-{i}', 'seed': 1}, 400))
         jobs += [('golden', s) for s in specs]
     if want('same'):
-        for s in ([RESUME_SPECS[0], RESUME_SPECS[5]] if o.quick else RESUME_SPECS): jobs.append(('same', s))
+        for s in ([RESUME_SPECS[0], RESUME_SPECS[5]] if o.quick else RESUME_SPECS + days): jobs.append(('same', s))
     if want('resume'):
-        for s in ([RESUME_SPECS[1], RESUME_SPECS[5]] if o.quick else RESUME_SPECS): jobs.append(('resume', (*s, [0.5] if o.quick else [0.1, 0.5, 0.9])))
+        for s in ([RESUME_SPECS[1], RESUME_SPECS[5], days[0]] if o.quick else RESUME_SPECS + days): jobs.append(('resume', (*s, [0.5] if o.quick else [0.1, 0.5, 0.9])))
     if want('levels'): jobs.append(('levels', (o.quick,)))
     if want('storage'): jobs.append(('storage', (o.quick,)))
     if want('layout'): jobs += [('layout', (s, o.quick, o.shots)) for s in SIZES]
     if want('leave'): jobs += [('leave', (s, o.quick)) for s in SIZES]
-    if want('quit'): jobs += [('quit', (*s, ('mid-fight',) if o.quick else None)) for s in QUIT_SPECS if not o.quick or s[0] in ('skirmish', 'campaign 1', 'tower defence', 'gauntlet · ladder 16', 'warband 5')]
+    if want('quit'): jobs += [('quit', (*s, ('mid-fight',) if o.quick else None)) for s in QUIT_SPECS + [d for d in days if 'wind' not in d[1]] if not o.quick or s[0] in ('skirmish', 'campaign 1', 'tower defence', 'gauntlet · ladder 16', 'warband 5')]
     if want('pause'): jobs.append(('pause', (o.quick,)))
     if want('scenery'): jobs.append(('scenery', (o.quick,)))
     if want('sound'): jobs.append(('sound', (o.quick,)))
@@ -830,9 +910,10 @@ def main():
     if want('favours'): jobs.append(('favours', (o.quick,)))
     if want('wind'): jobs.append(('wind', (o.quick,)))
     if want('share'): jobs.append(('share', (o.quick,)))
+    if want('daily'): jobs.append(('daily', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'ladder': 3, 'sound': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -851,7 +932,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:

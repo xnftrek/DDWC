@@ -103,8 +103,8 @@ const TDB={
     return out},
   play(G,S){const P=G.players[0], keep=G.ents.find(e=>e.type==='keep'&&e.owner===0); if(!keep) return;
     const ws=G.ents.filter(e=>e.owner===0&&e.type==='worker');
-    for(const w of ws) if(w.order.t==='idle'){const t=ws.filter(x=>x.order.t==='gather'&&x.order.res==='timber').length; if(t<ws.length*0.4) D().gatherTimberNear(w); else D().gatherOre(w)}
-    if(ws.length+keep.queue.length<9&&keep.queue.length<1) D().train(0,keep,'worker');
+    if(!G.daily) for(const w of ws) if(w.order.t==='idle'){const t=ws.filter(x=>x.order.t==='gather'&&x.order.res==='timber').length; if(t<ws.length*0.4) D().gatherTimberNear(w); else D().gatherOre(w)}
+    if(!G.daily&&ws.length+keep.queue.length<9&&keep.queue.length<1) D().train(0,keep,'worker');
     const f=G.ents.find(e=>e.type==='forge'&&e.owner===0), towers=G.ents.filter(e=>e.type==='tower'&&e.owner===0).length;
     if(!f&&towers>=5){const sp=TDB.spots().sort((a,b)=>a.cov-b.cov)[0]; if(sp&&P.ore>=90&&P.timber>=90) D().build(0,'forge',sp.tx,sp.ty,ws.slice(0,1))}
     if(f&&f.done&&!f.research&&towers>=7){const k=P.up.weapons<=P.up.armor+1?'weapons':'armor'; if(P.up[k]<3) D().research(0,f,k)}
@@ -112,7 +112,7 @@ const TDB={
     if(P.ore<D().BLD.tower.cost[0]||P.timber<D().BLD.tower.cost[1]) return;
     let sp=TDB.spots(); if(!sp.length) return;
     const m=Math.max(...sp.map(x=>x.cov)); sp=sp.filter(x=>x.cov>=m*0.5).sort((a,b)=>a.d-b.d);
-    D().build(0,'tower',sp[0].tx,sp[0].ty,ws.filter(w=>w.order.t==='gather').slice(0,2))}
+    D().build(0,'tower',sp[0].tx,sp[0].ty,ws.filter(w=>w.order.t==='gather'||G.daily).slice(0,2))}      // a daily has one purse and no mines: its goblins only build
 };
 // ---------- the Warband player: marches the band on the next camp (or a thing to find close by), heroes behind their
 // escorts, and presses each ability when an enemy is near (unless spec.noAbility). The band: the first hero of each class.
@@ -157,6 +157,7 @@ function start(spec){
   else if(m==='gauntlet'){ui.mode='cards';pgBoot(spec.seed,spec.level);RG.blue()}
   else if(m==='ladder'){ui.mode='cards';ui.pgDeckFor={id:spec.id};ladderBoot(spec.seed,spec.id);RG.blue()}
   else if(m==='warband'){ui.mode='warband';wbBoot(spec.id,WBB.band(spec.id,spec.heroes||4))}
+  else if(m==='daily'){dailyBoot(spec.day,!!spec.practice);if(spec.clock&&G_().daily.clock)G_().daily.clock=spec.clock;if(G_().cards)RG.blue();Object.assign(S,{workers:12,thresh:10,limit:40})}
   else throw new Error('unknown mode '+m);
   ui.started=true;hideCard();ui.paused=true;          // the frame loop draws but does not move the match: only RG.drive does
   return summary();
@@ -164,10 +165,10 @@ function start(spec){
 // blue plays the Gauntlet with the Normal opponent's own logic
 function blue(){const s=D().G.cards.side[0];s.level='normal';s.think=0}
 function playStep(){
-  const G=D().G, m=RG.spec.mode;
+  const G=D().G, m=RG.spec.mode; if(RG.spec.idle&&!G.winds) return;      // spec.idle: nothing is done until a second wind; spec.clock: a daily's clock, shorter
   if(RG.spec.fav&&!G.favours&&G.time>=RG.spec.fav) favour();          // spec.fav: use a favour from this second on, as soon as it can be
-  if(m==='skirmish'||m==='campaign') BOT.play(G,S);
-  else if(m==='td'||m==='bonus'&&G.td) TDB.play(G,S);
+  if(m==='skirmish'||m==='campaign'||m==='daily'&&G.tour) BOT.play(G,S);
+  else if(m==='td'||(m==='bonus'||m==='daily')&&G.td) TDB.play(G,S);
   else if(G.wb) WBB.play(G,S);
 }
 // run to time `until` in whole seconds, or the end
