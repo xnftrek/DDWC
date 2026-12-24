@@ -343,6 +343,7 @@ PAGES_JS = {
  **{f'result card · bonus {i} won': f"(RG.start({{mode:'bonus',i:{i}}}),RG.drive(20),BONUS[{i}].game==='cards'?pgEnd(0,'keep'):kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===(BONUS[{i}].game==='td'?0:1))),DDWC.fast(0.1))" for i in (0, 1, 2)},
  'result card · a bonus lost twice': "(campMark('stand',false),RG.start({mode:'bonus',i:4}),RG.drive(20),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0)),DDWC.fast(0.1))",
  'result card · campaign win, a bonus opens': "(RG.start({mode:'campaign',n:4}),RG.drive(20),keepsOf(1).slice().forEach(kill),DDWC.fast(0.1))",
+ 'share view': "(RG.start({mode:'campaign',n:14}),RG.drive(20),keepsOf(1).slice().forEach(kill),DDWC.fast(0.1),shareArt().then(()=>new Promise(ok=>{const c=shareDraw(shareFacts());c.toBlob(b=>{shareView(c,b,'x.png');setTimeout(ok,300)})})))",
  'result card · skirmish win': "(RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5}),RG.drive(60),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===1)),DDWC.fast(0.1))",
  'result card · ladder win': "(RG.start({mode:'ladder',id:2,seed:5}),RG.drive(20),pgEnd(0,'keep'))",
  'match · skirmish, Keep selected': "(RG.start({mode:'skirmish',map:'crags',size:'medium',level:'normal',seed:5}),RG.drive(60),select([DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0).id]))",
@@ -367,7 +368,7 @@ def t_layout(b, url, size_name, quick, shots):
     rows = []; pg = Page(b, url, SIZES[size_name]); pg.load({'ddwc.hints': 'hide', 'ddwc.ladder': json.dumps({'won': [1, 2], 'found': ['mirror'], 'streak': None, 'stuck': None})})
     pg.ev("()=>{const old=localStorage.getItem('ddwc.ladder');window.LADH=(won,found,climb)=>localStorage.setItem('ddwc.ladder',JSON.stringify({won,found,streak:null,stuck:null,climb}));window.TOUR=(won,bonus)=>localStorage.setItem('ddwc.campaign',JSON.stringify({v:2,won,bonus:bonus||[],lost:{}}));window.LADO=()=>{localStorage.setItem('ddwc.ladder',old);localStorage.removeItem('ddwc.campaign')}}")
     for name, js in PAGES_JS.items():
-        if quick and name not in ('menu', 'level select', 'level select, every chapter open', 'bonus card 0', 'result card · bonus 0 won', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'the climb', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
+        if quick and name not in ('menu', 'level select', 'level select, every chapter open', 'bonus card 0', 'share view', 'result card · bonus 0 won', 'sound page', 'free play · ladder', 'result card · ladder win', 'ladder, both tiers open', 'the climb', 'match · gauntlet, three cards', 'match · skirmish, Keep selected', 'match · gauntlet', 'band page', 'match · warband, four heroes', 'match · skirmish, goblin selected', 'pause page · skirmish', 'question over the saved match'): continue
         pg.ev(f"(()=>{{ui.started=false;{js};}})()"); pg.p.wait_for_timeout(250)
         r = pg.ev(pg.ev("RG.LAYOUT"))
         bad = []
@@ -669,6 +670,56 @@ def t_wind(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('second wind', n, ok, d) for n, ok, d in pg.ev(WIND_JS)]
     rows += extra_rows(pg, 'second wind'); pg.close(); return rows, None
 
+SHARE_JS = r"""async()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]),G=()=>DDWC.G,$=id=>document.getElementById(id),rest=ms=>new Promise(r=>setTimeout(r,ms||0));
+ const wipe=()=>['ddwc.campaign','ddwc.ladder','ddwc.warband'].forEach(k=>localStorage.removeItem(k)), LAD=o=>localStorage.setItem('ddwc.ladder',JSON.stringify({won:Array.from({length:22},(_,i)=>i+1),found:SECRETS.slice(0,7).map(S=>S.id),streak:null,stuck:null,climb:0,...o}));
+ const lose=()=>{if(G().cards)pgEnd(1,'extra');else G().ents.filter(e=>e.owner===0&&(G().wb?e.kind==='unit':e.type==='keep')).forEach(e=>kill(e));DDWC.fast(1)}, win=()=>{if(G().cards)pgEnd(0,'keep');else if(G().td){G().over={winner:0};hooks.onEvent('over',G().over)}else keepsOf(1).slice().forEach(e=>kill(e));DDWC.fast(.2)};
+ const play=(spec,t,end)=>{RG.start(spec);RG.drive(t);end();return shareFacts()};
+ ui.shopMine=ui.shopTotal=null;ui.wallet='HyfkKYNotAWalletForThePictureXXXXXXXXXXUFGL';wipe();let F;
+ // the brag line of each mode, with its numbers from the tables
+ F=play({mode:'campaign',n:14},20,win);chk('campaign win',F.out==='Victory'&&F.brag==='Level 14 of '+CAMPAIGN.length&&F.name===CAMPAIGN[13].name&&/Campaign/.test(F.where),JSON.stringify(F));
+ chk('no Gold known: no Gold line',F.mine===''&&F.all==='','');
+ F=play({mode:'campaign',n:8},20,lose);chk('campaign defeat reads as one',F.out==='Defeat'&&!F.won&&F.brag==='Level 8 of '+CAMPAIGN.length,JSON.stringify(F));
+ LAD();F=play({mode:'ladder',id:23,seed:5},20,win);chk('ladder level, and the secrets found',F.brag==='Level 23 of '+LADDER.length&&F.name===LADDER[22].name&&F.nums.some(([v,l])=>l==='Secrets found'&&v===ladderLoad().found.length+' of '+SECRETS.length),JSON.stringify(F));
+ F=play({mode:'ladder',id:SECRETS[0].id,seed:5},10,win);chk('a hidden level',F.brag==='A secret level'&&F.name===SECRETS[0].name,JSON.stringify(F));
+ F=play({mode:'gauntlet',level:'hard',seed:5},10,win);chk('a quick match',/^Won 3 – 3$/.test(F.brag)&&F.name==='Quick match',JSON.stringify(F));
+ LAD({climb:22,run:8,winds:2});F=play({mode:'ladder',id:'climb-23',seed:1},10,win);chk('the Climb, its unbroken run and the second winds in it',F.brag==='Floor 23 · unbroken 9'&&/With 2 second winds in this run/.test(F.marks),JSON.stringify(F));
+ LAD({climb:22,run:8});F=play({mode:'ladder',id:'climb-23',seed:1},10,lose);chk('the Climb, a floor lost',F.brag==='Floor 23'&&F.out==='Defeat'&&F.nums.some(x=>x[0]==='Floor 22'),JSON.stringify(F));
+ F=play({mode:'warband',id:4,heroes:3},20,win);chk('the Warband',F.brag==='Mission 4 of '+WB_MISSIONS.length&&F.name===WB_MISSIONS[3].name&&F.lead,JSON.stringify(F));
+ F=play({mode:'td',waves:20,seed:5},5,win);chk('tower defence held',F.brag==='20 of 20 waves held',JSON.stringify(F));F=play({mode:'td',waves:10,seed:5},90,lose);chk('tower defence lost',/^\d of 10 waves held$/.test(F.brag)&&F.out==='Defeat',JSON.stringify(F));
+ F=play({mode:'bonus',i:1},5,win);chk('a campaign bonus',/Campaign bonus/.test(F.where)&&F.name===BONUS[1].name,JSON.stringify(F));
+ F=play({mode:'skirmish',map:'crags',size:'small',level:'hard',seed:5},61,win);chk('skirmish',/^Won in 1:0\d$/.test(F.brag)&&/Hard enemy/.test(F.where),JSON.stringify(F));
+ // honest marks
+ RG.start({mode:'campaign',n:3});RG.drive(10);G().favours=1;lose();secondWind();win();F=shareFacts();chk('a second wind and a Favour are said',F.marks==='With 1 second wind and 1 '+FAVOUR.name,F.marks);
+ ui.supplies.towers=3;RG.start({mode:'td',waves:10,seed:5});ui.supplies.towers=0;G().freeTowers=1;win();chk('supply towers count as Favours',shareFacts().marks==='With 2 '+FAVOUR.many,shareFacts().marks);
+ // Gold: two numbers, and never a wallet's address
+ ui.shopMine=1284.9;ui.shopTotal=98213.4;F=play({mode:'campaign',n:5},10,win);chk('the Gold lines',F.mine==='1,284 Gold burned'&&F.all==='98,213 Gold burned by all players',F.mine+' '+F.all);ui.shopMine=0;chk('none burned: no line of one’s own',shareFacts().mine===''&&shareFacts().all!=='','');
+ chk('no wallet address in it',!JSON.stringify(F).includes(ui.wallet.slice(0,4))&&!JSON.stringify(F).includes(ui.wallet.slice(-4)),'');
+ // the picture: its size, the hero's pixels sharp
+ await shareArt();const cv=shareDraw(F),c=cv.getContext('2d'),d=c.getImageData(128,642,260,260).data;let sharp=0,n=0;for(let y=0;y<26;y++)for(let x=0;x<26;x++){const at=(X,Y)=>{const i=(Y*260+X)*4;return d[i]+','+d[i+1]+','+d[i+2]};n++;if(at(x*10+1,y*10+1)===at(x*10+8,y*10+8))sharp++}
+ chk('the picture is 1080 by 1350',cv.width===1080&&cv.height===1350,cv.width+'x'+cv.height);chk('the portrait’s pixels are sharp',sharp===n&&new Set(Array.from({length:26},(_,x)=>d[(130*260+x*10+5)*4])).size>2,sharp+' of '+n);
+ // sharing: a device that takes the picture
+ const b=()=>$('rShare'), files=[]; let how='ok';
+ const stub=(share,can)=>{Object.defineProperty(navigator,'canShare',{value:can,configurable:true});Object.defineProperty(navigator,'share',{value:share,configurable:true})};
+ const tapShare=async()=>{b().click();for(let i=0;i<60&&(b()&&b().disabled);i++)await rest(50)};
+ stub(async o=>{files.push(o);if(how!=='ok')throw Object.assign(new Error('x'),{name:how})},o=>!!(o.files&&o.files.length));
+ b().click();b().click();for(let i=0;i<60&&b().disabled;i++)await rest(50);const f=files[0]&&files[0].files[0];chk('share: one PNG, once, and nothing else with it',files.length===1&&f&&f.type==='image/png'&&f.size>50000&&/^DDWC .*\.png$/.test(f.name)&&Object.keys(files[0]).join()==='files'&&!$('share'),files.length+' '+(f&&f.name+f.size));
+ how='AbortError';await tapShare();chk('share: closed by the player, back on the card',!$('share')&&!b().disabled,'');
+ how='NotAllowedError';await tapShare();chk('share: refused, the picture is shown instead',!!$('share'),'');$('shClose').click();
+ stub(undefined,undefined);await tapShare();const im=document.querySelector('#share img');chk('no share: the picture itself',im&&im.complete&&im.naturalWidth===1080||im&&await im.decode().then(()=>im.naturalWidth===1080),'');
+ const touch=!matchMedia('(hover:hover) and (pointer:fine)').matches;chk(touch?'touch: hold to save':'mouse: a download',touch?/Hold the picture to save it/.test($('share').innerText)&&!$('shSave'):$('shSave')&&$('shSave').download.endsWith('.png')&&$('shSave').href.startsWith('blob:'),$('share').innerText);
+ $('shClose').click();chk('closed, the card is back',!$('share')&&!$('ovCard').inert,'');
+ const tb=HTMLCanvasElement.prototype.toBlob;HTMLCanvasElement.prototype.toBlob=()=>{throw new Error('tainted')};await tapShare();chk('a picture that cannot be read back is still shown',!!document.querySelector('#share canvas'),'');HTMLCanvasElement.prototype.toBlob=tb;
+ $('cMain')?$('cMain').click():mainMenu();chk('leaving the card closes it',!$('share'),'');ui.shopMine=ui.shopTotal=null;ui.wallet='';wipe();mainMenu();return out}"""
+def t_share(b, url, quick):
+    """The share picture: what it says in each mode, how it looks, and every way it can reach the player."""
+    rows = []
+    for mouse in (False, True):
+        pg = Page(b, url)
+        if mouse: pg.ctx.close(); pg.ctx = b.new_context(viewport={'width': 1180, 'height': 820}); pg.p = pg.ctx.new_page(); pg.p.on('pageerror', lambda e: pg.errors.append(str(e))); pg.p.on('request', lambda r: pg.outside.append(r.url) if not r.url.startswith(('file:', 'data:', 'blob:')) else None)
+        pg.load(); rows += [('share', n + (' · mouse' if mouse else ''), ok, d) for n, ok, d in pg.ev(SHARE_JS) if not mouse or 'mouse' in n or 'share' in n or 'picture' in n]
+        rows += extra_rows(pg, 'share'); pg.close()
+    return rows, None
+
 def t_clarity(b, url, quick):
     pg = Page(b, url); pg.load(); rows = [('clarity', n, ok, d) for n, ok, d in pg.ev(CLARITY_JS)]
     rows += extra_rows(pg, 'clarity'); pg.close(); return rows, None
@@ -724,7 +775,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'ladder': 'ladder', 'sound': 'sound'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'ladder': 'ladder', 'sound': 'sound'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -735,7 +786,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -778,9 +829,10 @@ def main():
     if want('tour'): jobs.append(('tour', (o.quick,)))
     if want('favours'): jobs.append(('favours', (o.quick,)))
     if want('wind'): jobs.append(('wind', (o.quick,)))
+    if want('share'): jobs.append(('share', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'ladder': 3, 'sound': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'ladder': 3, 'sound': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -799,7 +851,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:

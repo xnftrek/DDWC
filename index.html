@@ -142,7 +142,11 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .leadln{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;margin:12px 0 0;padding:4px 10px;background:#0004;border:1px solid var(--line);border-radius:8px;color:var(--ink);font-size:14px}
 #ov .leadln .tile{width:36px;height:36px;border-width:1px}
 #ov .prog{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 14px;margin:12px 0 0;font-size:13.5px;line-height:1.5;color:var(--dim)}#ov .prog b{color:var(--ore)}
-#ov .rbtns #cWind,#ov .rbtns.rw .rhide{grid-column:1/-1}#windMsg{grid-column:1/-1;margin:2px 0 0;min-height:0;text-align:center;font-size:13px;color:var(--dim)}#windMsg:empty{display:none}#ov .rbtns button:disabled{opacity:.45}#ov .rbtns #cWind:disabled{opacity:.8}
+#ov .rbtns #cWind,#ov .rbtns.rw .rshare{grid-column:1/-1}#windMsg{grid-column:1/-1;margin:2px 0 0;min-height:0;text-align:center;font-size:13px;color:var(--dim)}#windMsg:empty{display:none}#ov .rbtns button:disabled{opacity:.45}#ov .rbtns #cWind:disabled{opacity:.8}
+#share{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;background:#0c0a08f2;padding:calc(10px + env(safe-area-inset-top)) calc(12px + env(safe-area-inset-right)) calc(10px + env(safe-area-inset-bottom)) calc(12px + env(safe-area-inset-left))}
+#share img,#share canvas{display:block;flex:0 1 auto;min-height:0;max-width:100%;max-height:calc(100% - 100px);object-fit:contain;-webkit-touch-callout:default;-webkit-user-select:auto;user-select:auto;touch-action:auto}
+#share p{margin:0;font-size:15px;color:var(--ink)}#share .shb{display:flex;gap:10px}#share .shb>*{min-height:48px;min-width:130px;font-size:16px;font-weight:700}
+#share .shdl{display:flex;align-items:center;justify-content:center;border:solid transparent;border-width:6px 30px;border-image:url(dd/gold.png) 12 60 fill/6px 30px stretch;color:#4a2c10;text-decoration:none;image-rendering:pixelated}
 #ov .burn{margin:8px 0 0;text-align:center;font-size:13px;color:var(--dim)}#ov .burn:empty{display:none}
 #ov .foot{text-align:center;margin:12px 0 0}
 #ov .card.page{height:100%}
@@ -178,9 +182,7 @@ body.wb #top .res[title="Ore"],body.wb #top .res[title="Timber"],body.wb #pSup,b
 #ov .rbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0 0}
 #ov .rbtns .go{margin:0;min-height:52px;font-size:16px}
 #ov .rbtns .go:first-child{grid-column:1/-1}
-#ov .rbtns .rhide:nth-child(even){grid-column:1/-1}
-#ov .rbtns .rhide{min-height:44px;background:none;border:1px solid var(--line);border-radius:8px;color:var(--dim);font-size:13px}
-#ov.clean .rbtns{display:none}
+#ov .rbtns .rshare{min-height:48px;margin:0;font-size:15px;font-weight:700}#ov .rbtns .rshare:nth-child(even){grid-column:1/-1}
 /* the Gauntlet ladder */
 #ov .secrets{margin:0 0 8px;text-align:center;font-size:14px;color:var(--ink)}#ov .secrets b{color:var(--ore)}
 #ov .tale{color:var(--ore);font-weight:700}
@@ -380,7 +382,7 @@ button.tile.lock{opacity:.4}
 #pgHp s{display:block;height:7px;border:1px solid #21170f;background:linear-gradient(90deg,var(--c) calc(var(--f,0)*100%),#2d2620 calc(var(--f,0)*100%));opacity:.5}
 #pgHp s.b{--c:#4db3ff}#pgHp s.r{--c:#e5574d}#pgHp s.lead{opacity:1;border-color:#ffd257}
 #ov .rnext{margin:0 0 8px;font-size:15px;font-weight:700;color:#ffd257}
-#ov .rshop{margin:6px 0 0;text-align:center;font-size:13px;color:var(--dim)}#ov.clean .rshop,#ov.clean .rtip,#ov.clean .rnext{display:none}
+#ov .rshop{margin:6px 0 0;text-align:center;font-size:13px;color:var(--dim)}
 #ov .rtip{margin:0 0 10px;font-size:14px;line-height:1.35;color:var(--ink)}
 #ov .modes.four{flex-wrap:wrap}
 /* landscape: the Gauntlet's hand sits low, near the thumb; Rally runs the panel's whole height on the board's side */
@@ -3655,8 +3657,8 @@ function buttons(sel,one,P,used,cap){
   }
   return out;
 }
-function showCard(html,scene){askClose();ui.scene=scene||null;$('ov').classList.remove('clean');$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
-function hideCard(){askClose();$('ov').style.display='none';ui.paused=false;pauseLabel()}
+function showCard(html,scene){askClose();shareClose();ui.scene=scene||null;$('ovCard').classList.remove('page','wide');$('ov').style.backgroundImage=scene?`linear-gradient(#0b0e09a8,#0b0e09d8),url(dd/${scene}.jpg)`:'';$('ovCard').innerHTML=html;$('ov').style.display='flex';ui.paused=true}
+function hideCard(){askClose();shareClose();$('ov').style.display='none';ui.paused=false;pauseLabel()}
 // the Pause button says what a press does; on a phone only its picture shows
 function pauseLabel(){const b=$('bPause');b.textContent=ui.paused?'Resume':'Pause';b.setAttribute('aria-pressed',ui.paused?'true':'false')}
 /* The pause page: Pause opens it and the match stands still behind it. Save and quit is the way out that keeps the match;
@@ -4846,19 +4848,26 @@ function deckPage(spec){
 }
 /* ---------- The result card (part of 9) ----------
    One screen that reads as a picture on its own: the DDWC title, the outcome, what was played and where, the match's
-   numbers from G.stats, the leader, and the game's address, so a screenshot of a win leads back here. A defeat gets a
-   plainer card with the same numbers. "Hide buttons" leaves only the card until the next tap. */
+   numbers from G.stats, the leader, and the game's address. A defeat gets a plainer card with the same numbers. "Share"
+   makes a picture of it (the share picture, below). */
 const GAME_URL='xnftrek.github.io/DDWC';
+// the hero on the result card and the share picture: the one who fought, else the one chosen for the match
+function resultLead(){
+  const s=G.stats||newStats();
+  if(G.wb){const B=G.wb.band, L=B.find(h=>G.byId.get(h.id))||B[0]; return L&&L.slot!=null?{slot:L.slot,num:L.num,cls:L.cls}:s.hero}
+  if(s.hero||G.td) return s.hero;
+  if(G.cards){const h=[...G.cards.side[0].hand,...G.cards.side[0].queue].find(c=>c&&c.k==='hero'); return h?{slot:h.slot,num:h.num,cls:h.cls}:null}
+  return G.lead!=='locked'&&G.players[0].leader||null;
+}
 function resultHtml(e,name,note,found,line){
   const W=e.winner, won=W===0, s=G.stats||newStats(), t=mmss(G.time);
   const tile=(v,l)=>`<div class="rt"><b class="cz">${v}</b><span>${l}</span></div>`;
-  let where,tiles,lead=s.hero;
+  let where,tiles; const lead=resultLead();
   if(G.cards){const C=G.cards;
     const tw=C.rules?ladderTwists(C.rules):[];
     where=LEVEL_NAME[C.side[1].level]+' opponent'+(tw.length?' · '+tw.map(k=>twistText(k,0,C.rules)).join(', '):'');
     tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood',held:'Red held'}[e.how]||'–','How it ended'),tile(pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings left · you – red'),
       tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
-    if(!lead){const h=[...C.side[0].hand,...C.side[0].queue].find(c=>c&&c.k==='hero');if(h)lead={slot:h.slot,num:h.num,cls:h.cls}}
   }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
     where=MAPS[G.map].name+' · '+L.waves+' waves · '+LEVEL_NAME[G.td.level];
     tiles=[tile(t,'Match time'),tile(held+' of '+L.waves,'Waves held'),tile(s.towers[0],'Towers built'),tile(s.lost[1],'Enemy troops felled')];
@@ -4866,11 +4875,9 @@ function resultHtml(e,name,note,found,line){
     where=WB_NAME+' · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' map';
     tiles=[tile(t,'Match time'),tile(alive.length+' of '+W.band.length,'Heroes surviving'),tile(W.camps.filter(c=>c.cleared&&!c.goal).length+' of '+(W.camps.length-1),'Camps cleared'),
       tile(W.lost.length+W.revived,'Escorts lost'),tile(s.lost[1],'Enemy troops felled'),tile(W.sites.filter(x=>x.used).length+' of '+W.sites.length,'Things found')];
-    const L=alive[0]||W.band[0]; if(L&&L.slot!=null) lead={slot:L.slot,num:L.num,cls:L.cls};
   }else{const lv=Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===G.ai.L)||ui.level;
     where=MAPS[G.map].name+' · '+SIZES[G.size].name+' map · '+(G.tour?'Army limit '+G.cap:LEVEL_NAME[lv]+' enemy');
     tiles=[tile(t,'Match time'),tile(s.trained[0],'Troops trained'),tile(s.lost[0],'Troops lost'),tile(s.lost[1],'Enemy troops felled'),tile(s.bldLost[1],'Enemy buildings destroyed')];
-    if(!lead&&G.lead!=='locked'&&G.players[0].leader) lead=G.players[0].leader;   // the match's chosen leader, summoned or not
   }
   const gold=won&&typeof ui.shopTotal==='number'&&Number.isFinite(ui.shopTotal)?`<p class="rgold">Gold burned in DDWC so far: <b>${Math.round(ui.shopTotal).toLocaleString('en-US')}</b></p>`:'';
   const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards||G.wb?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
@@ -4879,6 +4886,103 @@ function resultHtml(e,name,note,found,line){
     <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${line||''}${ld}${found&&found.length?`<div class="rfound">${found.map(n=>`<p>Found: <b>${n}</b></p>`).join('')}</div>`:''}${gold}<p class="rurl">${GAME_URL}</p></div>`;
 }
 // the card with this mode's buttons under it, and Hide buttons last
+/* ---------- The share picture (part of 9) ----------
+   The result as a PNG of its own, drawn on a canvas from the art the page already has; nothing is fetched from elsewhere.
+   shareFacts says what stands on it, by mode, with numbers from the tables; shareDraw lays it out; shareTap hands it to the
+   device's share sheet, or shows it full size to be saved. From the wallet's side it reads two numbers and nothing else:
+   ui.shopMine and ui.shopTotal, either of which may be null. */
+const SHARE={w:1080,h:1350,art:{banner:'dd/banner.png',panel:'dd/panel.png',tan:'dd/tan.png',coin:'dd/coin.png',square:'dd/square.jpg',dungeon:'dd/dungeon.jpg',tavern:'dd/tavern.jpg',heroes:'heroes.png'},im:{},ready:null};
+function shareArt(){
+  if(SHARE.ready) return SHARE.ready;
+  const one=(k,src)=>new Promise(ok=>{const i=new Image(); i.onload=()=>{SHARE.im[k]=i;ok()}; i.onerror=()=>ok(); i.src=src});      // a picture that will not load is left out
+  const font=f=>document.fonts&&document.fonts.load?document.fonts.load(f,'DDWC 0123').catch(()=>{}):null;
+  return SHARE.ready=Promise.all([...Object.entries(SHARE.art).map(([k,v])=>one(k,v)),font('800 40px Cinzel'),font('600 40px Cinzel')]);
+}
+const countOf=(n,one,many)=>n+' '+(n===1?one:many||one+'s');
+// what the picture says: {out, brag, name, where, lead, time, nums:[[value,label]], marks, mine, all}
+function shareFacts(){
+  const {e}=ui.result, won=e.winner===0, s=G.stats||newStats(), time=mmss(G.time), felled=[s.lost[1],'Enemy troops felled'];
+  const B=ui.tour!=null?BONUS[ui.tour]:null, bonus=B?'Campaign bonus · ':'';
+  let brag, name, where, nums, winds=G.winds||0, inRun='';
+  if(G.cards){
+    const id=ui.pgLadder&&ui.pgLadder.id, def=id!=null?ladderDef(id):null, p=ladderLoad(), left=[pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings, you – red'];
+    where=bonus+PG_NAME+' · '+LEVEL_NAME[G.cards.side[1].level]+' opponent';
+    if(def&&def.climb){const run=won&&def.climb===p.climb&&p.run>1;
+      brag='Floor '+def.climb+(run?' · unbroken '+p.run:''); name=def.name.replace(/^Floor \d+ · /,''); where='The Endless Climb · '+LEVEL_NAME[def.opp]+' opponent';
+      if(run&&p.winds>winds){winds=p.winds;inRun=' in this run'}
+      nums=[left,['Floor '+p.climb,'Best so far'],felled]}
+    else if(def){const num=typeof def.id==='number'; brag=num?'Level '+def.id+' of '+LADDER.length:'A secret level'; name=def.name; nums=[left,[p.found.length+' of '+SECRETS.length,'Secrets found'],felled]}
+    else{brag=(won?'Won ':e.winner<0?'Drawn ':'Lost ')+pgCount(0)+' – '+pgCount(1); name='Quick match'; nums=[left,[G.cards.side[0].played,'Cards played'],felled]}
+  }else if(G.td){const L=TD_LEVEL[G.td.level], held=won?L.waves:Math.max(0,G.td.wave-1);
+    brag=held+' of '+L.waves+' waves held'; name=B?B.name:'Tower defence'; where=bonus+(B?'Tower defence · ':'')+MAPS[G.map].name+' · '+LEVEL_NAME[G.td.level]; nums=[[s.towers[0],'Towers built'],felled];
+  }else if(G.wb){const W=G.wb, M=wbDef(W.mission), up=W.band.filter(h=>G.byId.get(h.id)).length;
+    brag='Mission '+M.id+' of '+WB_MISSIONS.length; name=M.name; where=bonus+WB_NAME; nums=[[up+' of '+W.band.length,'Heroes standing'],[W.camps.filter(c=>c.cleared&&!c.goal).length+' of '+(W.camps.length-1),'Camps cleared'],felled];
+  }else{
+    nums=[[s.trained[0],'Troops trained'],felled,[s.bldLost[1],'Buildings destroyed']];
+    if(ui.camp&&ui.camp.kind==='level'){const L=CAMPAIGN[ui.camp.n-1]; brag='Level '+ui.camp.n+' of '+CAMPAIGN.length; name=L.name; where='Campaign · '+CHAPTERS[chapterOf(ui.camp.n)].name}
+    else{const lv=Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===G.ai.L)||ui.level; brag=won?'Won in '+time:'Held out for '+time; name=MAPS[G.map].name+', '+SIZES[G.size].name.toLowerCase()+' map'; where='Skirmish · '+LEVEL_NAME[lv]+' enemy'}
+  }
+  const fav=(G.favours||0)+(G.td?Math.max(0,(ui.favTowers|0)-(G.freeTowers|0)):0), mk=[];
+  if(winds) mk.push(countOf(winds,'second wind')+inRun); if(fav) mk.push(countOf(fav,FAVOUR.name,FAVOUR.many));
+  const gold=v=>typeof v==='number'&&Number.isFinite(v)?Math.floor(v):null, mine=gold(ui.shopMine), all=gold(ui.shopTotal), big=v=>v.toLocaleString('en-US');
+  return {out:e.winner<0?'Draw':won?'Victory':'Defeat',won,brag,name,where,lead:resultLead(),time,nums,marks:mk.length?'With '+mk.join(' and '):'',
+    mine:mine>0?big(mine)+' Gold burned':'',all:all!=null?big(all)+' Gold burned by all players':''};
+}
+// the picture itself, 1080 by 1350, big things first; every line of text shrinks to its width rather than be cut
+function shareDraw(F){
+  const {w,h,im}=SHARE, cv=document.createElement('canvas'); cv.width=w;cv.height=h; const c=cv.getContext('2d'), SANS='-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif', CZ='Cinzel,Georgia,serif', mid=w/2;
+  const px=on=>{c.imageSmoothingEnabled=!on;c.imageSmoothingQuality='high'};
+  const text=(t,x,y,size,max,o={})=>{t=String(t); let z=size; do c.font=(o.w||700)+' '+z+'px '+(o.f||SANS); while(c.measureText(t).width>max&&(z-=2)>16);
+    c.textAlign=o.a||'center'; c.textBaseline='alphabetic'; if(o.sh){c.fillStyle=o.sh;c.fillText(t,x,y+(o.d||4))} c.fillStyle=o.c||'#efe2c4'; c.fillText(t,x,y); return z};
+  // a panel from its picture: corners kept, sides and middle stretched, as border-image does on the page
+  const nine=(i,x,y,W,H,cut,b)=>{if(!i){c.fillStyle='#2a231b';c.fillRect(x,y,W,H);return} px(true); const sx=[0,cut,i.width-cut,i.width], sy=[0,cut,i.height-cut,i.height], dx=[x,x+b,x+W-b,x+W], dy=[y,y+b,y+H-b,y+H];
+    for(let r=0;r<3;r++) for(let q=0;q<3;q++) c.drawImage(i,sx[q],sy[r],sx[q+1]-sx[q],sy[r+1]-sy[r],dx[q],dy[r],dx[q+1]-dx[q],dy[r+1]-dy[r])};
+  // the painted scene behind, darkened
+  c.fillStyle='#11150f';c.fillRect(0,0,w,h); const bg=im[F.won?'square':F.out==='Draw'?'tavern':'dungeon'];
+  if(bg){px(false);const k=Math.max(w/bg.width,h/bg.height);c.drawImage(bg,(w-bg.width*k)/2,(h-bg.height*k)/2,bg.width*k,bg.height*k);c.fillStyle=F.won?'rgba(12,9,6,.28)':'rgba(8,8,12,.5)';c.fillRect(0,0,w,h)}
+  c.globalAlpha=.95;nine(im.panel,44,44,w-88,h-88,8,24);c.globalAlpha=1;
+  c.letterSpacing='14px';text('DDWC',mid+7,122,40,600,{f:CZ,w:800,c:'#e3ab3c'});c.letterSpacing='0px';
+  if(im.banner){px(true); if(F.won) c.drawImage(im.banner,mid-368,142,736,208); else{      // greyed for a defeat, by blending: not every browser has canvas filters
+    const g=document.createElement('canvas'), q=g.getContext('2d'); g.width=im.banner.width;g.height=im.banner.height; q.drawImage(im.banner,0,0);
+    q.globalCompositeOperation='saturation';q.globalAlpha=.7;q.fillStyle='#808080';q.fillRect(0,0,g.width,g.height); q.globalAlpha=1;q.globalCompositeOperation='source-atop';q.fillStyle='rgba(0,0,0,.15)';q.fillRect(0,0,g.width,g.height);
+    q.globalCompositeOperation='destination-in';q.drawImage(im.banner,0,0); c.drawImage(g,mid-368,142,736,208)}}
+  text(F.out,mid,246,82,480,{f:CZ,w:800,c:'#4a2c10',sh:'#ffe9a0',d:3});
+  text(F.brag,mid,462,112,900,{f:CZ,w:800,c:F.won?'#ffd257':'#efe2c4',sh:'#000a',d:6});
+  text(F.name,mid,536,54,900); text(F.where,mid,586,34,900,{w:500,c:'#d8c8a4'});
+  // the hero, ten times the size of his own pixels, beside the match time
+  const L=F.lead&&im.heroes&&HD?F.lead:null, x0=L?632:mid;
+  if(L){nine(im.tan,112,626,292,292,10,16);px(true);c.fillStyle='#1d1813';c.fillRect(128,642,260,260);const z=im.heroes.width/HD.cols;c.drawImage(im.heroes,(L.slot%HD.cols)*z,((L.slot/HD.cols)|0)*z,z,z,128,642,260,260);
+    text(CLS_NAME[L.cls],440,690,54,520,{a:'left'}); text('#'+L.num,440,738,38,520,{a:'left',w:600,c:'#e3ab3c'});
+    text(F.time,436,866,124,520,{a:'left',f:CZ,w:800,c:F.won?'#ffd257':'#efe2c4',sh:'#000a',d:6}); text('Match time',440,908,30,520,{a:'left',w:500,c:'#d8c8a4'})}
+  else{text(F.time,mid,800,150,800,{f:CZ,w:800,c:F.won?'#ffd257':'#efe2c4',sh:'#000a',d:6}); text('Match time',mid,856,34,800,{w:500,c:'#d8c8a4'})}
+  const n=F.nums.length, gap=18, W=(w-2*106-gap*(n-1))/n;
+  F.nums.forEach(([v,l],i)=>{const x=106+i*(W+gap); nine(im.panel,x,946,W,150,8,16); text(v,x+W/2,1022,64,W-44,{f:CZ,w:800,c:F.won?'#ffd257':'#efe2c4',sh:'#0008',d:4}); text(l,x+W/2,1066,28,W-34,{w:500,c:'#d8c8a4'})});
+  // small print: what helped, and the Gold
+  if(F.marks) text(F.marks,mid,1136,28,880,{w:500,c:'#b7a887'});
+  if(F.mine){const z=text(F.mine,mid+26,1186,42,800,{c:'#e3ab3c'}), wd=c.measureText(F.mine).width; if(im.coin){px(true);c.drawImage(im.coin,mid+26-wd/2-62,1186-z+2,50,42)}}
+  if(F.all) text(F.all,mid,F.mine?1222:1184,26,880,{w:500,c:'#b7a887'});
+  text(GAME_URL,mid,1272,36,880,{w:600,c:'#efe2c4'});
+  return cv;
+}
+// one tap: the share sheet where the device can share a picture; otherwise the picture itself, to be saved
+async function shareTap(){
+  const b=$('rShare'), was=ui.result; if(!b||b.disabled||!was||was.match!==G) return; b.disabled=true;
+  try{
+    await shareArt(); if(!b.isConnected) return; const F=shareFacts(), cv=shareDraw(F), name='DDWC '+F.brag.replace(/[^A-Za-z0-9]+/g,' ').trim()+'.png';
+    let blob=null; try{blob=await new Promise(ok=>cv.toBlob(ok,'image/png'))}catch(_){}      // refused when the game is opened straight from a disk
+    const file=blob&&typeof File==='function'?new File([blob],name,{type:'image/png'}):null; let can=false; try{can=!!(file&&navigator.share&&navigator.canShare&&navigator.canShare({files:[file]}))}catch(_){}
+    if(can) try{await navigator.share({files:[file]});return}catch(x){if(x&&x.name==='AbortError')return}      // closed by the player: nothing more to do
+    if(b.isConnected) shareView(cv,blob,name);
+  }finally{b.disabled=false}
+}
+function shareView(cv,blob,name){
+  shareClose(); const a=document.createElement('div'), touch=!matchMedia('(hover:hover) and (pointer:fine)').matches, url=blob?URL.createObjectURL(blob):''; a.id='share'; a.setAttribute('role','dialog'); a.setAttribute('aria-label','Your result as a picture');
+  a.innerHTML=`${blob?`<img alt="${saveEsc(ui.result.name)}" src="${touch?cv.toDataURL('image/png'):url}">`:''}<p>${blob?(touch?'Hold the picture to save it':'Your result as a picture'):'Take a screenshot to keep this'}</p><div class="shb">${blob&&!touch?`<a class="shdl" id="shSave" href="${url}" download="${saveEsc(name)}">Download</a>`:''}<button class="big" id="shClose">Close</button></div>`;
+  if(!blob) a.prepend(cv); if(url) a.dataset.url=url;
+  $('ov').appendChild(a); $('ovCard').inert=true; $('shClose').onclick=shareClose;
+}
+function shareClose(){const a=$('share'); if(!a) return; if(a.dataset.url) URL.revokeObjectURL(a.dataset.url); a.remove(); $('ovCard').inert=false}
+
 /* The second wind on the result page. What it costs is counted in favours; ui.continueBuy does the rest and answers true or
    false. Nothing here knows a price, a balance or a wallet. Until the answer is in, the whole card waits. */
 const windTaken=()=>{const c=climbNow(); return c?c.winds:G.winds||0};       // in the Climb the count runs through the whole unbroken run
@@ -4916,10 +5020,10 @@ function windNote(e){ui.windSnap=null; if(e.winner!==1) return; const S=ui.windS
 function showResult(e,name,note,buttons,found,line){      // line: one more sentence under the numbers (what comes next, or advice)
   const won=e.winner===0;
   const can=windCan();
-  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns${can?' rw':''}">${buttons}${can?`<button class="go" id="cWind"></button><p id="windMsg" role="status"></p>`:''}<button class="rhide" id="rHide">Hide buttons</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
+  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns${can?' rw':''}">${buttons}${can?`<button class="go" id="cWind"></button><p id="windMsg" role="status"></p>`:''}<button class="big rshare" id="rShare">Share</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
   if(can){windLabel();$('cWind').onclick=windTap}
-  $('rHide').onclick=()=>{const ov=$('ov');ov.classList.add('clean');
-    setTimeout(()=>window.addEventListener('pointerdown',ev=>{ov.classList.remove('clean');ev.stopPropagation();ev.preventDefault()},{once:true,capture:true}),0)};
+  ui.result={e,name,match:G}; shareArt();                  // the picture's art is fetched now, so a tap can share at once
+  $('rShare').onclick=shareTap;
 }
 
 /* ---------- The Warband on screen (part of 9) ----------
