@@ -177,10 +177,10 @@ async function send(ixs){
 }
 const m=(pubkey,w,s)=>({pubkey,isWritable:!!w,isSigner:!!s});
 function ix(tag,args,keys){return new S.W.TransactionInstruction({programId:S.P,keys,data:Uint8Array.from([tag,...args])})}
-// what: 'slot' (one more hero slot), 'towers' (one pack of supply towers), or an upgrade track 0..3.
+// what: 'slot' (one more hero slot), 'towers' (packs of favours: one, or as many as the second argument says), or an upgrade track 0..3.
 // Each purchase carries the most it will pay and how many the player has now, both exactly as shop() last read them,
 // so the chain refuses it if the price went up or if it is the same purchase a second time.
-function buy(what){
+function buy(what,packs){
   if(!S) return Promise.reject(new Error('Connect a wallet first'));
   if(S.paused) return Promise.reject(new Error('The shop is paused'));
   const PK=S.PK, R=S.raw, ixs=[], keys=[m(S.user,0,1),m(S.config,1),m(new PK(C.mint),1),m(S.gold,1),m(S.player,1),m(new PK(C.token))];
@@ -188,7 +188,10 @@ function buy(what){
   if(what==='slot'){
     if(S.slotRaw==null) return Promise.reject(new Error(ERR[0x1772]));
     ixs.push(ix(3,[...le64(S.slotRaw),...le64(R.slots)],keys));
-  }else if(what==='towers') ixs.push(ix(5,[...le64(R.pack),...le64(R.packSize),...le64(R.towers)],keys));
+  }else if(what==='towers'){                        // packs: each one says how many the player holds before it, so the same transaction cannot land twice
+    const n=Math.floor(+packs)||1; if(!(n>=1&&n<=8)) return Promise.reject(new Error('Too many at once'));
+    for(let i=0;i<n;i++) ixs.push(ix(5,[...le64(R.pack),...le64(R.packSize),...le64(R.towers+BigInt(i)*R.packSize)],keys));
+  }
   else{
     const t=+what; if(!(t>=0&&t<4)) return Promise.reject(new Error(ERR[0x1770]));
     const price=S.levelRaw(R.levels[t]); if(price==null) return Promise.reject(new Error(ERR[0x1771]));

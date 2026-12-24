@@ -9,7 +9,7 @@ const payer=Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync('..
 const st=JSON.parse(fs.readFileSync('../devnet-state.json')), program=new PublicKey(st.program), mint=new PublicKey(st.mint);
 const G=10n**9n, u64=n=>{const b=Buffer.alloc(8);b.writeBigUInt64LE(BigInt(n));return b};
 const [config]=PublicKey.findProgramAddressSync([Buffer.from('config3')],program);
-const PRICES=[1n*G,10n*G,8n,10n*G,5n,25n*G,5n];   // slot first, slot next (doubling), max slots, upgrade base (doubling), max level, tower pack price, pack size
+const PRICES=[1n*G,10n*G,8n,10n*G,5n,5n*G,5n];    // slot first, slot next (doubling), max slots, upgrade base (doubling), max level, pack price, pack size (favours: 5 for 5 Gold)
 const ix=(tag,args,keys)=>new TransactionInstruction({programId:program,keys,data:Buffer.concat([Buffer.from([tag]),...args])});
 const k=(pubkey,w,s=false)=>({pubkey,isWritable:w,isSigner:s});
 if(!(await retry(()=>c.getAccountInfo(config)))){
@@ -39,7 +39,7 @@ const sol1=await retry(()=>c.getBalance(user.publicKey)); console.log('first slo
 await refused('the same purchase again (second tap)',6005,user,slot(1n*G,0));
 await refused('slot 2 while agreeing to pay only 1 Gold',6004,user,slot(1n*G,1));
 await refused('the old shape with no arguments',101,user,ix(3,[],buyKeys));
-await retry(()=>send(user,slot(10n*G,1),upgrade(0,10n*G,0),upgrade(0,20n*G,1),towers(25n*G,5,0)));   // several purchases, one fee
+await retry(()=>send(user,slot(10n*G,1),upgrade(0,10n*G,0),upgrade(0,20n*G,1),towers(5n*G,5,0)));   // several purchases, one fee
 const sol2=await retry(()=>c.getBalance(user.publicKey)); console.log('slot 2 + Combat 1,2 + tower pack:',JSON.stringify(await read()),'SOL spent',(sol1-sol2)/1e9);
 await refused('bad track',6000,user,upgrade(9,10n*G,0));
 await refused('a player pausing the shop',2017,user,ix(6,[u64(1)],[k(user.publicKey,false,true),k(config,true)]));

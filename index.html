@@ -3786,7 +3786,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='23 Dec 23:50';   // stamped at release; shown on the menu page only
+const BUILD='24 Dec 06:07';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3915,13 +3915,46 @@ function walletUi(){
   // What a wallet has bought is read from the chain by its address alone, so a pasted address gets its purchases with no connection.
   const HOUSE=1816;                                    // slot of Warrior #1816
   const usable=h=>h.slot===HOUSE||!!(shop&&shop.slots>=1);
+  /* Favours. The chain counts how many a wallet has bought (the record's "towers" number); how many were used is counted on this
+     device, under the wallet's address. So a pasted address plays with what it bought, in any browser, and a favour bought but not
+     yet used is never lost: a purchase only raises the first number, and only a use raises the second. */
   const TOWERS_PER_MATCH=5, usedKey=()=>'ddwc.towers.'+ui.wallet;
   const towersUsed=()=>{try{return Math.max(0,+localStorage.getItem(usedKey())||0)}catch(_){return 0}};
   const towersLeft=()=>shop?Math.max(0,shop.towers-towersUsed()):0;
-  // the Gold side of the spending hooks: hero slots for The Gauntlet, supply towers for tower defence
+  const many=n=>n+' '+(n===1?FAVOUR.name:FAVOUR.many);
+  const stockNow=()=>{const left=towersLeft();ui.supplies={towers:Math.min(TOWERS_PER_MATCH,left),heroSlots:ui.heroSlots,stock:left}};
+  const spend=n=>{if(!shop||!(n>0))return;try{localStorage.setItem(usedKey(),towersUsed()+n)}catch(_){}stockNow()};
+  // A second wind for n favours: from stock if there are enough; otherwise a connected wallet buys the packs that are missing, in one
+  // approval. Answers true (spent, go on), false or {say: a line of text} (nothing spent), and rejects only when nobody knows what happened.
+  async function secondWind(n){
+    if(!shop||!(n>0)) return false;
+    let left=towersLeft(); if(left>=n){spend(n);return true}
+    const pr=shop.prices, packs=Math.ceil((n-left)/pr.packSize), gold=packs*pr.pack;
+    const where=connected()?'':' Buy more in Heroes & shop, from inside your wallet app’s browser.';
+    if(!connected()||shop.paused) return {say:'This needs '+many(n)+' and you have '+left+'.'+(shop.paused?' The shop is paused.':where)};
+    if(!(shop.gold>=gold)) return {say:'This needs '+many(n)+' and you have '+left+'. '+cost(gold)+' Gold would buy the rest; this wallet has '+fmt(shop.gold||0)+'.'};
+    if(busy) return false;
+    busy=true; let unknown=false, why='';
+    try{await LIVE.buy('towers',packs)}catch(e){why=e.message||'That did not go through.';unknown=/Do not buy again|still on its way/.test(why)}
+    busy=false;
+    const had=shop.towers; try{shop=await LIVE.shop(ui.wallet)}catch(_){if(!why)shop.towers=had+packs*pr.packSize}   // bought for certain, but the shop cannot be read: count what was bought
+    applyShop();showShop();
+    if(towersLeft()>=n){spend(n);uiSfx('gold');return true}
+    if(unknown) throw new Error(why);
+    return why?{say:why}:false;
+  }
+  // the Gold side of the spending hooks: hero slots, favours in stock, the second wind and the shop's hint
   const applyShop=()=>{ui.shop=shop?shop.levels.slice():null;ui.shopTotal=shop?shop.totalBurned:null;ui.heroSlots=Math.max(1,shop?shop.slots:0);
-    ui.supplies={towers:Math.min(TOWERS_PER_MATCH,towersLeft()),heroSlots:ui.heroSlots};
-    ui.towerSpent=n=>{if(!shop||n<=0)return;try{localStorage.setItem(usedKey(),towersUsed()+n)}catch(_){}ui.supplies.towers=Math.min(TOWERS_PER_MATCH,towersLeft())}};
+    stockNow();
+    ui.towerSpent=ui.supplySpent=spend;
+    ui.favourGold=shop?shop.prices.pack/shop.prices.packSize:null;       // what one favour costs, for the second wind's label
+    ui.continueBuy=shop?secondWind:null;
+    ui.windNote=n=>{if(!shop) return ''; const left=towersLeft(), pr=shop.prices, packs=Math.ceil((n-left)/pr.packSize);   // said under the button, before it is tapped
+      return left>=n?'You hold '+many(left)+'.':connected()&&!shop.paused?'You hold '+left+'. Your wallet will be asked for '+cost(packs*pr.pack)+' Gold, for '+many(packs*pr.packSize)+'; what is left over is kept.':'You hold '+left+' of the '+n+' this needs.'};
+    ui.shopHint=!LIVE?null:()=>{
+      if(!shop) return 'Upgrades and '+FAVOUR.many+' are in Heroes & shop, on the main menu.';
+      const i=shop.levels.indexOf(Math.min(...shop.levels)), p=shop.levelPrice(shop.levels[i]), left=towersLeft();
+      return (left?'You hold '+many(left)+'. ':'')+(p==null?FAVOUR.many+' are in Heroes & shop, on the main menu.':LIVE.TRACKS[i].name+' level '+(shop.levels[i]+1)+' costs '+cost(p)+' Gold in Heroes & shop.')}};
   const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
   const msg=t=>{$('wMsg').textContent=t};
   function showSel(){
@@ -3945,7 +3978,7 @@ function walletUi(){
     $('wShop').innerHTML=`<div class="shop"><div class="sh"><b>Gold shop</b> · ${LIVE.cluster} test${shop.paused?' · paused, nothing can be bought right now':c?' · '+(shop.gold==null?'no test Gold in this wallet':fmt(shop.gold)+' test Gold'):' · connect to buy'}</div>`+
       row(ic('dd/coin.png'),'Hero slots',dots(shop.slots,pr.maxSlots),'Field one more of your own heroes: your leader, and cards in The Gauntlet','slot',sp)+
       LIVE.TRACKS.map((t,i)=>row(ic('dd/s'+i+'.png'),t.name,dots(shop.levels[i],pr.max),t.note,i,shop.levelPrice(shop.levels[i]))).join('')+
-      row(ic('dd/coin.png'),'Supply towers',left?left+' left':'',pr.packSize+' free towers for tower defence, up to '+TOWERS_PER_MATCH+' a match','towers',pr.pack)+
+      row(ic('dd/coin.png'),FAVOUR.many,left?left+' left':'',pr.packSize+' more. One tap in a match: troops at your Keep, a tower, a new hand, a hero back up. They also pay for a second wind','towers',pr.pack)+
       `<p class="note">Gold burned in DDWC so far: <b>${fmt(shop.totalBurned)}</b>${shop.burned?' · by this wallet: <b>'+fmt(shop.burned)+'</b>':''}.<br>${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'What this wallet has bought already applies in your matches. Connect it only to buy more.'}</p></div>`;
   }
   async function refreshShop(){
@@ -3993,7 +4026,7 @@ function walletUi(){
   $('wGrid').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;pick=list[+b.dataset.i];want=pick.slot;try{localStorage.setItem('ddwc.leader',want)}catch(_){}
     for(const x of $('wGrid').children)x.classList.toggle('on',x===b);showSel()});
   $('wShop').addEventListener('click',e=>{const b=e.target.closest('button.buy');if(!b||b.disabled)return;const w=b.dataset.w;
-    if(w==='slot')act(()=>LIVE.buy('slot'),'Hero slot bought.');else if(w==='towers')act(()=>LIVE.buy('towers'),'Supply towers bought.');else act(()=>LIVE.buy(+w),LIVE.TRACKS[+w].name+' upgraded.')});
+    if(w==='slot')act(()=>LIVE.buy('slot'),'Hero slot bought.');else if(w==='towers')act(()=>LIVE.buy('towers'),FAVOUR.many+' bought.');else act(()=>LIVE.buy(+w),LIVE.TRACKS[+w].name+' upgraded.')});
   withHouse();if(!inp.value)restore();showGrid();showSel(); if(inp.value) load();
 }
 function hudArt(){                                  // pixel icons for ore, timber and supply, used in the bar, the costs and the cards
@@ -4837,7 +4870,9 @@ function resultHtml(e,name,note,found,line){
    false. Nothing here knows a price, a balance or a wallet. Until the answer is in, the whole card waits. */
 const windTaken=()=>{const c=climbNow(); return c?c.winds:G.winds||0};       // in the Climb the count runs through the whole unbroken run
 const windCan=()=>!!(G&&G.over&&G.over.winner===1&&windTaken()<WIND.most&&(G.cards||FELL.get(G)));
-function windLabel(){const b=$('cWind'); if(b) b.textContent=typeof ui.continueBuy==='function'?'Second wind · '+windCost(windTaken())+' Gold':'Second wind needs a wallet'}
+function windLabel(){const b=$('cWind'); if(b) {const n=windCost(windTaken()), g=ui.favourGold;   // in Gold while a favour costs a whole number of it (one, today); otherwise in favours
+  b.textContent=typeof ui.continueBuy!=='function'?'Second wind needs a wallet':'Second wind · '+(g==null||Number.isInteger(n*g)?n*(g||1)+' Gold':n+' '+(n===1?FAVOUR.name:FAVOUR.many));
+  if(typeof ui.windNote==='function'&&typeof ui.continueBuy==='function'){let t='';try{t=ui.windNote(n)}catch(_){} if(t) windSay(t)}}}
 function windSay(t){const m=$('windMsg'); if(m) m.textContent=t}
 function windTap(){
   const b=$('cWind'), match=G; if(!b||b.disabled||!windCan()) return;
@@ -4848,7 +4883,7 @@ function windTap(){
   for(const x of all) x.disabled=true; b.textContent='Waiting for the wallet…'; windSay('');
   const back=t=>{if(!b.isConnected) return; all.forEach((x,i)=>x.disabled=was[i]); b.textContent=text; windSay(t)};
   let p; try{p=Promise.resolve(ui.continueBuy(windCost(windTaken())))}catch(_){p=Promise.reject()}
-  p.then(ok=>{if(ok!==true){back('Nothing was spent.');return}
+  p.then(ok=>{if(ok!==true){back(ok&&typeof ok==='object'&&typeof ok.say==='string'?ok.say:'Nothing was spent.');return}
       if(G!==match||!G.over||!b.isConnected) return;
       windGo()},
     ()=>back('No answer from the wallet. Look in Heroes & shop before you try again.'));
@@ -5066,10 +5101,10 @@ ${HELP_SAVE}
    generator's position. Each entity's sight cache is left out: the game rebuilds the same list the next time it looks.
    With the same inputs a resumed match then plays out exactly as one that was never broken off.
    Saved when the page is hidden or closed, every 30 seconds of play, and by Save and Save and quit on the pause page;
-   cleared when the match ends or is abandoned, and replaced when a new one starts (newMatch asks first). A save from another build of this script, or in another format, is discarded unread. */
+   cleared when the match ends or is abandoned, and replaced when a new one starts (newMatch asks first). A save made under other rules (SAVE_BUILD), or in another format, is discarded unread; one that cannot be opened after all is discarded too. */
 const SAVE_KEY='ddwc.save', SAVE_FORMAT=1, SAVE_EVERY=30;
-const SAVE_BUILD=(()=>{const t=HAS_DOM&&document.currentScript?document.currentScript.text:'';let h=0x811c9dc5;
-  for(let i=0;i<t.length;i++)h=Math.imul(h^t.charCodeAt(i),16777619);return (h>>>0).toString(36)+'.'+t.length})();   // any change to the game's code is a new build
+const SAVE_BUILD='rules 1';   // A saved match survives a release. Raise this number only when a release changes what a saved match holds or how a
+                              // match is played out so much that an old one could not go on; that release then discards saved matches.
 const SAVE_SKIP=new Set(['sight']);                 // caches the game rebuilds by itself, written as empty
 const SAVE_TYPED={Int8Array,Uint8Array,Uint8ClampedArray,Int16Array,Uint16Array,Int32Array,Uint32Array,Float32Array,Float64Array};
 const mmss=t=>((t/60)|0)+':'+String(Math.floor(t%60)).padStart(2,'0');
@@ -5168,6 +5203,8 @@ function saveResume(){
   const s=saveRead(); let g=null;
   if(s) try{g=saveDecode(s.G); if(!g||!Array.isArray(g.ents)||!(g.byId instanceof Map)||!g.players||typeof g.rand!=='function') g=null}catch(_){g=null}
   if(!g){saveClear();startScreen();return}
+  const was=G;
+  try{
   const u=s.ui;
   setMapSize(s.mw,s.mh); G=g;
   if(u.mode) ui.mode=u.mode; if(u.level) ui.level=u.level; if(u.pgLevel) ui.pgLevel=u.pgLevel;
@@ -5181,6 +5218,7 @@ function saveResume(){
   else{document.body.classList.remove('pg');const c=u.cam||{};
     if(c.z>0){cam.x=c.x;cam.y=c.y;cam.z=c.z}else{const k=G.ents.find(e=>e.type==='keep'&&e.owner===0)||G.ents[0];cam.z=vw<700?0.7:1;if(k)centreOn(k.x,k.y-40)}
     cam.z=Math.max(cam.z,minZ());clampCam()}
+  }catch(_){G=was;ui.started=false;document.body.classList.remove('pg');saveClear();startScreen();toast('That saved match is from an older version and could not be opened');return}   // an old save the new code cannot carry on
   ui.started=true;
   showCard(`<h1 class="cz">Paused</h1><h2>${saveEsc(s.label)}</h2><button class="go" id="go">Tap to continue</button>`);      // no painted scene: the match shows dimly behind
   $('go').onclick=hideCard;
@@ -5335,5 +5373,6 @@ globalThis.DDWC={get G(){return G},ui,tick,boot,newGame,fast(sec){const n=Math.r
   sound:{SFX,SND,play:uiSfx,setMuted},findPathAdj,
   pg:{PG,PG_CARDS,PG_AI,newGame:pgNewGame,play:pgPlay,deckFrom:pgDeckFrom,canPlace:pgCanPlace,count:pgCount,health:pgHealth}};
 </script>
+<script>if('serviceWorker' in navigator&&(location.protocol==='https:'||location.hostname==='localhost'))navigator.serviceWorker.register('sw.js').catch(()=>{})</script>
 </body>
 </html>

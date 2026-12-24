@@ -25,7 +25,7 @@ Everything a player owns is one 64-byte record, so a player pays account rent on
 |---|---|
 | Hero slots, up to 8 | 1, then 10, 20, 40, 80, 160, 320, 640 |
 | Four upgrade tracks, 5 levels each | 10, 20, 40, 80, 160 |
-| Supply towers, pack of 5 | 25 |
+| Favours (the record calls them towers), pack of 5 | 5 |
 
 Prices live in the Config record and the admin can change them with `set_prices`.
 
