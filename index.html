@@ -3787,7 +3787,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='24 Dec 06:20';   // stamped at release; shown on the menu page only
+const BUILD='24 Dec 13:25';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -3932,7 +3932,7 @@ function walletUi(){
     let left=towersLeft(); if(left>=n){spend(n);return true}
     const pr=shop.prices, packs=Math.ceil((n-left)/pr.packSize), gold=packs*pr.pack;
     const where=connected()?'':' Buy more in Heroes & shop, from inside your wallet app’s browser.';
-    if(!connected()||shop.paused) return {say:'This needs '+many(n)+' and you have '+left+'.'+(shop.paused?' The shop is paused.':where)};
+    if(!connected()||shop.paused) return {say:'This needs '+many(n)+' and you have '+left+'.'+(shop.remembered?' The shop cannot be reached to buy more.':shop.paused?' The shop is paused.':where)};
     if(!(shop.gold>=gold)) return {say:'This needs '+many(n)+' and you have '+left+'. '+cost(gold)+' Gold would buy the rest; this wallet has '+fmt(shop.gold||0)+'.'};
     if(busy) return false;
     busy=true; let unknown=false, why='';
@@ -3953,7 +3953,7 @@ function walletUi(){
     ui.windNote=n=>{if(!shop) return ''; const left=towersLeft(), pr=shop.prices, packs=Math.ceil((n-left)/pr.packSize);   // said under the button, before it is tapped
       return left>=n?'You hold '+many(left)+'.':connected()&&!shop.paused?'You hold '+left+'. Your wallet will be asked for '+cost(packs*pr.pack)+' Gold, for '+many(packs*pr.packSize)+'; what is left over is kept.':'You hold '+left+' of the '+n+' this needs.'};
     ui.shopHint=!LIVE?null:()=>{
-      if(!shop) return 'Upgrades and '+FAVOUR.many+' are in Heroes & shop, on the main menu.';
+      if(!shop||shop.remembered) return 'Upgrades and '+FAVOUR.many+' are in Heroes & shop, on the main menu.';
       const i=shop.levels.indexOf(Math.min(...shop.levels)), p=shop.levelPrice(shop.levels[i]), left=towersLeft();
       return (left?'You hold '+many(left)+'. ':'')+(p==null?FAVOUR.many+' are in Heroes & shop, on the main menu.':LIVE.TRACKS[i].name+' level '+(shop.levels[i]+1)+' costs '+cost(p)+' Gold in Heroes & shop.')}};
   const withHouse=()=>{if(HOUSE<HD.num.length&&!list.some(h=>h.slot===HOUSE))list.unshift({slot:HOUSE,addr:null,play:false})};
@@ -3973,6 +3973,7 @@ function walletUi(){
   }
   function showShop(){
     if(!LIVE||!shop){$('wShop').innerHTML='';return}
+    if(shop.remembered) return;                       // refreshShop has said so in words; there is nothing to buy from it
     const c=connected(), pr=shop.prices, have=shop.gold||0, sp=shop.slotPrice, left=towersLeft();
     const row=(icon,name,dots,note,what,price)=>`<div class="tr"><span>${icon}<span><b>${name}</b> <i>${dots}</i><br><small>${note}</small></span></span><button class="buy" data-w="${what}" ${!c||price==null||busy||have<price?'disabled':''}>${price==null?'Maxed':cost(price)+'<span class="coin"></span>'}</button></div>`;
     const ic=u=>`<span class="ic" style="background-image:url(${u})"></span>`, dots=(n,m)=>'●'.repeat(n)+'○'.repeat(Math.max(0,m-n));
@@ -3981,6 +3982,17 @@ function walletUi(){
       LIVE.TRACKS.map((t,i)=>row(ic('dd/s'+i+'.png'),t.name,dots(shop.levels[i],pr.max),t.note,i,shop.levelPrice(shop.levels[i]))).join('')+
       row(ic('dd/coin.png'),FAVOUR.many,left?left+' left':'',pr.packSize+' more. One tap in a match: troops at your Keep, a tower, a new hand, a hero back up. They also pay for a second wind','towers',pr.pack)+
       `<p class="note">Gold burned in DDWC so far: <b>${fmt(shop.totalBurned)}</b>${shop.burned?' · by this wallet: <b>'+fmt(shop.burned)+'</b>':''}.<br>${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'What this wallet has bought already applies in your matches. Connect it only to buy more.'}</p></div>`;
+  }
+  // What a wallet has bought is kept on the device at every good read, so the game plays the same with no connection: the same
+  // heroes, levels and favours. Nothing can be bought from a remembered shop; it counts as paused until the real one answers.
+  const keptKey=()=>'ddwc.shop.'+ui.wallet;
+  function shopKeep(){try{localStorage.setItem(keptKey(),JSON.stringify({levels:shop.levels,slots:shop.slots,towers:shop.towers,burned:shop.burned,total:shop.totalBurned,prices:shop.prices,at:Date.now()}))}catch(_){}}
+  function shopKept(){
+    let k=null; try{k=JSON.parse(localStorage.getItem(keptKey())||'null')}catch(_){k=null}
+    if(!k||!Array.isArray(k.levels)||k.levels.length!==4||!k.prices||!(k.prices.packSize>0)) return null;
+    const n=v=>Math.max(0,Math.floor(+v)||0);
+    return {remembered:true,when:new Date(+k.at||0).toLocaleDateString(undefined,{day:'numeric',month:'short'}),levels:k.levels.map(n),slots:n(k.slots),towers:n(k.towers),burned:+k.burned||0,
+      totalBurned:typeof k.total==='number'?k.total:null,prices:k.prices,gold:null,joined:true,paused:true,slotPrice:null,levelPrice:()=>null};
   }
   // Top burners: read from the chain, for anyone, wallet or not. A wallet is shown by the ends of its address.
   let topSeq=0;
@@ -3996,8 +4008,9 @@ function walletUi(){
   }
   async function refreshShop(){
     if(!LIVE||!ui.wallet) return;
-    try{shop=await LIVE.shop(ui.wallet)}
-    catch(e){shop=null;applyShop();showGrid();showSel();$('wShop').innerHTML=`<p class="note">Gold shop unavailable: ${esc(e.message)}</p>`;return}
+    try{shop=await LIVE.shop(ui.wallet);shopKeep()}
+    catch(e){shop=shopKept();applyShop();showGrid();showSel();
+      $('wShop').innerHTML=shop?`<p class="note">The Gold shop cannot be reached, so you are playing with what this wallet had on ${esc(shop.when)}: ${shop.slots} hero ${shop.slots===1?'slot':'slots'}, ${many(towersLeft())}${shop.levels.some(v=>v)?', '+LIVE.TRACKS.map((t,i)=>shop.levels[i]?t.name+' '+shop.levels[i]:'').filter(Boolean).join(', '):''}.</p>`:`<p class="note">Gold shop unavailable: ${esc(e.message)}</p>`;return}
     applyShop();
     showGrid();showSel();showShop();
   }
@@ -4106,11 +4119,18 @@ const pgSlots=()=>ui.pgDeckFor&&ui.pgDeckFor.id!=null?ladderSlots(ladderDef(ui.p
 const pgPool=()=>ui.heroPool||[];   // the player's usable heroes, from the wallet picker's own list and test
 function pgDeckState(){
   let d=ui.pgDeck;
-  if(!d){try{d=JSON.parse(localStorage.getItem('ddwc.pgdeck')||'null')}catch(_){d=null}}
+  if(!d){try{d=JSON.parse(localStorage.getItem('ddwc.pgdeck')||'null')}catch(_){d=null}
+    if(d&&d.plain&&Array.isArray(d.heroes)&&!d.heroes.length&&!d.wish&&PG_DECKABLE.reduce((n,k)=>n+(d.plain[k]|0),0)<PG.deck) d.heroes=null}   // a kept deck left a card short with no hero: give it the first usable one again
   if(!d||!d.plain) d={heroes:null,plain:{...PG_DEFAULT}};
   const pool=pgPool(), slots=pgSlots();
   if(d.heroes==null) d.heroes=pool.slice(0,slots).map(h=>h.slot);        // first time: the first usable hero
-  if(ui.heroPool) d.heroes=d.heroes.filter(s=>pool.some(h=>h.slot===s));   // drop heroes no longer usable
+  if(ui.heroPool){
+    // A hero that cannot be fielded just now (no connection to prove the wallet's slots, say) steps aside and is remembered in d.wish;
+    // the first usable hero stands in so the deck is never left a card short, and the wished-for ones return when they can.
+    const can=s=>pool.some(h=>h.slot===s), want=d.wish||d.heroes;
+    if(want.every(can)){d.heroes=want.slice();delete d.wish}
+    else{d.wish=want.slice();d.heroes=want.filter(can);if(!d.heroes.length&&pool.length&&slots>0)d.heroes=[pool[0].slot]}
+  }
   d.heroes=d.heroes.slice(0,slots);
   for(const k of PG_DECKABLE) d.plain[k]=clamp(d.plain[k]|0,0,PG.copies);
   let n=d.heroes.length+PG_DECKABLE.reduce((s,k)=>s+d.plain[k],0);
@@ -4151,7 +4171,7 @@ function pgDeckBind(){
   const redraw=()=>{box.innerHTML=pgDeckHtml();paintPics(box);for(const b of document.querySelectorAll('.pgstart'))b.disabled=!!pgDeckWhy(ui.pgDeck)};
   box.onclick=e=>{
     const b=e.target.closest('button'); if(!b||b.disabled) return; const d=ui.pgDeck;
-    if(b.dataset.h!=null){const s=+b.dataset.h,i=d.heroes.indexOf(s);
+    if(b.dataset.h!=null){const s=+b.dataset.h,i=d.heroes.indexOf(s); delete d.wish;   // the player's own tap is the new wish
       if(i>=0) d.heroes.splice(i,1);
       else if(d.heroes.length<pgSlots()&&pgDeckSize(d)<PG.deck) d.heroes.push(s);
       else if(pgSlots()===1){d.heroes=[s]}                       // one slot: tapping another hero swaps it
