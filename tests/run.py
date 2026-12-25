@@ -219,7 +219,7 @@ def t_pause(b, url, quick):
 
 LEVEL_JS = r"""(w)=>{const out=[];const G=()=>DDWC.G;const chk=(n,c,d)=>out.push([n,!!c,c?'':d||'']);
  for(const n of w.camp){const L=CAMPAIGN[n-1];RG.start({mode:'campaign',n});RG.drive(30);
-   chk('campaign '+n+' · '+L.name, G().cap===L.limit&&G().maxTier===L.tier&&supplyMax(0)<=L.limit&&supplyUsed(0)<=L.limit&&!Object.values(AI_LEVEL).includes(G().ai.L)&&Object.keys(L.red).every(k=>k in TOUR_RED)&&keepsOf(1).length===(L.keeps||[]).length+1&&(n<LEAD_FROM?G().lead==='locked':G().lead!=='locked')&&!G().over,
+   chk('campaign '+n+' · '+L.name, G().cap===L.limit&&G().maxTier===L.tier&&supplyMax(1)<=L.limit&&supplyMax(0)===SUPPLY_MAX&&G().tour.open===true&&supplyUsed(0)<=L.limit&&!Object.values(AI_LEVEL).includes(G().ai.L)&&Object.keys(L.red).every(k=>k in TOUR_RED)&&keepsOf(1).length===(L.keeps||[]).length+1&&(n<LEAD_FROM?G().lead==='locked':G().lead!=='locked')&&!G().over,
      'cap '+G().cap+' tier '+G().maxTier+' supply '+supplyUsed(0)+'/'+supplyMax(0)+' keeps '+keepsOf(1).length);
    for(const k in TEACH) if(TEACH[k]>n){const why=k==='marksman'||k==='mage'?unitLock(0,k):bldLock(0,k);chk('campaign '+n+' · '+k+' is locked and says when it comes',why&&why.includes('level '+TEACH[k]),why)}}
  for(const i of w.bonus){const B=BONUS[i];RG.start({mode:'bonus',i,seed:5});RG.drive(30);
