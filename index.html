@@ -3802,7 +3802,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='24 Dec 13:53';   // stamped at release; shown on the menu page only
+const BUILD='25 Dec 07:54';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -4466,7 +4466,7 @@ function levelSelect(){
 function levelCard(n){
   const L=CAMPAIGN[n-1]; ui.page='level';
   showCard(`<h1 class="cz"${L.name.length>13?` style="font-size:${L.name.length>18?15:18}px"`:''}>${L.name}</h1><h2>Level ${n} · ${MAPS[L.map].name} · ${SIZES[L.size].name} map · ${mins(L.mins)}</h2>
-    <ul><li><b>New here:</b> ${L.news}</li><li><b>Red:</b> ${redLine(L)}</li><li><b>Army limit:</b> ${L.limit}, for both sides. <b>Science:</b> ${tierText(L.tier)}.</li></ul>
+    <ul><li><b>New here:</b> ${L.news}</li><li><b>Red:</b> ${redLine(L)}</li></ul>
     <button class="go" id="cGo">Start</button><button class="big cback" id="cSel">Level select</button>`,'training');
   $('cGo').onclick=()=>newMatch(()=>campStart(n));$('cSel').onclick=levelSelect;
 }
