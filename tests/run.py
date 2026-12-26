@@ -358,7 +358,7 @@ PAGES_JS = {
  'menu, with the tour': "(TOUR([1,2,3,4]),LADH([...Array(16).keys()].map(i=>i+1),['mirror','den','fog'],12),ui.shopTotal=1234567,mainMenu())",
  **{f'bonus card {i}': f"bonusCard({i})" for i in range(5)},
  **{f'result card · bonus {i} won': f"(RG.start({{mode:'bonus',i:{i}}}),RG.drive(20),BONUS[{i}].game==='cards'?pgEnd(0,'keep'):kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===(BONUS[{i}].game==='td'?0:1))),DDWC.fast(0.1))" for i in (0, 1, 2)},
- 'result card · a bonus lost twice': "(campMark('stand',false),RG.start({mode:'bonus',i:4}),RG.drive(20),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0)),DDWC.fast(0.1))",
+ 'result card · a bonus lost twice': "(campMark('gate',false),RG.start({mode:'bonus',i:1}),RG.drive(20),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===0)),DDWC.fast(0.1))",
  'result card · campaign win, a bonus opens': "(RG.start({mode:'campaign',n:4}),RG.drive(20),keepsOf(1).slice().forEach(kill),DDWC.fast(0.1))",
  'share view': "(RG.start({mode:'campaign',n:14}),RG.drive(20),keepsOf(1).slice().forEach(kill),DDWC.fast(0.1),shareArt().then(()=>new Promise(ok=>{const c=shareDraw(shareFacts());c.toBlob(b=>{shareView(c,b,'x.png');setTimeout(ok,300)})})))",
  'result card · skirmish win': "(RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5}),RG.drive(60),kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner===1)),DDWC.fast(0.1))",
@@ -580,7 +580,7 @@ TOUR_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]
    else if(won) win(0); else kill(G().ents.find(e=>e.type==='keep'&&e.owner===0)); DDWC.fast(1)};
  function win(w){G().over={winner:w};hooks.onEvent('over',G().over)}
  // old progress: twelve levels to twenty
- for(const [old,bonus,to,bon] of [[3,[3],6,'gate'],[6,[3,6],11,'gate,gauntlet'],[12,[3,6,9,12],20,'gate,gauntlet,siege,stand']]){
+ for(const [old,bonus,to,bon] of [[3,[3],6,'gate'],[6,[3,6],11,'gate,gauntlet'],[12,[3,6,9,12],20,'gate,gauntlet']]){
    localStorage.setItem('ddwc.campaign',JSON.stringify({won:Array.from({length:old},(_,i)=>i+1),bonus}));const p=campLoad();
    chk('old progress · '+old+' wins become '+to,p.won.length===to&&Math.max(...p.won)===to&&p.bonus.slice().sort().join()===bon.split(',').sort().join(),JSON.stringify(p));
    mainMenu();chk('old progress · '+old+' wins, the menu',text().includes('Campaign '+to+'/'+CAMPAIGN.length),text());
@@ -591,8 +591,8 @@ TOUR_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]
    ui.cFold=CHAPTERS.map(()=>true);levelSelect();document.querySelector('.lvl[data-b="'+i+'"]').click();const c=text();chk('bonus '+B.id+' · its card',c.includes(B.what)&&(!B.job||c.includes(B.job))&&!/undefined|NaN/.test(c),c);ui.cFold=null}
  chk('bonuses · the hero’s job is said once per kind of hero',BONUS.filter(B=>B.job).length===2,'');
  // the door at the end: once won, or lost twice; its numbers are the tables', its buttons go where they say
- const say={gauntlet:()=>(LADDER.length-1)+' more levels in '+PG_NAME+', and '+(SECRETS.length-ladderLoad().found.length)+' secrets',gate:()=>[10,15].join(', ')+' or '+TD_LEVEL.hard.waves+' waves',warband:()=>'Five more missions',siege:()=>TD_LEVEL.hard.waves+' waves',stand:()=>'The Endless Climb'};
- const there={gauntlet:()=>!!document.querySelector('[data-lad]'),gate:()=>ui.mode==='td'&&!!$('go2'),warband:()=>!!document.querySelector('[data-wb]'),siege:()=>ui.mode==='td'&&!!$('go2'),stand:()=>!!document.querySelector('[data-lad]')||!!document.querySelector('[data-floor]')};
+ const say={gauntlet:()=>(LADDER.length-1)+' more levels in '+PG_NAME+', and '+(SECRETS.length-ladderLoad().found.length)+' secrets',gate:()=>[10,15].join(', ')+' or '+TD_LEVEL.hard.waves+' waves',warband:()=>'Five more missions',kindler:()=>(LADDER.length-1)+' more levels in '+PG_NAME,court:()=>'The Endless Climb'};
+ const there={gauntlet:()=>!!document.querySelector('[data-lad]'),gate:()=>ui.mode==='td'&&!!$('go2'),warband:()=>!!document.querySelector('[data-wb]'),kindler:()=>!!document.querySelector('[data-lad]'),court:()=>!!document.querySelector('[data-lad]')||!!document.querySelector('[data-floor]')};
  for(let i=0;i<BONUS.length;i++){const B=BONUS[i];wipe();
    end(i,true);const d=document.querySelector('.rdoor');let t=d&&d.textContent;chk('door '+B.id+' · won, with its numbers',t&&t.toLowerCase().includes(say[B.id]().toLowerCase()),t+' / '+say[B.id]());
    chk('door '+B.id+' · the bonus is marked won',raw()&&raw().bonus.includes(B.id),JSON.stringify(raw()));$('cSel').click();chk('door '+B.id+' · Campaign goes to the campaign',!!document.querySelector('.lvl[data-n]')&&ui.tour==null,'');

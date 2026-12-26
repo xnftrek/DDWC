@@ -3789,7 +3789,7 @@ return `<ul>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here). Tap a dimmed button to see what it needs.</li>
 <li><b>Science:</b> the Keep sets your tier. Tier 1: Warriors, Marksmen, the first weapons and armour, Goblin packs. Keep upgrade I (tier 2, limit ${lim[1]}) opens Towers, the Tavern and your leader, Mages, and more Forge research. Keep upgrade II (tier 3, limit ${lim[2]}) opens the last. The AI follows the same tree.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
-<li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. The army limit holds for both sides. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
+<li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. A level’s army limit holds red back, not you. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
 <li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
 ${HELP_FAVOUR}
 ${HELP_SAVE}
@@ -3804,7 +3804,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='25 Dec 08:39';   // stamped at release; shown on the menu page only
+const BUILD='26 Dec 07:22';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
@@ -4398,15 +4398,16 @@ const CAMPAIGN=[
 ];
 /* A bonus after each chapter: one match of another mode, and the way into the rest of it. id is what progress remembers. after: the
    level that opens it. what: the card's two lines. job: what your hero does here, said until the bonus is won.
-   ladder: The Gauntlet's bonus is the ladder's own first level, so a win there counts there too; the same for the Warband's first mission. */
+   ladder: a Gauntlet bonus is one of the ladder's own levels (the first, and the first boss), so a win there counts there too; the same for the Warband's missions (the first, and the last). */
 const BONUS=[
   {id:'gauntlet',after:4, name:PG_NAME,         game:'cards',ladder:1,      mins:3, seed:5207, what:'A card battle on one small board. Play a card and it marches by itself. Have more buildings standing when time is up.',
    job:'until now he led your army and made it braver. Here he is a card you play.'},
   {id:'gate',    after:8, name:'The Gate Road', game:'td',   level:'easy',  mins:21,seed:5101, what:'Waves march down one road to your Keep, and Towers are all you have. Build beside the road. Every kill pays.'},
   {id:'warband', after:13,name:WB_NAME,         game:'band', mission:1,     mins:2,            what:'No base and no goblins, only your band in the dark. Clear the camps on the way and fell the red Keep.',
    job:'he fights in the squad now, with a power of his own. If he falls and nobody is left to lead, it is over.'},
-  {id:'siege',   after:18,name:'The Long Siege',game:'td',   level:'normal',mins:31,seed:5303, what:'The Gate Road again, with five more waves and more in each. A hero leads every fifth.'},
-  {id:'stand',   after:20,name:'Last Stand',    game:'td',   level:'hard',  mins:44,seed:5404, what:'Twenty waves. Nobody has to hold them all. Everybody may try.'}
+  // Spike, 26 Dec: tower defence once is enough, and the campaign ends with the band. The two longer sieges stay on The Road in Free play.
+  {id:'kindler', after:18,name:'The Kindler',   game:'cards',ladder:20,     mins:3, seed:5318, what:'The card battle again, and this time a boss holds the far side: Ashka the Kindler, who throws fire. Fell her Keep, or have more standing when time is up.'},
+  {id:'court',   after:20,name:'The Iron Court',game:'band', mission:6,     mins:5,            what:'The campaign ends where the war began, at the warlord’s court. No base and no goblins: your band, every hero you can bring, and six camps in the way.'}
 ];
 ui.continueBuy=null;                  // set by the wallet's side: continueBuy(n) spends n favours on a second wind and resolves true or false
 ui.supplies={towers:0,heroSlots:1,stock:0};   // free towers in tower defence, hero slots in The Gauntlet, and favours for the other modes (stock). The wallet's side sets them and may set ui.supplySpent(n), which hears of each use
@@ -4415,7 +4416,7 @@ const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',master:'Master'};
    campaign of twelve levels: each old win becomes a win on every new level that teaches the same or less (CAMP_OLD, by old
    level: the new levels up to that one), and an old bonus, known by the level it came after, the same bonus now. */
 const campKey='ddwc.campaign';
-const CAMP_OLD=[0,3,5,6,7,11,11,12,13,13,14,18,20], BONUS_OLD={3:'gate',6:'gauntlet',9:'siege',12:'stand'};
+const CAMP_OLD=[0,3,5,6,7,11,11,12,13,13,14,18,20], BONUS_OLD={3:'gate',6:'gauntlet'};   // the two old sieges are no longer bonuses (26 Dec); a win there is not carried over
 function campLoad(){let p=null;try{p=JSON.parse(localStorage.getItem(campKey)||'null')}catch(_){p=null}
   if(!p||typeof p!=='object') p={}; const list=a=>Array.isArray(a)?a:[];
   let won=list(p.won).filter(n=>Number.isInteger(n)&&n>=1), bonus=list(p.bonus);
@@ -4487,7 +4488,8 @@ function bonusCard(i){
   const B=BONUS[i], first=!campLoad().bonus.includes(B.id), more={cards:'Choose your deck',band:'Choose your band'}[B.game]; ui.page='bonus';
   showCard(`<h1 class="cz">${B.name}</h1><h2>Bonus · ${bonusKind(B)} · ${mins(B.mins)}</h2>
     <p class="lline tale">${B.what}</p>${first&&B.job?`<p class="lline"><b>Your hero:</b> ${B.job}</p>`:''}
-    <button class="go" id="cGo">Start</button>${more?`<button class="big cback" id="cPick">${more}</button>`:''}<button class="big cback" id="cSel">Level select</button>`,'training');
+    <button class="go" id="cGo">Start</button>${more?`<button class="big cback" id="cPick">${more}</button>`:''}${B.after<CAMPAIGN.length?`<button class="big cback" id="cSkip">Skip to level ${B.after+1}</button>`:''}<button class="big cback" id="cSel">Level select</button>`,'training');
+  if($('cSkip')) $('cSkip').onclick=()=>levelCard(B.after+1);
   $('cGo').onclick=()=>{if(B.game==='cards'){ui.pgDeckFor={id:B.ladder};if(pgDeckWhy(pgDeckState())){bonusPick(i);return}} newMatch(()=>bonusStart(i))};
   $('cSel').onclick=levelSelect; if(more) $('cPick').onclick=()=>bonusPick(i);
 }
@@ -4509,15 +4511,15 @@ const DOORS={
   gauntlet:{text:()=>{const l=ladderLoad(), n=LADDER.filter(L=>!l.won.includes(L.id)).length, s=SECRETS.length-l.found.length; return `${n} more levels in ${PG_NAME}, and ${s} secrets`}, label:()=>'Enter '+PG_NAME, go:()=>{ui.mode='cards';freePlay()}},
   gate:{text:()=>`The Road is always open: ${['easy','normal','hard'].map(l=>TD_LEVEL[l].waves).join(', ').replace(/, (\d+)$/,' or $1')} waves, whenever you like`, label:()=>'Back to The Road', go:()=>{ui.mode='td';freePlay()}},
   warband:{text:()=>{const n=WB_MISSIONS.filter(M=>!wbLoad().won.includes(M.id)).length; return `${numWord(n)} more mission${n===1?'':'s'} for ${WB_NAME.replace('The','the')}`}, label:()=>'Lead the band', go:()=>{ui.mode='warband';freePlay()}},
-  siege:{text:()=>`One siege is longer: Last Stand, ${TD_LEVEL.hard.waves} waves, at the end of this road`, label:()=>'Back to The Road', go:()=>{ui.mode='td';freePlay()}},
-  stand:{text:()=>{const l=ladderLoad(); return climbOpen(l)?'The Endless Climb: how high can you go?':`The Endless Climb: floors without end. It opens with level ${LADDER_TIER} of ${PG_NAME}; you have won ${LADDER.filter(L=>l.won.includes(L.id)).length}`}, label:()=>climbOpen(ladderLoad())?'The Endless Climb':PG_NAME, go:()=>{ui.mode='cards';climbOpen(ladderLoad())?climbPage():freePlay()}}
+  kindler:{text:()=>DOORS.gauntlet.text(), label:()=>'Enter '+PG_NAME, go:()=>{ui.mode='cards';freePlay()}},
+  court:{text:()=>{const l=ladderLoad(); return climbOpen(l)?'The Endless Climb: how high can you go?':`The Endless Climb: floors without end. It opens with level ${LADDER_TIER} of ${PG_NAME}; you have won ${LADDER.filter(L=>l.won.includes(L.id)).length}`}, label:()=>climbOpen(ladderLoad())?'The Endless Climb':PG_NAME, go:()=>{ui.mode='cards';climbOpen(ladderLoad())?climbPage():freePlay()}}
 };
 // the end of a bonus, whatever its mode: marks it, and gives the result card its door (or a second try) and its buttons
 function bonusEnd(e){
   const i=ui.tour, B=BONUS[i], won=e.winner===0, lost=campMark(B.id,won), D=won||lost>=2?DOORS[B.id]:null;
   return {name:'Bonus · '+B.name, line:D?`<p class="rnext rdoor">${D.text()}</p>`:'',
-    buttons:`${D?`<button class="go" id="cDoor">${D.label()}</button>`:''}${won?'':'<button class="go" id="cAgain">Try again</button>'}<button class="go" id="cSel">Campaign</button><button class="go" id="go2">Main menu</button>`,
-    bind(){if(D)$('cDoor').onclick=()=>{ui.started=false;ui.camp=null;ui.tour=null;D.go()}; if($('cAgain'))$('cAgain').onclick=()=>bonusStart(i); $('cSel').onclick=levelSelect; $('go2').onclick=mainMenu}};
+    buttons:`${D?`<button class="go" id="cDoor">${D.label()}</button>`:''}${won?'':'<button class="go" id="cAgain">Try again</button>'}${B.after<CAMPAIGN.length?`<button class="go" id="cOn">On to level ${B.after+1}</button>`:''}<button class="go" id="cSel">Campaign</button><button class="go" id="go2">Main menu</button>`,
+    bind(){if($('cOn'))$('cOn').onclick=()=>levelCard(B.after+1); if(D)$('cDoor').onclick=()=>{ui.started=false;ui.camp=null;ui.tour=null;D.go()}; if($('cAgain'))$('cAgain').onclick=()=>bonusStart(i); $('cSel').onclick=levelSelect; $('go2').onclick=mainMenu}};
 }
 // One line of advice after a defeat in the campaign: the first row whose test holds. x: P the player's stores and research,
 // s the match's tallies, seen what was ever built, away and home the troops far from and near the Keep when it fell.
@@ -4553,9 +4555,9 @@ function campEnd(e){
   const losses=campMark(n,won);
   const hint=losses>=2?shopHint():'';
   showResult(e,'Level '+n+' · '+L.name,won?(L.keeps?'Every red Keep has fallen.':'The red Keep has fallen.'):'Your Keep has fallen.',
-    `${next?'<button class="go" id="cNext">Next level</button>':won?'':'<button class="go" id="cAgain">Try again</button>'}${bi>=0?`<button class="go" id="cBonus">Bonus · ${BONUS[bi].name}</button>`:''}
+    `${bi>=0?`<button class="go" id="cBonus">Bonus · ${BONUS[bi].name}</button>`:''}${next?`<button class="go" id="cNext">${bi>=0?'Skip to level '+next:'Next level'}</button>`:won?'':'<button class="go" id="cAgain">Try again</button>'}
     <button class="go" id="cSel">Level select</button><button class="go" id="cMain">Main menu</button>`,null,
-    won?(n===LEAD_FROM-1?'<p class="rnext">Next: your hero joins the fight.</p>':bi>=0?`<p class="rnext">A bonus is open, and with it another way to play.</p>`:n===CAMPAIGN.length?'<p class="rnext">The Hidden Court is yours. The campaign is won.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>${hint}`:'');
+    won?(n===LEAD_FROM-1?'<p class="rnext">Next: your hero joins the fight.</p>':bi>=0?`<p class="rnext">A bonus is open, and with it another way to play: ${bonusKind(BONUS[bi]).toLowerCase()}, ${mins(BONUS[bi].mins)}.</p>`:n===CAMPAIGN.length?'<p class="rnext">The Hidden Court is yours. The campaign is won.</p>':''):e.winner===1?`<p class="rtip">${defeatTip()}</p>${hint}`:'');
   if(next) $('cNext').onclick=()=>levelCard(next);
   if(bi>=0) $('cBonus').onclick=()=>bonusCard(bi);
   if($('cAgain')) $('cAgain').onclick=()=>campStart(n);
