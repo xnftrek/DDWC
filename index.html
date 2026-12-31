@@ -488,7 +488,7 @@ button.tile.lock{opacity:.4}
 </style>
 <div id="ov"><div class="card" id="ovCard"></div></div>
 
-<script>if(/\.github\.io$|^localhost$|^127\./.test(location.hostname))document.write('<script src="net.js"><\/script>')</script>
+<script>if(/\.github\.io$|^ddwc\.xnftrek\.com$|^localhost$|^127\./.test(location.hostname))document.write('<script src="net.js"><\/script>')</script>
 <script src="sound.js"></script>
 <script src="heroes.js"></script>
 <script src="traits.js"></script>
@@ -3804,7 +3804,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='26 Dec 07:22';   // stamped at release; shown on the menu page only
+const BUILD='31 Dec 11:06';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
