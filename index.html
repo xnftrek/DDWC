@@ -948,7 +948,8 @@ const supplyMax=o=>Math.min(o===0&&G.tour&&G.tour.open?1e9:(G.cap||1e9),SUPPLY_M
 const maxTier=()=>G.maxTier||3;
 const tierOf=o=>1+Math.min(G.players[o].up.hall||0,maxTier()-1);
 // why something of the given tier is locked for side o, or null when it is open. Tower defence keeps its own rules: no locks.
-const lockWhy=(o,t)=>G.td||!t||t<=tierOf(o)?null:t>maxTier()?'Not in this match':'Needs Keep upgrade '+ROMAN[t-1];
+const NOT_HERE='Not in this match';   // what a match's science never reaches is not offered at all: its buttons are left out, not shown locked (Spike, 31 Dec)
+const lockWhy=(o,t)=>G.td||!t||t<=tierOf(o)?null:t>maxTier()?NOT_HERE:'Needs Keep upgrade '+ROMAN[t-1];
 // in the campaign the leader comes with level 2, whatever the tier (G.lead)
 const leadWhy=()=>G.lead==='locked'?'Your leader joins at level '+LEAD_FROM:null;
 const tourWhy=type=>G.tour&&G.tour.no[type]?'Comes at level '+G.tour.no[type]:null;       // campaign: what a later level teaches
@@ -957,7 +958,7 @@ const bldLock=(o,type)=>tourWhy(type)||(G.lead&&type==='tavern'?leadWhy():lockWh
 const rLevel=(o,key)=>G.players[o].up[key]||0;
 function researchLock(o,key){
   const r=RESEARCH[key], l=rLevel(o,key); if(l>=r.max) return null;
-  if(key==='hall') return !G.td&&l+2>maxTier()?'Not in this match':null;   // each Keep upgrade opens the tier above it
+  if(key==='hall') return !G.td&&l+2>maxTier()?NOT_HERE:null;   // each Keep upgrade opens the tier above it
   return lockWhy(o,r.tier(l));
 }
 const rCost=(key,l)=>(G.td&&RESEARCH[key].td||RESEARCH[key]).cost(l);
@@ -3651,18 +3652,18 @@ function buttons(sel,one,P,used,cap){
   if(G.wb) for(const h of mine.filter(e=>e.kind==='unit'&&UNIT[e.type].hero).slice(0,4)){const A=WB_ABILITY[UNIT[h.type].cls], left=Math.max(0,Math.ceil((h.abT||0)-G.time));
     out.push({k:'a'+h.id,icon:iconOf(h),label:A.name,sub:left?'Ready in '+left+' s':ui.wbAim&&ui.wbAim.id===h.id?'Tap the map':(h.heroNum?'#'+h.heroNum+' · ':'')+'Ready',act:()=>wbPress(h.id)})}
   if(mine.some(e=>e.type==='worker')){
-    for(const t of G.td?BUILD_MENU.filter(t=>t!=='training'&&t!=='tavern'):BUILD_MENU){const d=BLD[t],free=G.td&&t==='tower'&&G.freeTowers>0,why=free?'':bldLock(0,t)||(afford(0,d.cost)?'':need(d.cost,P));   // tower defence: towers only
+    for(const t of G.td?BUILD_MENU.filter(t=>t!=='training'&&t!=='tavern'):BUILD_MENU){if(bldLock(0,t)===NOT_HERE) continue; const d=BLD[t],free=G.td&&t==='tower'&&G.freeTowers>0,why=free?'':bldLock(0,t)||(afford(0,d.cost)?'':need(d.cost,P));   // tower defence: towers only
       out.push({k:'b'+t+(free?'f'+G.freeTowers:''),icon:bldIcon(t),label:d.name,sub:free?'Free · '+G.freeTowers+' left':cost(d.cost),why,off:!!why,act:()=>startPlace(t)})}
   }
   if(one&&one.kind==='bld'&&one.owner===0&&one.done){
     const d=BLD[one.type];
-    for(const t of trainList(one)){const u=UNIT[t];
+    for(const t of trainList(one)){const u=UNIT[t]; if(unitLock(0,t)===NOT_HERE) continue;
       const why=unitLock(0,t)||(u.hero&&hasHero(0)?'Already in the field':one.queue.length>=5?'Queue full':used+u.supply>cap?(cap>=supplyMax(0)?(P.up.hall<RESEARCH.hall.max?'Army limit · upgrade the Keep':'Army limit reached'):'Supply full · build a Farm'):!afford(0,u.cost)?need(u.cost,P):'');
       out.push({k:'t'+t,icon:unitIcon(t,0),label:u.hero&&P.leader?'Summon #'+P.leader.num:u.name,sub:cost(u.cost),why,off:!!why,act:()=>say(train(0,one,t))})}
     const tier=tierOf(0), next=[];
     for(const key of researchList(one)){const r=RESEARCH[key],l=P.up[key]||0,maxed=l>=r.max,busy=!!one.research;
       if(maxed&&(r.max===1||key==='hall')) continue;                  // done once and for all: shown in the info box instead
-      const lock=researchLock(0,key);
+      const lock=researchLock(0,key); if(lock===NOT_HERE) continue;
       if(lock&&key!=='hall'){const t=r.tier(l); if(t===tier+1&&t<=maxTier()) next.push(rName(key,l)); continue}   // the next tier: one line below
       const c=rCost(key,l), why=maxed?'':lock||(busy?(one.research.key===key?(key==='hall'?'Upgrading…':'Researching…'):one.type==='forge'?' ':d.name+' busy'):!afford(0,c)?need(c,P):'');   // in a busy Forge the one under way says so; the rest just wait
       out.push({k:'r'+key+l+(busy?one.research.key:'')+(lock?'L':''),icon:RICON[key],label:rName(key,l),cls:'wide2',sub:maxed?'Maxed':cost(c)+' · '+r.note,why,off:maxed||!!why,act:()=>say(research(0,one,key))})}
@@ -3804,7 +3805,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='31 Dec 11:06';   // stamped at release; shown on the menu page only
+const BUILD='31 Dec 15:12';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
