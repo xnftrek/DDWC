@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>One More Stone · the DDWC album</title>
+<meta name="description" content="Eleven tracks from the goblins below the old keep. Hear a preview of each, and burn 1,000 Gold to make the album yours.">
+<meta property="og:title" content="One More Stone · the DDWC album">
+<meta property="og:description" content="Eleven tracks from the goblins below the old keep. Burn 1,000 Gold to make it yours.">
+<meta property="og:image" content="https://ddwc.xnftrek.com/album/cover.jpg">
+<style>
+@font-face{font-family:Cinzel;font-weight:800;font-display:swap;src:url(/fonts/cinzel-800.woff2) format('woff2')}
+:root{--ink:#efe2c4;--dim:#b7a887;--panel:#2a231b;--line:#5a4a35;--gold:#ffd35a;--ok:#7bd66b;--bad:#ff8d80}
+*{box-sizing:border-box}
+body{margin:0;background:#11150f;color:var(--ink);font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom))}
+a{color:var(--gold)}
+.top{font-size:14px;margin:0 0 14px}
+#cover{display:block;width:100%;max-width:340px;height:auto;aspect-ratio:1;margin:0 auto 18px;border:2px solid var(--line);image-rendering:pixelated;background:var(--panel)}
+h1{font:800 30px/1.15 Cinzel,serif;color:var(--gold);margin:0 0 4px;text-align:center}
+.sub{text-align:center;color:var(--dim);margin:0 0 16px}
+h2{font-size:17px;margin:28px 0 10px}
+p{margin:0 0 12px}.dim{color:var(--dim);font-size:14px}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
+ol{list-style:none;margin:0;padding:0;border:1px solid var(--line);background:var(--panel)}
+ol li{border-top:1px solid var(--line)}ol li:first-child{border-top:0}
+ol button{display:flex;gap:12px;align-items:center;width:100%;min-height:52px;padding:8px 12px;background:none;border:0;text-align:left}
+ol button .n{width:22px;color:var(--dim);font-variant-numeric:tabular-nums;text-align:right;flex:none}
+ol button .t{flex:1}ol button .d{color:var(--dim);font-variant-numeric:tabular-nums;font-size:14px;flex:none}
+ol li.on button{color:var(--gold)}ol li.on .n{color:var(--gold)}
+#bar{display:flex;gap:10px;align-items:center;margin:10px 0 0}
+#bar button{flex:none;width:52px;height:44px;border:2px solid var(--line);background:var(--panel);font-size:18px}
+#seek{flex:1;accent-color:var(--gold);min-width:0}
+#time{font-variant-numeric:tabular-nums;font-size:14px;color:var(--dim);flex:none;min-width:88px;text-align:right}
+#panel{margin-top:24px;padding:16px;border:1px solid var(--line);background:var(--panel)}
+#panel h2{margin-top:0}
+.big{display:block;width:100%;min-height:52px;margin-top:10px;border:2px solid #6b4a1a;background:var(--gold);color:#2b1b08;font-size:17px;font-weight:700}
+.big:disabled{opacity:.4;cursor:default}
+.plain{margin-top:10px;padding:8px 12px;border:1px solid var(--line);background:none;font-size:14px}
+#say{margin-top:12px;min-height:24px;overflow-wrap:anywhere}#say.bad{color:var(--bad)}#say.ok{color:var(--ok)}
+details{border:1px solid var(--line);background:var(--panel);margin-top:10px}
+summary{padding:12px;cursor:pointer;font-weight:600}
+details div{padding:0 12px 12px;white-space:pre-line}
+input[type=text]{width:100%;padding:10px;background:#11150f;color:var(--ink);border:1px solid var(--line);font:inherit;font-size:14px}
+code{font-size:13px;overflow-wrap:anywhere}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<p class="top"><a href="/">← Back to the game</a></p>
+<img id="cover" src="/album/cover.jpg" alt="Album cover: One More Stone" width="1000" height="1000">
+<h1>One More Stone</h1>
+<p class="sub">The DDWC album · 11 tracks · 27:50</p>
+<p>Somewhere below the old keep, a handful of goblins dig, chop, build and play. This is their music: lutes, drums, bassoons and one song everybody shouts. It begins at a tavern door on a quiet evening, goes to work in the mud, marches out before dawn, and ends among the stones of a fallen hall, with the wall still standing.</p>
+
+<h2 id="listTitle">Tracks · 30 second previews</h2>
+<ol id="tracks"></ol>
+<div id="bar">
+  <button id="toggle" aria-label="Play">▶</button>
+  <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Position in the track">
+  <span id="time">0:00 / 0:00</span>
+</div>
+
+<section id="panel" aria-labelledby="panelTitle">
+  <h2 id="panelTitle">Make it yours</h2>
+  <div id="locked">
+    <p>The whole album plays here for any wallet that has burned <b><span class="price">1,000</span> Gold</b> for it. You pay once. The Gold is burned for good and cannot be returned.</p>
+    <p class="dim">Already bought it? Connect the same wallet. Proving it is yours is a free signature that sends nothing.</p>
+    <button class="big" id="connect">Connect a wallet</button>
+    <button class="big" id="buy" hidden disabled>Buy the album · <span class="price">1,000</span> Gold</button>
+    <details id="byHand" hidden><summary>Bought it, but it was not found?</summary><div>
+      <p class="dim" style="white-space:normal">Paste the purchase's transaction from your wallet's history.</p>
+      <input type="text" id="tx" autocomplete="off" spellcheck="false" aria-label="Transaction of the purchase">
+      <button class="plain" id="useTx">Check this transaction</button></div></details>
+  </div>
+  <div id="open" hidden>
+    <p class="ok" style="color:var(--ok)">This album is yours. Every track plays in full.</p>
+    <p class="dim">Wallet <code id="who"></code><br>This device remembers it for 30 days. After that, or on another device, connect the same wallet again. You never pay twice.</p>
+    <button class="plain" id="forget">Forget this device</button>
+  </div>
+  <div id="say" role="status" aria-live="polite"></div>
+</section>
+
+<h2>The words</h2>
+<details><summary>One More Stone</summary><div>Up with the crow and the cold and the damp,
+There's mud in the porridge and moss on the lamp.
+The boss wants a wall, and he wants it by night,
+He can't lift a hammer, but he points it just right.
+
+One more stone! (Heave!)
+One more stone! (Ho!)
+Pile it up high till there's nowhere to go.
+One for the Keep and one for the road,
+Nobody sings with a lighter load!
+
+I chopped down an oak and it fell on my tent,
+I dug for the ore and I found where it went.
+There's gold in the hill, so the old ones all say,
+I've dug there since Tuesday and found mostly clay.
+
+One more stone! (Heave!)
+One more stone! (Ho!)
+Pile it up high till there's nowhere to go.
+One for the Keep and one for the road,
+Nobody sings with a lighter load!
+
+My father laid stone, and his father before,
+There's a thumbprint of his by the big gate door.
+Kings come and they go, and their banners turn grey,
+But the wall's where we put it, and here it will stay.
+
+One more stone! (Heave!)
+One more stone! (Ho!)
+Pile it up high, let the cold wind blow.
+One for the Keep and one for our own,
+Who built the kingdom? (We did!)
+One more stone!</div></details>
+<details><summary>Lanterns Down the Hill</summary><div>The drum has gone quiet, the fires are low,
+My boots know the way, so I just let them go.
+We carried our hammers up there through the snow,
+And we carry them home now, all tired in a row.
+
+Lanterns down the hill, boys, lanterns down the hill,
+One for every goblin, and they're burning still.
+Leave the door open and leave me a chair,
+If there's light in the window, I'm already there.
+
+They'll say it was banners, they'll say it was kings,
+They'll tell it with trumpets and feathers and wings.
+But I saw old Nettle, a pot for a hat,
+Stand up in the gateway, and that, boys, was that.
+
+Lanterns down the hill, boys, lanterns down the hill,
+One for every goblin, and they're burning still.
+Leave the door open and leave me a chair,
+If there's light in the window, I'm already there.
+
+There's one lantern more than there's hands for tonight,
+So we take it in turns, and we keep it alight.
+He owed me a supper, he owed me a song,
+I'll sing it him now, boys, it isn't too long.
+
+The wall's where we put it, the moon's on the stone,
+There's soup on the fire, I can smell it from home.
+Tomorrow there's digging, and timber, and clay,
+But we're not at tomorrow. We're done for today.
+
+Lanterns down the hill, boys, lanterns down the hill,
+One for every goblin, and they're burning still.
+Leave the door open and leave me a chair,
+If there's light in the window, I'm already there.</div></details>
+<p class="dim" style="margin-top:24px">Music and words made for DDWC, a fan-made game. Gold token <code>GoLDDDNBPD72mSCYbC75GoFZ1e97Uczakp8yNi7JHrK4</code></p>
+</main>
+<script src="/vendor/solana-web3.iife.min.js" integrity="sha384-DjHoHg45N+L5RZPO5p+uK874TyHExfoonwFDUKKpozAERZGg+SY8y+ntxvWd672b" crossorigin="anonymous"></script>
+<script>
+/* The album page. Previews are plain files. The full tracks come from /album/api/, which lets a wallet in once it has burned the
+   price in Gold with the note below. Buying is one transaction, built here, signed in the wallet, checked again, then sent.
+   No key is in this page. */
+(function(){
+'use strict';
+const RPC='https://norrie-k6uju1-fast-mainnet.helius-app.com', API='/album/api/';
+const MINT='GoLDDDNBPD72mSCYbC75GoFZ1e97Uczakp8yNi7JHrK4', TOKEN='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
+      MEMO='MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr', NOTE='ddwc-album-1',
+      BUDGET='ComputeBudget111111111111111111111111111111',
+      GUARD='L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95',   // Lighthouse: the checks Phantom adds to protect its user
+      HEAD='DDWC album: One More Stone';
+const G=1000000000n, PRICE=1000n*G, MAX_COST=10000000;   // 1,000 Gold; at most 0.01 SOL in fees
+const TRACKS=[['The Tavern Band Leads a Simple Life','1:36'],['The Goblin Yard','2:00'],['One More Stone','3:01'],['The Tavern Band','3:04'],
+  ['Gauntlet','2:16'],['March','1:15'],['The Old Keep','2:00'],['Battle','2:13'],['Battle High','1:13'],['The Old Keep is Defeated','5:29'],['Lanterns Down the Hill','3:44']];
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const say=(t,c)=>{$('say').textContent=t;$('say').className=c||''};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s)};
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const b58=u=>{let n=0n,s='';for(const b of u)n=n*256n+BigInt(b);while(n>0n){s=B58[Number(n%58n)]+s;n/=58n}for(const b of u){if(b)break;s='1'+s}return s};
+const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+const clock=s=>{s=Math.max(0,Math.floor(s||0));return Math.floor(s/60)+':'+String(s%60).padStart(2,'0')};
+const two=n=>String(n).padStart(2,'0');
+
+/* ---- the player ---- */
+let unlocked=false, cur=0;
+const audio=new Audio(); audio.preload='none';
+const rows=TRACKS.map(([t,d],i)=>{
+  const li=document.createElement('li'),b=document.createElement('button');
+  for(const [c,x] of [['n',i+1],['t',t],['d',d]]){const s=document.createElement('span');s.className=c;s.textContent=x;b.append(s)}
+  b.onclick=()=>{if(cur===i+1&&!audio.paused)audio.pause();else if(cur===i+1&&audio.src)audio.play().catch(()=>{});else play(i+1)};
+  li.append(b);$('tracks').append(li);return li;
+});
+function label(){
+  rows.forEach((li,i)=>{li.className=cur===i+1?'on':'';li.firstChild.setAttribute('aria-label',(cur===i+1&&!audio.paused?'Pause ':'Play ')+TRACKS[i][0]+(unlocked?'':', preview'))});
+  $('toggle').textContent=audio.paused?'▶':'❚❚';$('toggle').setAttribute('aria-label',audio.paused?'Play':'Pause');
+}
+function play(n){
+  cur=n;audio.src=unlocked?API+'track/'+two(n):'/album/previews/'+two(n)+'.m4a';
+  audio.play().catch(()=>{});label();
+}
+$('toggle').onclick=()=>{if(!cur)play(1);else if(audio.paused)audio.play().catch(()=>{});else audio.pause()};
+audio.onplay=audio.onpause=label;
+audio.ontimeupdate=()=>{const d=audio.duration||0;$('time').textContent=clock(audio.currentTime)+' / '+clock(d);if(d&&!seeking)$('seek').value=Math.round(audio.currentTime/d*1000)};
+let seeking=false;
+$('seek').oninput=()=>{seeking=true};
+$('seek').onchange=()=>{seeking=false;if(audio.duration)audio.currentTime=$('seek').value/1000*audio.duration};
+audio.onended=()=>{if(unlocked&&cur<TRACKS.length)play(cur+1);else label()};
+audio.onerror=async()=>{
+  if(!unlocked){say('That preview did not load. Check your connection and try again.','bad');return}
+  try{const s=await api('status');if(!s.unlocked){setOpen(null);say('This device is no longer remembered. Connect the wallet again.','bad');return}}catch(_){}
+  say('That track did not load. Check your connection and try again.','bad');
+};
+function setOpen(wallet){
+  const was=unlocked;unlocked=!!wallet;
+  $('locked').hidden=unlocked;$('open').hidden=!unlocked;$('who').textContent=wallet||'';
+  $('listTitle').textContent=unlocked?'Tracks':'Tracks · 30 second previews';
+  if(was!==unlocked&&cur){audio.pause();audio.removeAttribute('src');cur=0;$('seek').value=0;$('time').textContent='0:00 / 0:00'}
+  label();
+}
+
+/* ---- the gatekeeper and the network ---- */
+async function api(path,body){
+  const r=await fetch(API+path,body?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)}:{});
+  let j=null;try{j=await r.json()}catch(_){}
+  if(!j) throw new Error('The album service did not answer');
+  return j;
+}
+async function rpc(method,params){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);let j;
+  try{const r=await fetch(RPC,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:ac.signal});
+    if(!r.ok)throw new Error('The network service answered '+r.status);j=await r.json()}
+  catch(e){throw new Error(e.name==='AbortError'?'The network service did not answer':e.message)}finally{clearTimeout(t)}
+  if(j.error){const e=new Error(j.error.message||'The network refused it');e.refused=true;throw e}
+  return j.result;
+}
+const W=window.solanaWeb3;
+let provider=null, wallet=null, pass=null, busy=false, account=null;
+const hintKey=()=>'ddwc.album.tx.'+wallet;
+const hint=()=>{try{return localStorage.getItem(hintKey())}catch(_){return null}};
+const find=()=>(window.phantom&&window.phantom.solana)||(window.solflare&&window.solflare.isSolflare&&window.solflare)||window.backpack||window.solana||null;
+
+// Ask the gatekeeper to let this wallet in. true: the album is open. false: no purchase found.
+async function unlock(tx){
+  const r=await api('unlock',{wallet,message:pass.message,signature:pass.signature,tx:tx||hint()||undefined});
+  if(r.ok){try{localStorage.setItem(hintKey(),r.tx)}catch(_){} setOpen(r.wallet);say('');return true}
+  if(r.reason==='no-burn') return false;
+  throw new Error(r.reason==='network'?'The Solana network did not answer. Try again in a moment.':r.reason==='expired'?'That signature is too old. Reload the page and connect again.':'The wallet\'s signature was not accepted ('+r.reason+').');
+}
+async function gold(){
+  const v=(await rpc('getTokenAccountsByOwner',[wallet,{mint:MINT},{encoding:'jsonParsed',commitment:'confirmed'}])).value||[];
+  let best=null;for(const a of v){const n=BigInt(a.account.data.parsed.info.tokenAmount.amount);if(a.account.owner===TOKEN&&(!best||n>best.amount))best={address:a.pubkey,amount:n}}
+  return best;
+}
+$('connect').onclick=async()=>{
+  if(busy) return; const p=find();
+  if(!p){say("No wallet found here. Open this page in the browser inside your wallet app, or in a desktop browser that has the wallet's extension.",'bad');return}
+  if(!W){say('The Solana library did not load. Reload the page.','bad');return}
+  busy=true;
+  try{
+    let r;try{r=await p.connect()}catch(_){throw new Error('The wallet did not connect.')}
+    provider=p;wallet=(p.publicKey||r.publicKey).toString();
+    const message=[HEAD,'Signing this proves the wallet is yours. It is free and sends nothing.','Wallet: '+wallet,'Site: '+location.host,'Date: '+new Date().toISOString()].join('\n');
+    say('Sign the free message in your wallet.');
+    let s;try{s=await p.signMessage(new TextEncoder().encode(message),'utf8')}catch(_){throw new Error('Not signed. Nothing was sent.')}
+    pass={message,signature:b64(s.signature||s)};
+    say('Looking for your purchase…');
+    if(await unlock()) return;
+    account=await gold();
+    const has=account?account.amount/G:0n;
+    $('connect').hidden=true;$('buy').hidden=false;$('byHand').hidden=false;
+    if(account&&account.amount>=PRICE){$('buy').disabled=false;say('This wallet has '+has.toLocaleString('en')+' Gold and has not bought the album yet.')}
+    else say('This wallet has '+has.toLocaleString('en')+' Gold. The album costs 1,000.','bad');
+    if(p.on){const gone=()=>{provider=null;$('buy').hidden=true;$('byHand').hidden=true;$('connect').hidden=false;say('The wallet changed. Connect again.','bad')};
+      p.on('accountChanged',gone);p.on('disconnect',gone)}
+  }catch(e){say(e.message,'bad')}finally{busy=false}
+};
+$('useTx').onclick=async()=>{
+  if(busy||!pass) return; busy=true;
+  try{say('Checking…');if(!await unlock($('tx').value.trim())) say('That transaction is not a purchase of the album by this wallet.','bad')}
+  catch(e){say(e.message,'bad')}finally{busy=false}
+};
+$('forget').onclick=async()=>{try{await api('lock',{})}catch(_){} setOpen(null);$('connect').hidden=false;$('buy').hidden=true;$('byHand').hidden=true;say('This device has forgotten the wallet. The album is still yours.')};
+
+/* ---- buying: burn the price from the wallet's own Gold, with the album's note ---- */
+function steps(){
+  const PK=W.PublicKey, me=new PK(wallet), d=new Uint8Array(10); d[0]=15; new DataView(d.buffer).setBigUint64(1,PRICE,true); d[9]=9;   // BurnChecked(amount, 9 decimals)
+  return [new W.TransactionInstruction({programId:new PK(TOKEN),data:d,keys:[
+      {pubkey:new PK(account.address),isSigner:false,isWritable:true},{pubkey:new PK(MINT),isSigner:false,isWritable:true},{pubkey:me,isSigner:true,isWritable:false}]}),
+    new W.TransactionInstruction({programId:new PK(MEMO),data:new TextEncoder().encode(NOTE),keys:[{pubkey:me,isSigner:true,isWritable:false}]})];
+}
+const build=bh=>{const t=new W.Transaction({feePayer:new W.PublicKey(wallet),blockhash:bh.blockhash,lastValidBlockHeight:bh.lastValidBlockHeight});for(const i of steps())t.add(i);return t};
+// What the wallet hands back must hold our two steps, exactly, once each. It may add its own fee settings and Lighthouse checks
+// (kinds 2 and up only compare). Returns null, or what is wrong.
+function problem(tx){
+  if(!tx||!tx.instructions) return 'an unexpected kind of transaction';
+  if(!tx.feePayer||tx.feePayer.toBase58()!==wallet) return 'a different fee payer';
+  const want=steps(), seen=[0,0];
+  for(const i of tx.instructions){
+    const p=i.programId.toBase58();
+    if(p===BUDGET||(p===GUARD&&i.data.length&&i.data[0]>1)) continue;
+    const k=p===TOKEN?0:p===MEMO?1:-1; if(k<0) return 'an added step from '+p;
+    const w=want[k];
+    if(!same(i.data,w.data)||i.keys.length!==w.keys.length||!i.keys.every((x,n)=>x.pubkey.equals(w.keys[n].pubkey))) return k?'a changed note':'a changed amount';
+    seen[k]++;
+  }
+  return seen[0]===1&&seen[1]===1?null:'the wrong number of steps';
+}
+const amountOf=a=>new DataView(unb64(a.data[0]).buffer).getBigUint64(64,true);
+// The last look: run the signed transaction without sending it. It must take exactly the price in Gold and only a small fee.
+async function lastLook(raw){
+  const o={encoding:'base64',commitment:'confirmed'}, b=(await rpc('getMultipleAccounts',[[wallet,account.address],o])).value;
+  const v=(await rpc('simulateTransaction',[b64(raw),{encoding:'base64',sigVerify:true,commitment:'confirmed',accounts:{encoding:'base64',addresses:[wallet,account.address]}}])).value;
+  if(v.err) throw new Error('The last check failed, so nothing was sent: '+JSON.stringify(v.err));
+  const cost=b[0].lamports-v.accounts[0].lamports, took=amountOf(b[1])-amountOf(v.accounts[1]);
+  if(!(cost<=MAX_COST)) throw new Error('It would cost '+cost/1e9+' SOL, more than expected, so nothing was sent.');
+  if(took!==PRICE) throw new Error('It would take '+took/G+' Gold, not 1,000, so nothing was sent.');
+}
+$('buy').onclick=async()=>{
+  if(busy||!provider||!account) return; busy=true;$('buy').disabled=true;let sent=false;
+  try{
+    say('Checking…'); if(await unlock()) return;      // bought already, perhaps on another device
+    say('Approve the purchase in your wallet: 1,000 Gold, burned for good.');
+    const bh=(await rpc('getLatestBlockhash',[{commitment:'confirmed'}])).value; let signed;
+    try{signed=await provider.signTransaction(build(bh))}catch(_){throw new Error('Not approved. Nothing was sent.')}
+    const wrong=problem(signed); if(wrong) throw new Error('The wallet returned '+wrong+', so nothing was sent.');
+    const raw=signed.serialize(), sig=b58(signed.signature);
+    say('Checking…'); await lastLook(raw);
+    say('Sending…'); sent=true; try{localStorage.setItem(hintKey(),sig)}catch(_){}
+    try{await rpc('sendTransaction',[b64(raw),{encoding:'base64',preflightCommitment:'confirmed'}])}
+    catch(e){if(e.refused){sent=false;throw new Error('The network refused it: '+e.message)}}   // any other error: it may still be on its way
+    for(let i=0;i<120;i++){
+      await sleep(1500);
+      let st,h;try{st=(await rpc('getSignatureStatuses',[[sig]])).value[0];h=await rpc('getBlockHeight',[{commitment:'confirmed'}])}catch(_){continue}
+      if(st&&st.err){sent=false;throw new Error('It failed on the network, and no Gold was burned: '+JSON.stringify(st.err))}
+      if(st&&(st.confirmationStatus==='confirmed'||st.confirmationStatus==='finalized')){
+        say('Paid. Opening the album…');
+        for(let k=0;k<20;k++){try{if(await unlock(sig)) return}catch(_){} await sleep(2000)}
+        throw new Error('Your purchase went through, but the album did not open yet. Do not buy again: reload the page and connect the wallet.');
+      }
+      if(!st&&h>bh.lastValidBlockHeight+10){sent=false;throw new Error('It did not go through, and no Gold was burned. You can try again.')}
+    }
+    throw new Error('No answer yet. Do not buy again: reload the page and connect the wallet to see whether it went through.');
+  }catch(e){say(e.message,'bad')}
+  finally{busy=false;$('buy').disabled=sent||unlocked}
+};
+label();
+api('status').then(s=>{if(s.unlocked)setOpen(s.wallet)}).catch(()=>{});
+})();
+</script>
+</body>
+</html>

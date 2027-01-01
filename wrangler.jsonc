@@ -1,5 +1,7 @@
 {
   "name": "ddwc",
   "compatibility_date": "2026-12-28",
-  "assets": { "directory": "." }
+  "main": "album/worker.js",
+  "assets": { "directory": ".", "binding": "ASSETS", "run_worker_first": ["/album/api/*"] },
+  "r2_buckets": [{ "binding": "ALBUM", "bucket_name": "ddwc-album" }]
 }
