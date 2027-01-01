@@ -134,7 +134,7 @@ def t_quit(b, url, name, spec, cap, only=None):
         k = 3 + 5 * i; bad = []                                      # so many thirtieths of a second into the next second
         try:
             pg.ev("(localStorage.clear(),localStorage.setItem('ddwc.hints','hide'))"); pg.ev("(s)=>RG.start(s)", spec); pg.ev(f"(RG.drive({P}),RG.step(),RG.ticks({k}))")
-            pg.ev("localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}))"); want = pg.ev("[saveLabel(),RG.fingerprint(DDWC.G),DDWC.G.time]")
+            pg.ev("localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}))"); want = pg.ev("render(),[saveLabel(),RG.fingerprint(DDWC.G),DDWC.G.time]")
             pg.p.tap('#bPause'); pg.p.tap('#psQuit')
             if not pg.ev("!!document.getElementById('rGo')&&!!document.getElementById('mFree')&&!ui.started"): raise Exception('Save and quit did not reach a menu with Resume')
             if i % 2: pg.p.tap('#mFree'); pg.p.tap('#pBack')              # look round the menu first
