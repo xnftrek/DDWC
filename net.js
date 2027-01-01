@@ -1,18 +1,18 @@
 /* DDWC live connection. Loaded only on the game site.
-   No API key lives in this page: it talks to Solana's public endpoints.
+   No API key lives in this page.
    - Hero lookup: mainnet, read-only.
-   - Gold shop: DEVNET test deployment. Nothing here can touch mainnet Gold.
+   - Gold shop: MAINNET, since January 2027. A purchase burns real Gold, and only after the player approves it in the wallet.
    Exposes window.DDWC_LIVE. */
 (function(){
 'use strict';
 const C={
-  cluster:'devnet',
+  cluster:'mainnet',
   heroRpc:'https://norrie-k6uju1-fast-mainnet.helius-app.com',   // Helius Secure RPC URL: keyless by design, rate-limited per visitor
-  shopRpc:'https://api.devnet.solana.com',
+  shopRpc:'https://norrie-k6uju1-fast-mainnet.helius-app.com',   // the same service; the shop, its records and purchases
   ddCollection:'2scFxeoURimNCY9msxt6pwARLcAuARkWy9ivbvSbTrJu',   // DeFi Dungeons heroes, mainnet
   team:'6CNDzDvwfPvRDJmEcKmAN7RSNzGLhEELe4AgdN79RswZ',
-  program:'BQD8VkfZFo2EWaYvtidRgE5ZRNCeJX585dJVN7mpCDRa',        // DDWC shop, devnet
-  mint:'FG6S4VWG6NGZGkSm9nLHDkim58frXMAGWf47DJdw24Nk',           // test Gold, devnet
+  program:'EibLUQaU6S1pU3kRSSXQQKuemBKC9ZUU6BAxvYwo5ptp',        // DDWC shop, mainnet
+  mint:'GoLDDDNBPD72mSCYbC75GoFZ1e97Uczakp8yNi7JHrK4',           // Gold, mainnet
   core:'CoREENxT6tW1HoK8ypY1SxRMZTcVPm7R94rH4PZNhX7d',
   token:'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA',
   ata:'ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL',
@@ -26,7 +26,7 @@ function explain(msg){
   msg=String(msg||'');
   const m=msg.match(/custom program error: 0x([0-9a-f]+)/i)||msg.match(/"Custom":\s*(\d+)/);
   if(m){const code=m[0].includes('0x')?parseInt(m[1],16):+m[1]; return ERR[code]||('The shop refused it (error '+code+')')}
-  if(/no record of a prior credit|insufficient lamports|insufficient funds for (fee|rent)/i.test(msg)) return 'This wallet has no devnet SOL to pay the network fee';
+  if(/no record of a prior credit|insufficient lamports|insufficient funds for (fee|rent)/i.test(msg)) return 'This wallet has not enough SOL for the network fee';
   if(/Blockhash not found|block height exceeded/i.test(msg)) return 'It took too long; try again';
   if(/reject|denied|cancel/i.test(msg)) return 'Cancelled in the wallet';
   return msg.slice(0,140);
@@ -87,7 +87,7 @@ function inPlay(a){
   const au=f.authority||{}; return au.type==='UpdateAuthority'||au.address===C.team;
 }
 
-/* ---- shop: devnet ---- */
+/* ---- shop: mainnet ---- */
 let w3p=null;
 // The Solana library is loaded only if its bytes are the ones we shipped (web3.js as vendored on 2026-12-20): a swapped file does not run.
 const web3=()=>w3p||(w3p=new Promise((res,rej)=>{const s=document.createElement('script');s.src='vendor/solana-web3.iife.min.js';
@@ -144,7 +144,7 @@ async function send(ixs){
     const W=S.W, before=S.counts, bh=(await rpc(C.shopRpc,'getLatestBlockhash',[CONF])).value;
     const tx=new W.Transaction({feePayer:S.user,blockhash:bh.blockhash,lastValidBlockHeight:bh.lastValidBlockHeight});
     for(const i of ixs) tx.add(i);
-    // sign in the wallet, send through our own devnet connection: the wallet's own network setting cannot redirect it
+    // sign in the wallet, send through our own connection: the wallet's own network setting cannot redirect it
     let signed; try{signed=await within(p.signTransaction(tx),180000,'The wallet did not answer. Nothing was sent')}catch(e){throw new Error(explain(e&&e.message))}
     const raw=signed.serialize(); let s=''; for(const b of raw) s+=String.fromCharCode(b);
     // The signature is known before sending, so a lost answer to "send" does not lose track of the purchase.

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex">
-<title>Open the Gold shop · DDWC</title>
+<title>Gold shop switch · DDWC</title>
 <style>
 @font-face{font-family:Cinzel;font-weight:800;font-display:swap;src:url(fonts/cinzel-800.woff2) format('woff2')}
 :root{--ink:#efe2c4;--dim:#b7a887;--panel:#2a231b;--line:#5a4a35;--gold:#ffd35a;--ok:#7bd66b;--bad:#ff8d80}
@@ -28,8 +28,8 @@ code{font-size:13px;overflow-wrap:anywhere}a{color:var(--gold)}
 </head>
 <body>
 <main>
-<h1>Open the Gold shop</h1>
-<p>This sets the shop's first prices on Solana mainnet. It can be done once, and only by the game wallet. No Gold moves.</p>
+<h1>The Gold shop</h1>
+<p id="intro">This sets the shop's first prices on Solana mainnet. It can be done once, and only by the game wallet. No Gold moves.</p>
 <table><tbody id="prices"></tbody></table>
 <p class="dim" style="margin-top:8px">The game wallet can change these prices later.</p>
 <h2>Checks</h2>
@@ -96,7 +96,11 @@ const data=new Uint8Array(57);data[0]=0;PRICES.forEach((p,i)=>new DataView(data.
 const setup=()=>new W.TransactionInstruction({programId:program,data,keys:[
   {pubkey:admin,isSigner:true,isWritable:true},{pubkey:config,isSigner:false,isWritable:true},
   {pubkey:new PK(MINT),isSigner:false,isWritable:false},{pubkey:new PK(SYSTEM),isSigner:false,isWritable:false}]});
-const build=bh=>new W.Transaction({feePayer:admin,blockhash:bh.blockhash,lastValidBlockHeight:bh.lastValidBlockHeight}).add(setup());
+let action='open';
+const flip=on=>{const d=new Uint8Array(9);d[0]=6;d[1]=on?1:0;   // set_paused(flag)
+  return new W.TransactionInstruction({programId:program,data:d,keys:[{pubkey:admin,isSigner:true,isWritable:false},{pubkey:config,isSigner:false,isWritable:true}]})};
+const step=()=>action==='open'?setup():flip(action==='pause');
+const build=bh=>new W.Transaction({feePayer:admin,blockhash:bh.blockhash,lastValidBlockHeight:bh.lastValidBlockHeight}).add(step());
 const latest=async()=>(await rpc('getLatestBlockhash',[{commitment:'confirmed'}])).value;
 const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
 
@@ -105,25 +109,30 @@ async function readShop(){
   const a=(await rpc('getAccountInfo',[config.toBase58(),{encoding:'base64',commitment:'confirmed'}])).value;
   if(!a||a.owner!==PROGRAM) return null;
   const d=unb64(a.data[0]);
-  return {right:d.length===152&&new PK(d.slice(8,40)).toBase58()===ADMIN&&new PK(d.slice(40,72)).toBase58()===MINT
+  const ours=d.length===152&&new PK(d.slice(8,40)).toBase58()===ADMIN;
+  return {ours,right:ours&&new PK(d.slice(40,72)).toBase58()===MINT
     &&PRICES.every((p,i)=>big(d,72+8*i)===p),paused:d.length===152&&big(d,144)!==0n};
 }
 function showOpen(s){
-  $('connect').disabled=$('open').disabled=true;
-  if(s.right) say(s.paused?'The shop is open with these prices, but paused.':'The shop is open on mainnet with exactly these prices. Nothing more to do here.','ok');
-  else say('The shop is already open, but its settings are not the ones on this page.','bad');
+  // Open already: from here on the page is the shop's stop button, whatever the prices are now.
+  action=s.ours?(s.paused?'reopen':'pause'):'open'; ready=s.ours;
+  if(s.ours){$('intro').textContent='The shop is open. The game wallet can pause it, which refuses every purchase, and reopen it. No Gold moves.';
+    $('open').textContent=s.paused?'Reopen the shop':'Pause the shop';$('c-wal').hidden=false;$('cost').textContent=''}
+  refresh();
+  if(!s.ours) say('The shop is open, but the game wallet is not its admin.','bad');
+  else say((s.paused?'The shop is paused: nobody can buy.':'The shop is open for purchases.')+(s.right?'':' Its prices are not the ones listed above.'),s.paused?'':'ok');
 }
 // What the wallet hands back must still hold our one instruction, exactly. A wallet may add its own fee settings and Lighthouse
 // checks (kinds 2 and up only compare; 0 and 1 write and close Lighthouse's own records). Returns null, or what is wrong.
 function problem(tx){
   if(!tx||!tx.instructions) return 'an unexpected kind of transaction';
   if(!tx.feePayer||tx.feePayer.toBase58()!==ADMIN) return 'a different fee payer';
-  const want=setup(); let ours=0;
+  const want=step(); let ours=0;
   for(const i of tx.instructions){
     const p=i.programId.toBase58();
     if(p===BUDGET||(p===GUARD&&i.data.length&&i.data[0]>1)) continue;
     if(p!==PROGRAM) return 'an added step from '+p;
-    if(!same(i.data,data)||i.keys.length!==want.keys.length||!i.keys.every((k,n)=>k.pubkey.equals(want.keys[n].pubkey))) return 'changed shop settings';
+    if(!same(i.data,want.data)||i.keys.length!==want.keys.length||!i.keys.every((k,n)=>k.pubkey.equals(want.keys[n].pubkey))) return 'changed shop settings';
     ours++;
   }
   return ours===1?null:'the shop step '+ours+' times';
@@ -145,7 +154,7 @@ async function check(){
   const prog=!!r[0]&&r[0].executable&&r[0].owner===LOADER; mark('c-prog',prog);
   const m=r[1]&&unb64(r[1].data[0]), mint=!!m&&r[1].owner===TOKEN&&m.length===82&&m[44]===9; mark('c-mint',mint);
   const shop=await readShop();
-  if(shop){$('c-new').textContent='The shop is already open';mark('c-new',shop.right);$('c-sim').hidden=$('c-wal').hidden=true;showOpen(shop);return}
+  if(shop){$('c-new').textContent='The shop is already open';mark('c-new',shop.right);$('c-sim').hidden=true;showOpen(shop);return}
   mark('c-new',true);
   const tx=build(await latest());
   const sim=(await rpc('simulateTransaction',[b64(tx.serialize({requireAllSignatures:false,verifySignatures:false})),
@@ -169,7 +178,8 @@ $('connect').onclick=async()=>{
 $('open').onclick=async()=>{
   if(busy||!provider) return; busy=true;refresh();let sent=false;
   try{
-    const before=await readShop(); if(before){showOpen(before);return}
+    const before=await readShop(), done=s=>!!s&&(action==='open'||s.paused===(action==='pause'));
+    if(done(before)){showOpen(before);return}
     say('Approve it in your wallet.');
     const bh=await latest(); let signed;
     try{signed=await provider.signTransaction(build(bh))}catch(e){throw new Error('Not approved. Nothing was sent.')}
@@ -184,10 +194,10 @@ $('open').onclick=async()=>{
       let st,h;try{st=(await rpc('getSignatureStatuses',[[sig]])).value[0];h=await rpc('getBlockHeight',[{commitment:'confirmed'}])}catch(_){continue}
       if(st&&st.err){sent=false;throw new Error('It failed on the network: '+JSON.stringify(st.err))}
       let s=null;try{s=await readShop()}catch(_){continue}
-      if(s){ready=false;showOpen(s);const a=document.createElement('a');a.href='https://solscan.io/tx/'+sig;a.target='_blank';a.rel='noopener';a.textContent=' See the transaction';$('say').append(a);return}
+      if(done(s)){showOpen(s);const a=document.createElement('a');a.href='https://solscan.io/tx/'+sig;a.target='_blank';a.rel='noopener';a.textContent=' See the transaction';$('say').append(a);return}
       if(!st&&h>bh.lastValidBlockHeight+10){sent=false;throw new Error('It did not go through. You can try again.')}
     }
-    throw new Error('No answer yet. Do not approve again: reload this page to see whether the shop is open.');
+    throw new Error('No answer yet. Do not approve again: reload this page to see where the shop stands.');
   }catch(e){if(sent)ready=false;say(e.message,'bad')}
   finally{busy=false;refresh()}
 };

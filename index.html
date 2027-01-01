@@ -3876,7 +3876,7 @@ function heroesPage(){
   showCard(`${pageHead('Heroes &amp; shop')}
   <p class="note" style="margin:0 0 10px">Your leader joins your army from the Tavern, and your heroes are cards in ${PG_NAME}.</p>
   <div class="wal"><input id="wallet" placeholder="Paste a Solana wallet to pick your leader" autocomplete="off" autocapitalize="off" spellcheck="false"><button id="wLoad">Load heroes</button>${LIVE?'<button id="wConn">Connect</button>':''}</div>
-  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy (devnet test).':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div><div id="wTop"></div>`,'tavern');
+  <p class="note" id="wMsg">${LIVE?'Optional and read-only. What a wallet has bought in the Gold shop applies as soon as you load it; connect only to buy.':'Optional. Ownership comes from a snapshot taken on '+HD.snapshot+', read-only.'}</p><div id="wGrid"></div><p id="wSel"></p><div id="wShop"></div><div id="wTop"></div>`,'tavern');
   bindBack(); walletUi();
 }
 function helpPage(){
@@ -3887,7 +3887,7 @@ function helpPage(){
   <h3 class="cz" style="margin:12px 0 6px">${WB_NAME}</h3>${once(helpWb())}
   <h3 class="cz" style="margin:12px 0 6px">The daily</h3>${helpDaily()}
   <h3 class="cz" style="margin:12px 0 6px">Saving</h3><ul>${HELP_SAVE.replace('<b>Saving:</b> the','The')}</ul>
-  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop runs on devnet with test Gold only.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects (on open ground it lets go), right-click orders and sets the rally point, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
+  <p class="note">Prototype. Buildings and terrain are simple code-drawn pixel art. ${LIVE?'The Gold shop burns real Gold on Solana. A purchase cannot be undone.':'No wallet connection or Gold spending in this copy.'} Mouse also works: left-click selects (on open ground it lets go), right-click orders and sets the rally point, wheel zooms, arrow keys pan. Interface art and painted scenes are from DeFi Dungeons.</p>`,'tavern');
   bindBack();
 }
 // how long a match of each mode takes, in minutes, measured at a person's pace (the campaign's are in its rows)
@@ -3947,7 +3947,7 @@ function walletUi(){
   /* Favours. The chain counts how many a wallet has bought (the record's "towers" number); how many were used is counted on this
      device, under the wallet's address. So a pasted address plays with what it bought, in any browser, and a favour bought but not
      yet used is never lost: a purchase only raises the first number, and only a use raises the second. */
-  const TOWERS_PER_MATCH=5, usedKey=()=>'ddwc.towers.'+ui.wallet;
+  const TOWERS_PER_MATCH=5, usedKey=()=>'ddwc.main.towers.'+ui.wallet;   // "main": the counts of the devnet test (ddwc.towers.) must not eat favours bought with real Gold
   const towersUsed=()=>{try{return Math.max(0,+localStorage.getItem(usedKey())||0)}catch(_){return 0}};
   const towersLeft=()=>shop?Math.max(0,shop.towers-towersUsed()):0;
   const many=n=>n+' '+(n===1?FAVOUR.name:FAVOUR.many);
@@ -4005,15 +4005,15 @@ function walletUi(){
     const c=connected(), pr=shop.prices, have=shop.gold||0, sp=shop.slotPrice, left=towersLeft();
     const row=(icon,name,dots,note,what,price)=>`<div class="tr"><span>${icon}<span><b>${name}</b> <i>${dots}</i><br><small>${note}</small></span></span><button class="buy" data-w="${what}" ${!c||price==null||busy||have<price?'disabled':''}>${price==null?'Maxed':cost(price)+'<span class="coin"></span>'}</button></div>`;
     const ic=u=>`<span class="ic" style="background-image:url(${u})"></span>`, dots=(n,m)=>'●'.repeat(n)+'○'.repeat(Math.max(0,m-n));
-    $('wShop').innerHTML=`<div class="shop"><div class="sh"><b>Gold shop</b> · ${LIVE.cluster} test${shop.paused?' · paused, nothing can be bought right now':c?' · '+(shop.gold==null?'no test Gold in this wallet':fmt(shop.gold)+' test Gold'):' · connect to buy'}</div>`+
+    $('wShop').innerHTML=`<div class="shop"><div class="sh"><b>Gold shop</b>${shop.paused?' · paused, nothing can be bought right now':c?' · '+(shop.gold==null?'no Gold in this wallet':fmt(shop.gold)+' Gold'):' · connect to buy'}</div>`+
       row(ic('dd/coin.png'),'Hero slots',dots(shop.slots,pr.maxSlots),'Field one more of your own heroes: your leader, and cards in The Gauntlet','slot',sp)+
       LIVE.TRACKS.map((t,i)=>row(ic('dd/s'+i+'.png'),t.name,dots(shop.levels[i],pr.max),t.note,i,shop.levelPrice(shop.levels[i]))).join('')+
       row(ic('dd/coin.png'),FAVOUR.many,left?left+' left':'',pr.packSize+' more. One tap in a match: troops at your Keep, a tower, a new hand, a hero back up. They also pay for a second wind','towers',pr.pack)+
-      `<p class="note">Gold burned in DDWC so far: <b>${fmt(shop.totalBurned)}</b>${shop.burned?' · by this wallet: <b>'+fmt(shop.burned)+'</b>':''}.<br>${c?'Purchases burn test Gold on devnet. Nothing here touches mainnet or your real Gold.':'What this wallet has bought already applies in your matches. Connect it only to buy more.'}</p></div>`;
+      `<p class="note">Gold burned in DDWC so far: <b>${fmt(shop.totalBurned)}</b>${shop.burned?' · by this wallet: <b>'+fmt(shop.burned)+'</b>':''}.<br>${c?'Purchases burn real Gold for good. They cannot be undone or refunded.':'What this wallet has bought already applies in your matches. Connect it only to buy more.'}</p></div>`;
   }
   // What a wallet has bought is kept on the device at every good read, so the game plays the same with no connection: the same
   // heroes, levels and favours. Nothing can be bought from a remembered shop; it counts as paused until the real one answers.
-  const keptKey=()=>'ddwc.shop.'+ui.wallet;
+  const keptKey=()=>'ddwc.main.shop.'+ui.wallet;
   function shopKeep(){try{localStorage.setItem(keptKey(),JSON.stringify({levels:shop.levels,slots:shop.slots,towers:shop.towers,burned:shop.burned,total:shop.totalBurned,prices:shop.prices,at:Date.now()}))}catch(_){}}
   function shopKept(){
     let k=null; try{k=JSON.parse(localStorage.getItem(keptKey())||'null')}catch(_){k=null}
@@ -4030,7 +4030,7 @@ function walletUi(){
     let T; try{T=await LIVE.top(w,fresh)}catch(_){return}
     if(seq!==topSeq||!document.getElementById('wTop')) return;
     if(!T.rows.length){$('wTop').innerHTML='';return}
-    $('wTop').innerHTML=`<div class="shop top"><div class="sh"><b>Top burners</b> · ${LIVE.cluster} test · ${T.players} ${T.players===1?'player':'players'}</div>`+
+    $('wTop').innerHTML=`<div class="shop top"><div class="sh"><b>Top burners</b> · ${T.players} ${T.players===1?'player':'players'}</div>`+
       T.rows.map((r,i)=>`<div class="tr${r.you?' you':''}"><span><b class="rk">${i+1}</b><span>${short(r.wallet)}${r.you?' · you':''}</span></span><span class="sh">${fmt(r.burned)}<span class="coin"></span></span></div>`).join('')+
       (T.you&&T.you.rank>T.rows.length?`<p class="note">You are ${T.you.rank} of ${T.players}, with ${fmt(T.you.burned)} Gold burned.</p>`:!T.you&&w?'<p class="note">This wallet has burned no Gold yet. One coin puts it on the board.</p>':'')+'</div>';
   }

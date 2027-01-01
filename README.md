@@ -11,19 +11,19 @@ Status: prototype. Single player against an AI, touch-first for iPad, mouse and 
 - `index.html`: the whole game, plain JavaScript in one file.
 - `heroes.png`, `heroes.js`: a snapshot of the DeFi Dungeons hero collection (portraits, class, owner, in-play flag) taken on 2026-12-20.
 - `traits.png`, `traits.js`: portrait layers used to compose faces for ordinary troops.
-- `shop/`: the Gold shop, a Solana program written in Rattle, deployed on devnet only. See `shop/README.md`.
+- `shop/`: the Gold shop, a Solana program written in Rattle, live on Solana mainnet. See `shop/README.md`.
 
 ## Notes
 
 - Hero art belongs to DeFi Dungeons and its holders. This is an unofficial fan project.
-- The shop is unaudited devnet software. No real Gold is involved yet.
+- The shop burns real Gold, and a purchase cannot be undone. The program was reviewed before release but has had no professional audit.
 
-## Live connection (devnet test)
+## Live connection
 
-On the GitHub Pages site the start screen can:
+On the game site the start screen can:
 
 - **Look up a wallet's heroes.** Ownership comes from the archive snapshot in this repository. A live lookup is tried first against Solana's public endpoint, which currently refuses browser requests, so the snapshot is what you see.
-- **Connect a wallet** (Solflare, Phantom or Backpack, where the browser has one) and use the **Gold shop on devnet**: unlock a hero as leader and buy the four upgrade tracks with test Gold. Purchases burn test Gold. Nothing touches mainnet.
+- **Connect a wallet** (Solflare, Phantom or Backpack, where the browser has one) and use the **Gold shop**: hero slots, four upgrade tracks and Favours. Purchases burn real Gold on mainnet.
 
 No API key is published with the site. Files: `net.js` (wallet, lookup, shop client), `addrs.txt` (hero addresses in archive order), `vendor/` (pinned copy of @solana/web3.js 1.99.0).
 
