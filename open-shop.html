@@ -20,7 +20,7 @@ td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums
 ul{list-style:none;margin:0;padding:0}li{padding:6px 0 6px 26px;position:relative}
 li::before{content:'…';position:absolute;left:4px;color:var(--dim)}
 li.ok::before{content:'✓';color:var(--ok)}li.bad::before{content:'✕';color:var(--bad)}
-button{width:100%;min-height:52px;margin-top:10px;border:2px solid #6b4a1a;background:var(--gold);color:#2b1b08;font:700 17px/1.2 inherit;font-family:inherit;cursor:pointer}
+button{width:100%;min-height:52px;margin-top:10px;border:2px solid #6b4a1a;background:var(--gold);color:#2b1b08;font-family:inherit;font-size:17px;font-weight:700;cursor:pointer}
 button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
 #say{margin-top:16px;min-height:24px;overflow-wrap:anywhere}#say.bad{color:var(--bad)}#say.ok{color:var(--ok)}
 code{font-size:13px;overflow-wrap:anywhere}a{color:var(--gold)}
@@ -59,6 +59,7 @@ const RPC='https://norrie-k6uju1-fast-mainnet.helius-app.com';
 const ADMIN='7TZj9hw36NYD5a5UGnzs18gFX5k8LdxzmAPrJsjim7ov', PROGRAM='EibLUQaU6S1pU3kRSSXQQKuemBKC9ZUU6BAxvYwo5ptp',
       MINT='GoLDDDNBPD72mSCYbC75GoFZ1e97Uczakp8yNi7JHrK4', SYSTEM='11111111111111111111111111111111',
       BUDGET='ComputeBudget111111111111111111111111111111', LOADER='BPFLoaderUpgradeab1e11111111111111111111111',
+      GUARD='L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95',   // Lighthouse: the checks Phantom adds to protect its user
       TOKEN='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 const G=1000000000n;
 // slot first, slot next (doubles), max slots, upgrade base (doubles), max level, pack price, pack size
@@ -112,12 +113,29 @@ function showOpen(s){
   if(s.right) say(s.paused?'The shop is open with these prices, but paused.':'The shop is open on mainnet with exactly these prices. Nothing more to do here.','ok');
   else say('The shop is already open, but its settings are not the ones on this page.','bad');
 }
-// What the wallet hands back must still be our one instruction. A wallet may add its own fee settings, and nothing else.
-function unchanged(tx){
-  if(!tx.feePayer||tx.feePayer.toBase58()!==ADMIN) return false;
-  const rest=tx.instructions.filter(i=>i.programId.toBase58()!==BUDGET), want=setup();
-  return rest.length===1&&rest[0].programId.equals(program)&&same(rest[0].data,data)&&rest[0].keys.length===want.keys.length
-    &&rest[0].keys.every((k,i)=>k.pubkey.equals(want.keys[i].pubkey));
+// What the wallet hands back must still hold our one instruction, exactly. A wallet may add its own fee settings and Lighthouse
+// checks (kinds 2 and up only compare; 0 and 1 write and close Lighthouse's own records). Returns null, or what is wrong.
+function problem(tx){
+  if(!tx||!tx.instructions) return 'an unexpected kind of transaction';
+  if(!tx.feePayer||tx.feePayer.toBase58()!==ADMIN) return 'a different fee payer';
+  const want=setup(); let ours=0;
+  for(const i of tx.instructions){
+    const p=i.programId.toBase58();
+    if(p===BUDGET||(p===GUARD&&i.data.length&&i.data[0]>1)) continue;
+    if(p!==PROGRAM) return 'an added step from '+p;
+    if(!same(i.data,data)||i.keys.length!==want.keys.length||!i.keys.every((k,n)=>k.pubkey.equals(want.keys[n].pubkey))) return 'changed shop settings';
+    ours++;
+  }
+  return ours===1?null:'the shop step '+ours+' times';
+}
+// The last look: run the signed transaction without sending it, and see what it would take from the wallet.
+const MAX_COST=10000000;   // 0.01 SOL
+async function lastLook(raw){
+  const had=(await rpc('getBalance',[ADMIN,{commitment:'confirmed'}])).value;
+  const v=(await rpc('simulateTransaction',[b64(raw),{encoding:'base64',sigVerify:true,commitment:'confirmed',accounts:{encoding:'base64',addresses:[ADMIN]}}])).value;
+  if(v.err) throw new Error('The last check failed, so nothing was sent: '+JSON.stringify(v.err));
+  const cost=had-v.accounts[0].lamports;
+  if(!(cost<=MAX_COST)) throw new Error('It would cost '+cost/1e9+' SOL, more than expected, so nothing was sent.');
 }
 let ready=false, provider=null, busy=false;
 const refresh=()=>{$('connect').disabled=!ready||!!provider;$('open').disabled=!ready||!provider||busy};
@@ -155,8 +173,9 @@ $('open').onclick=async()=>{
     say('Approve it in your wallet.');
     const bh=await latest(); let signed;
     try{signed=await provider.signTransaction(build(bh))}catch(e){throw new Error('Not approved. Nothing was sent.')}
-    if(!unchanged(signed)) throw new Error('The wallet returned a different transaction, so nothing was sent.');
+    const wrong=problem(signed); if(wrong) throw new Error('The wallet returned '+wrong+', so nothing was sent.');
     const raw=signed.serialize(), sig=b58(signed.signature);
+    say('Checking…'); await lastLook(raw);
     say('Sending…'); sent=true;
     try{await rpc('sendTransaction',[b64(raw),{encoding:'base64',preflightCommitment:'confirmed'}])}
     catch(e){if(e.refused){sent=false;throw new Error('The network refused it: '+e.message)}}   // any other error: it may still be on its way
