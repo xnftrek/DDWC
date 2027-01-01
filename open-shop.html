@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Open the Gold shop · DDWC</title>
+<style>
+@font-face{font-family:Cinzel;font-weight:800;font-display:swap;src:url(fonts/cinzel-800.woff2) format('woff2')}
+:root{--ink:#efe2c4;--dim:#b7a887;--panel:#2a231b;--line:#5a4a35;--gold:#ffd35a;--ok:#7bd66b;--bad:#ff8d80}
+*{box-sizing:border-box}
+body{margin:0;background:#11150f;color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+main{max-width:520px;margin:0 auto;padding:calc(20px + env(safe-area-inset-top)) 16px calc(32px + env(safe-area-inset-bottom))}
+h1{font:800 26px/1.2 Cinzel,serif;color:var(--gold);margin:0 0 6px}
+h2{font-size:16px;margin:22px 0 8px}
+p{margin:0 0 12px}.dim{color:var(--dim);font-size:14px}
+table{width:100%;border-collapse:collapse;background:var(--panel);border:1px solid var(--line)}
+td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top}tr:first-child td{border-top:0}
+td:last-child{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
+ul{list-style:none;margin:0;padding:0}li{padding:6px 0 6px 26px;position:relative}
+li::before{content:'…';position:absolute;left:4px;color:var(--dim)}
+li.ok::before{content:'✓';color:var(--ok)}li.bad::before{content:'✕';color:var(--bad)}
+button{width:100%;min-height:52px;margin-top:10px;border:2px solid #6b4a1a;background:var(--gold);color:#2b1b08;font:700 17px/1.2 inherit;font-family:inherit;cursor:pointer}
+button:disabled{opacity:.4;cursor:default}button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#say{margin-top:16px;min-height:24px;overflow-wrap:anywhere}#say.bad{color:var(--bad)}#say.ok{color:var(--ok)}
+code{font-size:13px;overflow-wrap:anywhere}a{color:var(--gold)}
+</style>
+</head>
+<body>
+<main>
+<h1>Open the Gold shop</h1>
+<p>This sets the shop's first prices on Solana mainnet. It can be done once, and only by the game wallet. No Gold moves.</p>
+<table><tbody id="prices"></tbody></table>
+<p class="dim" style="margin-top:8px">The game wallet can change these prices later.</p>
+<h2>Checks</h2>
+<ul>
+<li id="c-prog">The shop program is on mainnet</li>
+<li id="c-mint">The token is real Gold</li>
+<li id="c-new">The shop has not been opened yet</li>
+<li id="c-sim">A rehearsal of the transaction succeeds</li>
+<li id="c-wal">The game wallet is connected</li>
+</ul>
+<p class="dim" id="cost"></p>
+<button id="connect" disabled>Connect the game wallet</button>
+<button id="open" disabled>Open the shop</button>
+<div id="say" role="status" aria-live="polite"></div>
+<h2>Addresses</h2>
+<p class="dim">Game wallet<br><code id="a-admin"></code></p>
+<p class="dim">Shop program<br><code id="a-prog"></code></p>
+<p class="dim">Gold<br><code id="a-mint"></code></p>
+</main>
+<script src="vendor/solana-web3.iife.min.js" integrity="sha384-DjHoHg45N+L5RZPO5p+uK874TyHExfoonwFDUKKpozAERZGg+SY8y+ntxvWd672b" crossorigin="anonymous"></script>
+<script>
+/* Opens the DDWC shop on mainnet: instruction 0 of the shop program, signed by the built-in admin. No key is in this page.
+   The transaction is signed in the wallet, checked again here, and only then sent. */
+(function(){
+'use strict';
+const RPC='https://norrie-k6uju1-fast-mainnet.helius-app.com';
+const ADMIN='7TZj9hw36NYD5a5UGnzs18gFX5k8LdxzmAPrJsjim7ov', PROGRAM='EibLUQaU6S1pU3kRSSXQQKuemBKC9ZUU6BAxvYwo5ptp',
+      MINT='GoLDDDNBPD72mSCYbC75GoFZ1e97Uczakp8yNi7JHrK4', SYSTEM='11111111111111111111111111111111',
+      BUDGET='ComputeBudget111111111111111111111111111111', LOADER='BPFLoaderUpgradeab1e11111111111111111111111',
+      TOKEN='TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
+const G=1000000000n;
+// slot first, slot next (doubles), max slots, upgrade base (doubles), max level, pack price, pack size
+const PRICES=[1n*G,10n*G,8n,10n*G,5n,5n*G,5n];
+const $=id=>document.getElementById(id), sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const gold=n=>(n/G).toString(), series=(base,n)=>Array.from({length:n},(_,i)=>gold(base<<BigInt(i))).join(', ');
+const say=(t,c)=>{$('say').textContent=t;$('say').className=c||''};
+const mark=(id,ok)=>{$(id).className=ok?'ok':'bad'};
+const unb64=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+const b64=u=>{let s='';for(const b of u)s+=String.fromCharCode(b);return btoa(s)};
+const big=(d,o)=>new DataView(d.buffer,d.byteOffset).getBigUint64(o,true);
+const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+const b58=u=>{let n=0n,s='';for(const b of u)n=n*256n+BigInt(b);while(n>0n){s=B58[Number(n%58n)]+s;n/=58n}for(const b of u){if(b)break;s='1'+s}return s};
+
+for(const [a,b] of [['Hero slots, 1 to '+PRICES[2],gold(PRICES[0])+', then '+series(PRICES[1],Number(PRICES[2])-1)],
+  ['Each of the 4 upgrades, levels 1 to '+PRICES[4],series(PRICES[3],Number(PRICES[4]))],
+  ['Favours, pack of '+PRICES[6],gold(PRICES[5])]]){
+  const tr=document.createElement('tr');for(const t of [a,b+' Gold']){const td=document.createElement('td');td.textContent=t;tr.append(td)}$('prices').append(tr)}
+$('a-admin').textContent=ADMIN;$('a-prog').textContent=PROGRAM;$('a-mint').textContent=MINT;
+
+async function rpc(method,params){
+  const ac=new AbortController(),t=setTimeout(()=>ac.abort(),15000);let j;
+  try{const r=await fetch(RPC,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:ac.signal});
+    if(!r.ok)throw new Error('The network service answered '+r.status);j=await r.json()}
+  catch(e){throw new Error(e.name==='AbortError'?'The network service did not answer':e.message)}finally{clearTimeout(t)}
+  if(j.error){const e=new Error(j.error.message||'The network refused it');e.refused=true;throw e}
+  return j.result;
+}
+const W=window.solanaWeb3;
+if(!W){say('The Solana library did not load. Reload the page.','bad');return}
+const PK=W.PublicKey, admin=new PK(ADMIN), program=new PK(PROGRAM);
+const config=PK.findProgramAddressSync([new TextEncoder().encode('config3')],program)[0];
+const data=new Uint8Array(57);data[0]=0;PRICES.forEach((p,i)=>new DataView(data.buffer).setBigUint64(1+8*i,p,true));
+const setup=()=>new W.TransactionInstruction({programId:program,data,keys:[
+  {pubkey:admin,isSigner:true,isWritable:true},{pubkey:config,isSigner:false,isWritable:true},
+  {pubkey:new PK(MINT),isSigner:false,isWritable:false},{pubkey:new PK(SYSTEM),isSigner:false,isWritable:false}]});
+const build=bh=>new W.Transaction({feePayer:admin,blockhash:bh.blockhash,lastValidBlockHeight:bh.lastValidBlockHeight}).add(setup());
+const latest=async()=>(await rpc('getLatestBlockhash',[{commitment:'confirmed'}])).value;
+const same=(a,b)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
+
+// The shop's settings record: null if there is none; otherwise whether it is exactly what this page would write.
+async function readShop(){
+  const a=(await rpc('getAccountInfo',[config.toBase58(),{encoding:'base64',commitment:'confirmed'}])).value;
+  if(!a||a.owner!==PROGRAM) return null;
+  const d=unb64(a.data[0]);
+  return {right:d.length===152&&new PK(d.slice(8,40)).toBase58()===ADMIN&&new PK(d.slice(40,72)).toBase58()===MINT
+    &&PRICES.every((p,i)=>big(d,72+8*i)===p),paused:d.length===152&&big(d,144)!==0n};
+}
+function showOpen(s){
+  $('connect').disabled=$('open').disabled=true;
+  if(s.right) say(s.paused?'The shop is open with these prices, but paused.':'The shop is open on mainnet with exactly these prices. Nothing more to do here.','ok');
+  else say('The shop is already open, but its settings are not the ones on this page.','bad');
+}
+// What the wallet hands back must still be our one instruction. A wallet may add its own fee settings, and nothing else.
+function unchanged(tx){
+  if(!tx.feePayer||tx.feePayer.toBase58()!==ADMIN) return false;
+  const rest=tx.instructions.filter(i=>i.programId.toBase58()!==BUDGET), want=setup();
+  return rest.length===1&&rest[0].programId.equals(program)&&same(rest[0].data,data)&&rest[0].keys.length===want.keys.length
+    &&rest[0].keys.every((k,i)=>k.pubkey.equals(want.keys[i].pubkey));
+}
+let ready=false, provider=null, busy=false;
+const refresh=()=>{$('connect').disabled=!ready||!!provider;$('open').disabled=!ready||!provider||busy};
+
+async function check(){
+  const r=(await rpc('getMultipleAccounts',[[PROGRAM,MINT,ADMIN],{encoding:'base64',commitment:'confirmed'}])).value;
+  const prog=!!r[0]&&r[0].executable&&r[0].owner===LOADER; mark('c-prog',prog);
+  const m=r[1]&&unb64(r[1].data[0]), mint=!!m&&r[1].owner===TOKEN&&m.length===82&&m[44]===9; mark('c-mint',mint);
+  const shop=await readShop();
+  if(shop){$('c-new').textContent='The shop is already open';mark('c-new',shop.right);$('c-sim').hidden=$('c-wal').hidden=true;showOpen(shop);return}
+  mark('c-new',true);
+  const tx=build(await latest());
+  const sim=(await rpc('simulateTransaction',[b64(tx.serialize({requireAllSignatures:false,verifySignatures:false})),
+    {encoding:'base64',sigVerify:false,replaceRecentBlockhash:true,commitment:'confirmed',accounts:{encoding:'base64',addresses:[ADMIN]}}])).value;
+  mark('c-sim',!sim.err);
+  if(sim.err) say('The rehearsal failed: '+JSON.stringify(sim.err),'bad');
+  else if(r[2]&&sim.accounts&&sim.accounts[0]) $('cost').textContent='Cost: about '+((r[2].lamports-sim.accounts[0].lamports)/1e9).toFixed(5)+' SOL, paid by the game wallet. Your wallet may add a small priority fee.';
+  ready=prog&&mint&&!sim.err; refresh();
+}
+const find=()=>(window.phantom&&window.phantom.solana)||(window.solflare&&window.solflare.isSolflare&&window.solflare)||window.backpack||window.solana||null;
+$('connect').onclick=async()=>{
+  const p=find(); if(!p){mark('c-wal',false);say("No wallet found here. Open this page in the browser inside your wallet app, or in a desktop browser that has the wallet's extension.",'bad');return}
+  try{const r=await p.connect(), a=(p.publicKey||r.publicKey).toString();
+    if(a!==ADMIN){mark('c-wal',false);say('This is wallet '+a+'. Switch to the game wallet in your wallet app, then connect again.','bad');return}
+    provider=p;mark('c-wal',true);say('');
+    if(p.on){const gone=()=>{provider=null;mark('c-wal',false);say('The wallet changed. Connect the game wallet again.','bad');refresh()};
+      p.on('accountChanged',k=>{if(!k||k.toString()!==ADMIN)gone()});p.on('disconnect',gone)}
+    refresh();
+  }catch(e){say('The wallet did not connect.','bad')}
+};
+$('open').onclick=async()=>{
+  if(busy||!provider) return; busy=true;refresh();let sent=false;
+  try{
+    const before=await readShop(); if(before){showOpen(before);return}
+    say('Approve it in your wallet.');
+    const bh=await latest(); let signed;
+    try{signed=await provider.signTransaction(build(bh))}catch(e){throw new Error('Not approved. Nothing was sent.')}
+    if(!unchanged(signed)) throw new Error('The wallet returned a different transaction, so nothing was sent.');
+    const raw=signed.serialize(), sig=b58(signed.signature);
+    say('Sending…'); sent=true;
+    try{await rpc('sendTransaction',[b64(raw),{encoding:'base64',preflightCommitment:'confirmed'}])}
+    catch(e){if(e.refused){sent=false;throw new Error('The network refused it: '+e.message)}}   // any other error: it may still be on its way
+    for(let i=0;i<120;i++){
+      await sleep(1500);
+      let st,h;try{st=(await rpc('getSignatureStatuses',[[sig]])).value[0];h=await rpc('getBlockHeight',[{commitment:'confirmed'}])}catch(_){continue}
+      if(st&&st.err){sent=false;throw new Error('It failed on the network: '+JSON.stringify(st.err))}
+      let s=null;try{s=await readShop()}catch(_){continue}
+      if(s){ready=false;showOpen(s);const a=document.createElement('a');a.href='https://solscan.io/tx/'+sig;a.target='_blank';a.rel='noopener';a.textContent=' See the transaction';$('say').append(a);return}
+      if(!st&&h>bh.lastValidBlockHeight+10){sent=false;throw new Error('It did not go through. You can try again.')}
+    }
+    throw new Error('No answer yet. Do not approve again: reload this page to see whether the shop is open.');
+  }catch(e){if(sent)ready=false;say(e.message,'bad')}
+  finally{busy=false;refresh()}
+};
+check().catch(e=>say(e.message+'. Reload the page to try again.','bad'));
+})();
+</script>
+</body>
+</html>
