@@ -3323,20 +3323,28 @@ function hearHand(left){
   const on=!ui.paused&&!G.over&&ui.started, C=G.cards; SND.loop('lean',on&&!C.extra&&left<=30?SND.KIND.lean.v:0,'fx',1.2); SND.loop('drumroll',on&&C.extra?SND.KIND.drumroll.v:0,'fx',.3);
 }
 // an end: the Keep's fall is heard out before the horns or the last notes
-function hearEnd(won,how,found){const d=how==='keep'||!G.cards&&!G.wb?1.5:.25; uiSfx(won?'victory':'defeat',{when:d}); if(found&&found.length) uiSfx('secret',{when:d+3})}
+function hearEnd(won,how,found){const d=how==='keep'||!G.cards&&!G.wb?1.5:.25; if(!SND||SFX.muted||!SND.ending(won,d)) uiSfx(won?'victory':'defeat',{when:d}); if(found&&found.length) uiSfx('secret',{when:d+3})}
 let hornAt=-99,hornX=0,hornY=0;
 function hearAlarm(a){                                                   // the horn comes from where the trouble is, and is not repeated for the same trouble within 45 seconds
   if(!SND) return; if(G.time<hornAt) hornAt=-99; if(G.time-hornAt<45&&Math.hypot(a.x-hornX,a.y-hornY)<T*14) return;
   hornAt=G.time;hornX=a.x;hornY=a.y; SND.play('alarm',{pan:clamp((a.x-(cam.x+vw/cam.z/2))/(vw/cam.z/2),-1,1)*.75});
 }
+// an attack on its way, as far as the player can know: five or more of your fighters on the move well away from your Keep, or four red ones in sight and coming
+function marching(){
+  const k=G.ents.find(e=>e.owner===0&&e.type==='keep'); let a=0,b=0;
+  for(const e of G.ents) if(e.kind==='unit'&&!UNIT[e.type].worker&&(e.order.t==='move'||e.order.t==='amove'||e.order.t==='attack')){if(e.owner===0){if(!k||Math.hypot(e.x-k.x,e.y-k.y)>T*12)a++}else if(e.owner===1&&seeAt(e.x,e.y))b++}
+  return a>=5||b>=4;
+}
 // where we are and what is going on, for the places and the music: called once a frame, cheap when nothing changes
 function hearPlace(){
   if(!SND||SFX.muted||!SND.st.ctx||ui.demo) return;
   if(!ui.started||G.over){SND.place(ui.started?null:ui.scene==='training'?'training':'tavern');SND.music(ui.started?'none':'menu');if(G.over){SND.loop('lean',0);SND.loop('drumroll',0)}return}
-  if(hearPlace.g!==G){hearPlace.g=G;hearPlace.war=-99} SND.place(G.cards?'proving':G.map,ui.paused?.4:1);
+  if(hearPlace.g!==G){hearPlace.g=G;hearPlace.war=hearPlace.mar=-99;hearPlace.look=0;hearPlace.set=false;SND.fresh()} SND.place(G.cards?'proving':G.map,ui.paused?.4:1);
   const h=SND.st.heat; if(ui.paused) SND.music('none');
-  else if(G.cards) SND.music(G.cards.extra||pgClock().len-G.time<=30?'none':'cards');
-  else{if(h>12)hearPlace.war=G.time; SND.music(G.time-hearPlace.war<9?'fight':'calm')}
+  else if(G.cards){const len=pgClock().len; SND.music(G.cards.extra?'none':'cards',{tune:len-G.time<=30?'none':'cards',clock:{at:G.time,len}})}
+  else{if(h>12)hearPlace.war=G.time; if(--hearPlace.look<0){hearPlace.look=30;if(!G.td&&!G.wb&&marching())hearPlace.mar=G.time}
+    const war=G.time-hearPlace.war<9; SND.music(G.td?'road':war?'fight':G.wb?'band':G.time-hearPlace.mar<8?'march':'calm',{tune:war?'fight':'calm'})}
+  if(!hearPlace.set&&G.time>15){hearPlace.set=true;SND.soon(['win','defeat'].concat(G.cards||G.td?[]:G.wb?['fight']:['march','fight']))}      // fetched ahead, so that they are there when it turns
   if(ui.paused&&G.cards){SND.loop('lean',0,'fx',.3);SND.loop('drumroll',0,'fx',.3)}
 }
 
@@ -3729,11 +3737,11 @@ const DEMOS={
 // each place and each piece of music on its own
 for(const [k,name,about] of [['wildwood','Wildwood','Leaves and birds'],['divide','The Divide','Running water, reeds'],['crags','Crags','Dry wind, a hawk far off'],['deepwood','Deepwood','Hushed, a drip, something in the ferns'],['road','The Road','A creaking sign, a cart'],['proving','The Gauntlet','People in the stands'],['tavern','The tavern','Fire, talk, a mug'],['training','The training ground','A distant drill']])
   DEMOS['p_'+k]={name,about,group:'place',len:14,place:k,run(){SND.st.place=null;SND.place(k);if(SND.st.ctx)SND.st.oddAt=SND.PLACES[k].odd.map((o,i)=>SND.st.ctx.currentTime+2.5+i*3.5)}};
-for(const [k,name,about,len] of [['menu','The menu tune','Flute and lute',62],['calm','While you build','A few bars, then a long rest',24],['cards','The Gauntlet','The same tune, livelier',20],['fight','While you fight','Drums and a low string',16]])
-  DEMOS['m_'+k]={name,about,group:'music',len,place:null,music:k,run(at){SND.st.band.rest=0;if(k==='fight')for(let i=0;i<len*2;i++)at(i/2,()=>{SND.st.heat=Math.max(SND.st.heat,16)})}};
+for(const [k,name,about,len,tune] of [['opening','The opening','Battle. Once, when the game is first touched',40,'menu'],['tavern','In the menu','The Tavern Band',60,'menu'],['camp','While you build','The Goblin Yard',40,'calm'],['march','An attack on its way','March',40,'calm'],['fight','A large fight','Battle High',40,'fight'],['road','Tower defence','The Old Keep',40,'calm'],['band','The Warband','The Tavern Band Leads a Simple Life',40,'calm'],['gauntlet','The Gauntlet','Ends with the match’s clock',40,'cards'],['win','A win','The last bars of The Tavern Band',15,'none'],['defeat','A defeat','The last bars of The Old Keep is Defeated',13,'none']])
+  DEMOS['m_'+k]={name,about,group:'music',len,place:null,music:'='+k,tune,run(at){SND.st.file.rest=0;SND.st.band.rest=0;if(k==='fight')for(let i=0;i<len*2;i++)at(i/2,()=>{SND.st.heat=Math.max(SND.st.heat,16)})}};
 function brawl(at,P,t0,t1,rate){let t=t0;while(t<t1){const n=rate(t);t+=(-Math.log(1-Math.random()*.95))/n;const q=Math.random();at(t,()=>{SND.fight(1);const p=Math.random()*1.2-.6;if(q<.5)P(q<.03?'ring':'sword',p);else if(q<.72){P('bow',p);SND.play('tok',{pan:-p,when:.2})}else if(q<.82)P('bolt',p);else if(q<.9)P('fall',p);else P('stonehit',p)})}}
 function demoStop(){const d=ui.demo;if(!d)return;ui.demo=null;d.ids.forEach(clearTimeout);if(SND){SND.loop('lean',0,'fx',.2);SND.loop('drumroll',0,'fx',.2);SND.st.heat=0}for(const b of document.querySelectorAll('[data-demo]')){b.setAttribute('aria-pressed','false')}}
-function demoPlay(k){const D=DEMOS[k],ids=[],P=(n,pan)=>SND.play(n,{pan:pan==null?Math.random()*1.4-.7:pan});demoStop();ui.demo={k,ids};SND.place(D.place);SND.music(D.music||'none');
+function demoPlay(k){const D=DEMOS[k],ids=[],P=(n,pan)=>SND.play(n,{pan:pan==null?Math.random()*1.4-.7:pan});demoStop();ui.demo={k,ids};SND.place(D.place);SND.music(D.music||'none',{tune:D.tune,clock:{at:0,len:180}});
   D.run((t,f)=>ids.push(setTimeout(f,t*1000)),P);ids.push(setTimeout(demoStop,D.len*1000));for(const b of document.querySelectorAll('[data-demo]'))b.setAttribute('aria-pressed',b.dataset.demo===k?'true':'false')}
 const soundLine=()=>{const p=SND.st.pref;return 'DDWC sound · effects '+p.fx+' · places '+p.place+' · music '+p.music+' · '+SND.groups().map(g=>g+' '+(p.pick[g]||'a').toUpperCase()).join(' · ')};
 function soundPage(back){

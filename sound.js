@@ -1,10 +1,12 @@
-/* DDWC sound. Every sound here is worked out from nothing by this file: no recordings, no samples, no downloads.
+/* DDWC sound. Every sound here is worked out from nothing by this file. The one exception is the music: recordings in music/,
+   beside this file, fetched when they are first needed. Without them the band below plays its own tune.
    Two parts:
    DDWC_SYNTH  makes the sounds. Plain arithmetic on arrays, no Web Audio, so it runs in a background worker in the game and in
                Node for measuring. The same name, variant and choice always give the same samples.
    DDWC_SOUND  plays them: loudness, voices, places, music, the player's choices. It knows nothing about the game;
                index.html calls it. It never reads or writes a match.
-   To change a sound, change its recipe in BANK. To change how loud or how often it plays, change its row in KIND. */
+   To change a sound, change its recipe in BANK. To change how loud or how often it plays, change its row in KIND. To change a
+   piece of music, its loudness or where it loops, change its row in TRACK. */
 const DDWC_SYNTH=function(){
 'use strict';
 const S=24000, PI2=Math.PI*2;                                   // samples a second: room up to 12 kHz, and nothing here should live above 8
@@ -273,7 +275,7 @@ const TUNE={A:[[62,2],[65,1],[69,2],[67,1],[65,2],[64,1],[62,3],[60,2],[64,1],[6
 const CH={d:[50,57,62,65],c:[48,55,60,64],a:[45,52,57,60],f:[53,57,60,65],g:[47,55,59,62],b:[46,53,58,62]};
 const HARM={A:'ddca',B:'ddcd',C:'fgdc',D:'fgad'};
 const PREF='ddwc.sound', DEF={fx:35,place:60,music:45,pick:{mine:'b',sword:'b'}};   // Spike's choices by ear, 24 Dec; a player's own saved choices win
-const st={ctx:null,bus:null,muted:false,buf:new Map(),want:[],asked:new Set(),busy:false,worker:null,synth:null,voices:[],last:{},turn:{},count:{},beds:{},heat:0,place:null,placeV:1,oddAt:[],band:{mode:'none',at:0,rest:0,run:0},timer:0,quietTill:0,uiAt:-9,made:0,pref:load()};
+const st={ctx:null,bus:null,muted:false,buf:new Map(),want:[],asked:new Set(),busy:false,worker:null,synth:null,voices:[],last:{},turn:{},count:{},beds:{},heat:0,place:null,placeV:1,oddAt:[],band:{mode:'none',at:0,rest:0,run:0},file:{mode:'none',cur:null,pos:{},buf:new Map(),state:{},opened:false,rest:0,grace:0,clock:null},timer:0,quietTill:0,uiAt:-9,made:0,pref:load()};
 function load(){let p={};try{p=JSON.parse(localStorage.getItem(PREF)||'{}')||{}}catch(_){} const n=(v,d)=>typeof v==='number'&&v>=0&&v<=100?v:d, k=p.pick&&typeof p.pick==='object'?p.pick:{},o=Object.assign({},DEF.pick);for(const c in k)if(k[c]==='a'||k[c]==='b')o[c]=k[c];return {fx:n(p.fx,DEF.fx),place:n(p.place,DEF.place),music:n(p.music,DEF.music),pick:o}}
 function keep(){try{localStorage.setItem(PREF,JSON.stringify(st.pref))}catch(_){}}
 const synth=()=>st.synth||(st.synth=DDWC_SYNTH());
@@ -355,7 +357,7 @@ function tick(){
   if(P&&st.pref.place){loop(P.bed,P.v*st.placeV*(1-ease(h,8,40)*.5),'place',.9);
     P.odd.forEach(([n,every,v],i)=>{if(st.oddAt[i]==null)st.oddAt[i]=t+every*(.3+Math.random()*.9);if(t<st.oddAt[i])return;st.oddAt[i]=t+every*(.5+Math.random()*1.1);if(st.placeV<.6||h>25)return;
       const k=(Math.random()*variants(n))|0,b=st.buf.get(n+'_'+k+'a');if(!b){want([n]);return} note(b,1,v*(.6+Math.random()*.6),0,0,'place',Math.random()*1.7-.85)})}
-  band(t);
+  if(files(t)){if(st.beds.n_drone)loop('n_drone',0,'music',.5);st.band.plan=null;st.band.at=0}else band(t);
 }
 function setPlace(name,v){st.placeV=v==null?1:v;if(name===st.place)return;st.place=name;st.oddAt=[];const P=PLACES[name];if(P&&st.ctx&&st.pref.place){want([P.bed],true);want(P.odd.map(o=>o[0]))}}
 
@@ -366,8 +368,82 @@ const INST={lute:['n_lute',46,7],flute:['n_flute',67,5]};
 function pitch(i,m,v,when,len){const [n,b,st7]=INST[i],k=Math.max(0,Math.min(variants(n)-1,Math.round((m-b)/st7))),B=st.buf.get(n+'_'+k+'a');if(B)note(B,Math.pow(2,(m-b-k*st7)/12),v,when,len,'music',i==='lute'?-.18:.16)}
 const beat=(n,v,when)=>{const B=st.buf.get(n+'_'+((Math.random()*2)|0)+'a');if(B)note(B,1,v,when,0,'music',0)};
 const NOTES=['n_lute','n_flute','n_drumlo','n_drumhi','n_drone'];
-// what to play: 'menu' the whole tune; 'calm' a few bars now and then; 'cards' the same, livelier; 'fight' drums and a low string; 'none'
-function music(mode){const b=st.band;if(b.mode===mode)return;const was=b.mode;b.mode=mode;b.run++;b.i=0;b.plan=null;b.at=0;b.rest=now()+({menu:1.2,calm:was==='fight'?5:12,cards:6,fight:.2}[mode]||0);loop('n_drone',0,'music',.6);if(mode!=='none'&&st.ctx&&st.pref.music)want(NOTES)}
+/* The recordings. from, to: where a piece jumps back, in seconds of its file (it plays from the top the first time, then from
+   `from` to `to` again and again, 40 ms across the join). Without them it plays once. v: how loud. breathe: after so many passes it
+   fades out and rests for a while (seconds, from and to), so that a long match is not one loop for half an hour.
+   Made by Spike, 1 January 2027; the joins were chosen by measuring and checked by his ear. */
+const TRACK={
+  opening:{v:.25},                                               // once, when the game is first touched; then the tavern
+  tavern:{v:.25,from:36.245,to:121.092},
+  camp:{v:.145,from:14.303,to:97.161,breathe:[2,25,50]},
+  march:{v:.17,from:18.282,to:55.384},
+  fight:{v:.2,from:0,to:72.3},                                  // nothing in it repeats: it ends, and begins again
+  road:{v:.155,from:28.713,to:97.269,breathe:[3,20,35]},
+  band:{v:.16,from:16.205,to:84.787,breathe:[2,25,45]},
+  gauntlet:{v:.17,from:40.513,to:86.007,end:132.4},             // set against the match's own clock: see cue()
+  win:{v:.5}, defeat:{v:.55}                                 // alone on the result card, as loud as the flourishes they replace
+};
+const HANDOVER=130.9, JOIN=.04, RATE=32000;                     // the tavern comes in on the opening's last chord; RATE: kept at 32 kHz in memory, two thirds of the size, with nothing in these to lose
+const MENU=['opening','tavern'], TAKE={calm:'camp',march:'march',fight:'fight',cards:'gauntlet',road:'road',band:'band'};
+const AWAY={menu:1.2,calm:2.6,march:1.8,fight:3.2,cards:1.5}, SOONEST=2.5;      // how slowly the piece of a mode is left behind (s); how far ahead a join is laid
+const wanted=n=>{const m=st.file.mode;return m==='none'||(m[0]==='='?m.slice(1)===n:MENU.includes(n)===(m==='menu'))};      // what stays in memory: in the menu the menu's pieces, in a match the match's, on the Sound page the one being heard
+const gone=n=>{const x=st.file.state[n];return typeof x==='number'&&performance.now()-x<6e4};      // could not be had: asked for again after a minute
+const pieceOf=m=>m==='none'||!st.pref.music?null:m[0]==='='?m.slice(1):m==='menu'?(st.file.opened||gone('opening')?'tavern':'opening'):TAKE[m]||null;
+function bring(n){                                              // fetch one and keep it ready, unless it is here, on its way or known to be missing
+  const F=st.file; if(!TRACK[n]||F.buf.has(n)||F.state[n]==='coming'||gone(n)||!st.ctx||!st.pref.music) return; F.state[n]='coming';
+  const decode=a=>new Promise((ok,no)=>{let c=st.ctx;try{c=new (window.OfflineAudioContext||window.webkitOfflineAudioContext)(2,1,RATE)}catch(_){}const p=c.decodeAudioData(a,ok,no);if(p&&p.catch)p.catch(no)});
+  fetch('music/'+n+'.m4a').then(x=>{if(!x.ok)throw 0;return x.arrayBuffer()}).then(decode).then(b=>{delete F.state[n];if(wanted(n)){F.state[n]='here';F.buf.set(n,b)}}).catch(()=>{F.state[n]=performance.now()});
+}
+// the card battle against its clock: the last chord falls two seconds before time, so longer matches hear the middle again and shorter ones come in later
+function cue(c){const T=TRACK.gauntlet,J=T.to-T.from,L=c.len-2.1;let n=Math.max(0,Math.ceil((L-T.end)/J-.05)),p=Math.max(0,T.end+n*J-L)+Math.max(0,c.at);while(n&&p>=T.to-.1){p-=J;n--}return {pos:p,left:n}}
+function lay(p,pos,at,x){const c=st.ctx,s=c.createBufferSource(),g=c.createGain();s.buffer=p.b;s.connect(g);g.connect(p.g);if(x){g.gain.setValueAtTime(0,at);g.gain.linearRampToValueAtTime(1,at+x)}s.start(at,pos);s.onended=()=>g.disconnect();p.seg={s,g,at,pos};p.all.push(s);if(p.all.length>3)p.all.shift()}
+const posOf=(p,t)=>p.seg.pos+Math.max(0,t-p.seg.at);
+function enter(n,pos,fade,o){
+  const F=st.file,b=F.buf.get(n),c=st.ctx,g=c.createGain(),at=now()+(o&&o.when||.03),p=F.cur={n,b,g,all:[],pass:0,left:o&&o.left!=null?o.left:Infinity,hold:!!(o&&o.hold),alone:F.mode[0]==='=',over:0};
+  g.connect(st.bus.music); g.gain.setValueAtTime(0,at); g.gain.linearRampToValueAtTime(TRACK[n].v,at+fade); lay(p,Math.min(pos,b.duration-.1),at,0);
+}
+function leave(fade){                                           // fades out and remembers where it was
+  const F=st.file,p=F.cur,t=now(); if(!p) return; F.cur=null; if(!p.hold&&!p.alone) F.pos[p.n]=p.over&&t>p.over-7?0:posOf(p,t);
+  const g=p.g.gain; if(g.cancelAndHoldAtTime)g.cancelAndHoldAtTime(t);else{const v=g.value;g.cancelScheduledValues(t);g.setValueAtTime(v,t)} g.linearRampToValueAtTime(0,t+fade);
+  for(const s of p.all) try{s.stop(t+fade+.05)}catch(_){} setTimeout(()=>p.g.disconnect(),(fade+1)*1000);
+}
+// one beat of the clock. True when the recordings have the music in hand, playing or resting; false leaves it to the band
+function files(t){
+  const F=st.file, n=pieceOf(F.mode); let p=F.cur;
+  if(p){const T=TRACK[p.n], loops=T.from!=null&&p.left>0, end=p.seg.at+((loops?Math.min(T.to,p.b.duration):p.b.duration)-p.seg.pos);
+    if(!p.over){
+      if(!loops) p.over=end;
+      else if(T.breathe&&p.pass+1>=T.breathe[0]&&F.mode[0]!=='='){if(end-t<7){const g=p.g.gain;g.setValueAtTime(T.v,Math.max(t,end-6));g.linearRampToValueAtTime(0,end);p.over=end;p.rest=T.breathe[1]+Math.random()*(T.breathe[2]-T.breathe[1])}}
+      else if(end-t<SOONEST){const x=Math.min(JOIN,T.from),q=p.seg.g.gain,e=Math.max(t+.02,end); q.setValueAtTime(1,Math.max(t,e-JOIN));q.linearRampToValueAtTime(0,e);p.seg.s.stop(e+.02);p.pass++;p.left--;lay(p,T.from-x,e-x,x)}
+    }
+    if(p.over&&t>=p.over){const was=p;leave(.05);F.rest=was.n==='gauntlet'?Infinity:was.rest?t+was.rest:0;if(was.n==='opening'&&F.mode==='menu')F.opened=true}
+    else if(p.n==='opening'&&F.mode==='menu'){const q=posOf(p,t);if(q>90)bring('tavern');if(q>=HANDOVER&&F.buf.has('tavern')){F.opened=true;F.cur=null;enter('tavern',0,.05);F.buf.delete('opening');delete F.state.opening;return true}}
+    p=F.cur;
+    if(p&&p.n!==n&&!(p.hold&&!n)) {leave(F.mode==='none'?.45:AWAY[F.was]||.5);p=null}
+  }
+  if(!n) return !!p; if(p) return true;
+  if(!F.buf.has(n)){bring(n);return !gone(n)&&t<F.grace}
+  if(t<F.rest) return true;
+  if(n==='gauntlet'){const q=cue(F.clock||{at:0,len:180}); if(q.pos>TRACK.gauntlet.end-3){F.rest=Infinity;return true} enter(n,q.pos,q.pos<1?.02:1,{left:q.left});return true}
+  const at=F.mode[0]==='='?0:F.pos[n]||0; enter(n,at,at>1?({fight:.5,march:1.2}[n]||1.8):.03); return true;
+}
+// the closing bars on the result card, d seconds from now. False when there is no recording to play: then the old flourish does it
+function ending(won,d){const F=st.file,n=won?'win':'defeat';if(!running()||!st.pref.music||!F.buf.has(n))return false;leave(.6);F.was=F.mode;F.mode='none';enter(n,0,.05,{when:d||.03,hold:true});return true}
+// a new match: every piece starts from its top again
+function fresh(){const F=st.file;F.pos={tavern:F.pos.tavern||0};F.rest=now()+1.5}
+function soon(list){for(const n of list)bring(n)}
+/* What to play. mode: 'menu' (the opening, then the tavern), 'calm' (camp), 'march', 'fight', 'cards', 'road' (tower defence), 'band'
+   (the Warband), 'none', or '=name' for one recording by itself. o.tune: what the band plays instead while there is no recording;
+   o.clock: {at, len} of a card battle. */
+function music(mode,o){
+  const F=st.file; if(o&&o.clock) F.clock=o.clock;
+  if(F.mode!==mode){F.was=F.mode;F.mode=mode;F.grace=now()+({menu:3,fight:.8}[mode]||0);if(F.rest===Infinity||mode!=='calm')F.rest=0;      // a camp at rest stays at rest
+    if(TAKE[mode]) F.opened=true;                                 // the opening is for opening the game: after a match it is the tavern
+    for(const n of [...F.buf.keys()])if(!wanted(n)){F.buf.delete(n);delete F.state[n]}}
+  tune(o&&o.tune||(mode[0]==='='?'none':mode));
+}
+// the band, when there is no recording: 'menu' the whole tune; 'calm' a few bars now and then; 'cards' the same, livelier; 'fight' drums and a low string; 'none'
+function tune(mode){if(mode==='march'||mode==='road'||mode==='band')mode='calm';const b=st.band;if(b.mode===mode)return;const was=b.mode;b.mode=mode;b.run++;b.i=0;b.plan=null;b.at=0;b.rest=now()+({menu:1.2,calm:was==='fight'?5:12,cards:6,fight:.2}[mode]||0);loop('n_drone',0,'music',.6);if(mode!=='none'&&st.ctx&&st.pref.music)want(NOTES)}
 function plan(mode){                                            // a list of bars, each one [seconds a beat, function(bar start)]
   const bars=[],r=Math.random, walk=(c,e,v,pat)=>t=>{pat.forEach((k,i)=>{if(k!=null)pitch('lute',CH[c][k],v*(i%3?.7:1)*(.9+r()*.2),t+i*e+r()*.012,0)})}, P6=[0,1,2,3,2,1], sing=(name,e,v,up)=>{let u=0;return TUNE[name].map(([m,l])=>{const o=[u,m,l];u+=l;return o}).map(([a,m,l])=>[a,t=>pitch('flute',m+up,v,t,l*e*.93)])};
   const part=(name,e,lv,fv,up,pat)=>{const S=fv?sing(name,e,fv,up):[];[...HARM[name]].forEach((c,i)=>bars.push([e*6,t=>{walk(c,e,lv,pat||P6)(t);for(const [a,f] of S)if(a>=i*6&&a<i*6+6)f(t+(a-i*6)*e)}]))};
@@ -388,7 +464,7 @@ function band(t){
 /* ---- the player's choices ---- */
 function set(k,v){st.pref[k]=Math.max(0,Math.min(100,Math.round(v)));keep();if(st.ctx){levels();if(k==='music'&&v>0&&st.band.mode!=='none')want(NOTES);if(k==='place'&&v>0){const n=st.place;st.place=null;setPlace(n,st.placeV)}}}
 function choose(g,c){st.pref.pick[g]=c;keep();if(st.ctx)want(Object.keys(synth().CHOICE).filter(n=>synth().CHOICE[n]===g),true)}
-const inUse=()=>{const t=now();return {voices:st.voices.filter(x=>x.end>t).length,beds:Object.keys(st.beds).length,made:st.made,waiting:st.want.length+(st.busy?1:0),bytes:[...st.buf.values()].reduce((a,b)=>a+b.length*4,0)}};
-return {KIND,PLACES,st,unlock,mute,hide,play,loop,muffle,hush,fight,place:setPlace,music,set,choose,want,inUse,groups:()=>[...new Set(Object.values(synth().CHOICE))],variants};
+const inUse=()=>{const t=now();return {voices:st.voices.filter(x=>x.end>t).length,beds:Object.keys(st.beds).length,made:st.made,waiting:st.want.length+(st.busy?1:0),bytes:[...st.buf.values()].reduce((a,b)=>a+b.length*4,0),music:[...st.file.buf.values()].reduce((a,b)=>a+b.length*4*b.numberOfChannels,0)}};
+return {KIND,PLACES,TRACK,st,fresh,soon,ending,cue,playing:()=>st.file.cur&&st.file.cur.n,unlock,mute,hide,play,loop,muffle,hush,fight,place:setPlace,music,set,choose,want,inUse,groups:()=>[...new Set(Object.values(synth().CHOICE))],variants};
 })();
 if(typeof module!=='undefined') module.exports={DDWC_SYNTH};
