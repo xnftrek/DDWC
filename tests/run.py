@@ -76,7 +76,7 @@ class Page:
         self.p = self.ctx.new_page(); self.url = url; self.errors = []; self.outside = []
         self.p.on('pageerror', lambda e: self.errors.append(str(e).split('\n')[0]))
         self.p.on('request', lambda r: self.outside.append(r.url) if not r.url.startswith(('file:', 'data:', 'blob:')) else None)
-        self.p.on('requestfailed', lambda r: self.errors.append('failed to load ' + r.url.rsplit('/', 1)[-1]) if r.url.startswith('file:') else None)
+        self.p.on('requestfailed', lambda r: self.errors.append('failed to load ' + r.url.rsplit('/', 1)[-1]) if r.url.startswith('file:') and '/music/' not in r.url else None)      # the game plays on without its recordings; the music group looks after them
     def load(self, storage=None, keep=False):
         if not keep:
             self.p.goto(self.url); self.p.wait_for_timeout(200)
@@ -848,6 +848,91 @@ def t_ladder(b, url, quick):
     rows.append(('ladder', 'found levels are still there after a reload', n == [8, 8], str(n)))
     rows += extra_rows(pg, 'ladder'); pg.close(); return rows, None
 
+# ---------- the recordings: served by a small server of our own, as tones of the right length, so that the checks are the same whether or not music/ is beside the page ----------
+MUSIC_LEN = {'opening': 132.5, 'tavern': 121.4, 'camp': 97.5, 'march': 55.7, 'fight': 72.5, 'band': 85.1, 'road': 97.6, 'gauntlet': 136, 'win': 13.8, 'defeat': 12.1}      # seconds
+def music_server(root):
+    import http.server, threading, struct
+    lacking, asked = set(), []
+    def tone(sec): n = int(sec * 8000); return b'RIFF' + struct.pack('<I', 36 + n) + b'WAVEfmt ' + struct.pack('<IHHIIHH', 16, 1, 1, 8000, 8000, 1, 8) + b'data' + struct.pack('<I', n) + (bytes(range(64, 192, 4)) * (n // 32 + 1))[:n]
+    class H(http.server.SimpleHTTPRequestHandler):
+        def __init__(self, *a): super().__init__(*a, directory=str(root))
+        def log_message(self, *a): pass
+        def do_GET(self):
+            path = self.path.split('?')[0]
+            if not path.startswith('/music/'): return super().do_GET()
+            name = path[7:].removesuffix('.m4a'); asked.append(name)
+            if name in lacking or name not in MUSIC_LEN: return self.send_error(404)
+            d = tone(MUSIC_LEN[name]); self.send_response(200); self.send_header('Content-Type', 'audio/mp4'); self.send_header('Content-Length', str(len(d))); self.end_headers(); self.wfile.write(d)
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv, lacking, asked
+
+def t_music(b, url, quick):
+    """The recordings in music/: when they are fetched, which one plays, where it joins, and what happens without them."""
+    from urllib.parse import unquote, urlparse
+    page = Path(unquote(urlparse(url).path)); srv, lacking, asked = music_server(page.parent); home = f'http://127.0.0.1:{srv.server_port}/'
+    pg = Page(b, home + page.name); pg.p.set_default_timeout(15000); rows = []; ev = pg.ev; wait = pg.p.wait_for_timeout
+    def chk(n, ok, d=''): rows.append(('music', n, bool(ok), '' if ok else str(d)[:300]))
+    def until(js, ms=8000):
+        try: pg.p.wait_for_function(js, timeout=ms); return True
+        except Exception: return False
+    at = lambda: ev("(()=>{const F=SND.st.file,p=F.cur;return {mode:F.mode,name:p&&p.n,pos:p&&p.seg.pos+SND.st.ctx.currentTime-p.seg.at,here:[...F.buf.keys()],rest:F.rest-SND.st.ctx.currentTime,tune:SND.st.band.mode,bars:!!SND.st.band.plan}})()")
+    alone = lambda: ev("(ui.demo={ids:[]},0)")                   # the page no longer says what to play: the check does
+    def play(mode, name, pos, opt='{}'): ev("SND.music('none')"); wait(700); ev(f"(SND.st.file.pos['{name}']={pos},SND.st.file.rest=0,SND.music('{mode}',{opt}))"); return until(f"SND.playing()==='{name}'")
+    beside = page.parent / 'music'
+    if beside.is_dir(): gap = [n for n in MUSIC_LEN if not (beside / (n + '.m4a')).is_file()]; chk('music/ holds all ten recordings', not gap, gap)
+    # fetched only when needed
+    pg.load(); wait(500); chk('nothing is fetched before the first tap', not asked, asked); pg.p.tap('#mHelp'); ok = until("SND.playing()==='opening'"); chk('the first tap brings the opening, and only that', ok and asked == ['opening'], (asked, at())); pg.p.tap('#pBack')
+    wait(600); a = at(); chk('another page does not start it again', a['name'] == 'opening' and a['pos'] > .6, a)
+    # the opening hands over to the tavern, which goes round
+    alone(); play('menu', 'opening', 128.6); ok = until("SND.playing()==='tavern'"); a = at(); chk('the opening hands over to the tavern on its last chord', ok and a['pos'] < 1.5 and 'opening' not in a['here'], a)
+    for mode, name in (('menu', 'tavern'), ('calm', 'camp'), ('march', 'march'), ('road', 'road'), ('band', 'band')):
+        T = ev(f"SND.TRACK['{name}']"); play(mode, name, T['to'] - 1.6); wait(2600); a = at(); chk(f'{name} goes back to {T["from"]} s', a['name'] == name and T['from'] < a['pos'] < T['from'] + 3, a)
+        chk(f'{name} fits its file', T['from'] > .04 and T['to'] + .02 < MUSIC_LEN[name], T)
+    a = at(); chk('in a match the menu’s pieces are let go', not {'opening', 'tavern'} & set(a['here']), a)
+    play('fight', 'fight', 71.2); wait(2600); a = at(); chk('the fight piece ends and begins again', a['name'] == 'fight' and 0 < a['pos'] < 3, a)
+    play('calm', 'camp', 50); wait(500); ev("SND.music('fight')"); until("SND.playing()==='fight'"); ev("SND.music('calm')"); until("SND.playing()==='camp'"); a = at(); chk('back from a fight, the camp goes on where it was', 50 < a['pos'] < 53, a)
+    play('calm', 'camp', 95); ev("SND.st.file.cur.pass=1"); wait(3000); a = at(); chk('after two rounds the camp rests, and the tune does not fill the gap', a['name'] is None and a['rest'] > 15 and not a['bars'], a)
+    ev("SND.music('fight')"); chk('a fight does not wait for the rest', until("SND.playing()==='fight'", 1500), at())
+    # the card battle ends with its clock
+    bad = ev("""(()=>{const T=SND.TRACK.gauntlet,J=T.to-T.from,bad=[];for(const len of [45,60,90,120,150,180,210,225,240,300,420])for(let at=0;at<len-6;at+=3.7){const q=SND.cue({at,len}),left=q.left?T.to-q.pos+(q.left-1)*J+T.end-T.from:T.end-q.pos;if(q.pos<0||q.left&&q.pos>=T.to||Math.abs(at+left-(len-2.1))>.02)bad.push([len,at,q.pos,q.left,at+left])}return bad})()"""); chk('the Gauntlet piece ends two seconds before time, whatever the clock and wherever it is picked up', not bad, bad[:3])
+    play('cards', 'gauntlet', 0, '{clock:{at:83.5,len:180}}'); wait(4500); a = at(); chk('and its jump is made', a['name'] == 'gauntlet' and 40 < a['pos'] < 46, a)
+    # volume
+    ev("SND.set('music',0)"); wait(900); chk('with the slider at nothing it stops', at()['name'] is None, at()); n = len(asked); ev("SND.music('march')"); wait(600); chk('and nothing is fetched', len(asked) == n, asked[n:]); ev("SND.set('music',45)"); chk('and turned up it is back', until("SND.playing()==='march'"), at())
+    # in real matches
+    def match(spec, secs=3): ev("SND.music('none')"); ev("(s)=>{ui.demo=null;RG.start(s);RG.drive(" + str(secs) + ");ui.paused=false;hearPlace();ui.paused=true;ui.demo={ids:[]}}", spec)
+    for spec, name in (({'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'easy', 'seed': 5}, 'camp'), ({'mode': 'td', 'waves': 10, 'seed': 5}, 'road'), ({'mode': 'warband', 'id': 5, 'heroes': 4}, 'band'), ({'mode': 'gauntlet', 'level': 'easy', 'seed': 5}, 'gauntlet')):
+        match(spec); chk(f"{spec['mode']} plays {name}", until(f"SND.playing()==='{name}'"), at())
+    match({'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'easy', 'seed': 5})
+    r = ev("""(()=>{const o={},G=DDWC.G,K=G.ents.find(e=>e.owner===0&&e.type==='keep'),now=()=>{hearPlace.look=0;hearPlace.mar=hearPlace.war=-99;SND.st.heat=0;ui.demo=null;ui.paused=false;hearPlace();ui.paused=true;const m=SND.st.file.mode;ui.demo={ids:[]};return m};ui.fog=true;o.still=now();
+      const go=(own,x,y)=>{const u=[0,1,2,3,4].map(i=>spawnUnit('warrior',own,x+i*12,y));u.forEach(q=>q.order={t:'move',x:x+300,y});return u}, far=()=>{for(let y=0;y<MH;y++)for(let x=0;x<MW;x++)if(!seeAt(x*32+16,y*32+16)&&Math.hypot(x*32-K.x,y*32-K.y)>600)return [x*32+16,y*32+16]};
+      let u=go(0,K.x,K.y+60);o.home=now();u.forEach(q=>{q.x+=600});o.out=now();u.forEach(q=>kill(q));G.ents=G.ents.filter(e=>!u.includes(e));const f=far();u=go(1,f[0],f[1]);o.hidden=now();u.forEach((q,i)=>{q.x=K.x+40+i*10;q.y=K.y+80});o.seen=now();u.forEach(q=>{q.order={t:'idle'}});
+      SND.st.heat=20;ui.demo=null;ui.paused=false;hearPlace();o.fight=SND.st.file.mode;ui.paused=true;hearPlace();o.pause=SND.st.file.mode;ui.demo={ids:[]};return o})()""")
+    chk('an attack is a march: your own once it is away from the Keep, red’s only once you can see it', r == {'still': 'calm', 'home': 'calm', 'out': 'march', 'hidden': 'calm', 'seen': 'march', 'fight': 'fight', 'pause': 'none'}, r)
+    # the end of a match
+    spec = {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'easy', 'seed': 5}
+    fall = lambda own: ev(f"(()=>{{const got=[],f=SND.play;SND.play=(k,o)=>{{got.push(k);return f(k,o)}};ui.demo=null;kill(DDWC.G.ents.find(e=>e.type==='keep'&&e.owner==={own}));DDWC.fast(.2);SND.play=f;return got}})()")
+    for own, name, old in ((1, 'win', 'victory'), (0, 'defeat', 'defeat')):
+        match(spec); ev("SND.soon(['win','defeat'])"); until("SND.st.file.buf.has('win')&&SND.st.file.buf.has('defeat')"); got = fall(own); wait(700); chk(f'the closing bars for a {name}, in place of the old ones', at()['name'] == name and old not in got, (at(), got))
+    chk('and then quiet', until("!SND.playing()", 16000) and at()['mode'] == 'none', at())
+    match(spec); ev("SND.soon(['defeat'])"); until("SND.st.file.buf.has('defeat')"); fall(0); wait(400); ev("(secondWind(),hideCard(),ui.paused=false,hearPlace(),ui.paused=true,ui.demo={ids:[]})"); chk('a second wind stops them and goes on with the match', until("SND.playing()==='camp'", 4000), at())
+    # the Sound page
+    pg.load(); pg.p.tap('#sPage'); until("SND.playing()==='opening'"); wait(1200)
+    for d in ev("Object.keys(DEMOS).filter(k=>k.startsWith('m_'))"): ev(f"document.querySelector('[data-demo={d}]').click()"); chk('on the Sound page · ' + d[2:], until(f"SND.playing()==='{d[2:]}'") and at()['pos'] < 2, at()); ev(f"document.querySelector('[data-demo={d}]').click()")
+    a = at(); chk('with one piece in memory at a time', len(a['here']) <= 2, a); chk('and then the menu goes on where it was', until("SND.playing()==='opening'") and at()['pos'] > 1, at())
+    # without the files, or some of them: the tune of today
+    lacking.update(MUSIC_LEN); asked.clear(); pg.load(); pg.p.tap('#mHelp'); ok = until("SND.st.band.mode==='menu'&&!!SND.st.band.plan", 45000); chk('without the files the flute and the lute play', ok and at()['name'] is None, at()); n = len(asked); wait(1500); chk('and the files are not asked for again and again', len(asked) == n <= 2, asked)
+    match(spec); wait(300); chk('in a match too', at()['tune'] == 'calm' and at()['name'] is None, at()); got = fall(0); chk('and at its end', 'defeat' in got, got)
+    lacking.clear(); lacking.add('fight'); pg.load(); pg.p.tap('#mHelp'); wait(400); match(spec); until("SND.playing()==='camp'"); ev("SND.music('fight',{tune:'fight'})"); ok = until("!SND.playing()&&SND.st.band.mode==='fight'&&!!SND.st.band.plan", 45000); chk('with one file missing only that one falls back', ok, at()); ev("SND.music('calm')"); chk('and the next is there', until("SND.playing()==='camp'"), at())
+    # muted players fetch nothing; the match does not know
+    ev("(ui.demo=null)"); pg.load(); pg.p.tap('#sMute'); asked.clear(); pg.load(keep=True); pg.p.tap('#mHelp'); wait(800); chk('muted, nothing is fetched', not asked, asked)
+    lacking.clear(); spec = {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 4242}; secs = 240 if quick else 420
+    def through(heard):
+        pg.load(); pg.p.tap('#mHelp') if heard else None; wait(800); ev("(s)=>RG.start(s)", spec); got = ev(f"(async()=>{{const names=new Set();let n=0;while(!DDWC.G.over&&DDWC.G.time<{secs}-1e-6){{RG.step();DDWC.fast(1);ui.demo=null;ui.paused=false;hud();hearPlace();ui.paused=true;ui.demo={{ids:[]}};if(SND.playing())names.add(SND.playing());if(++n%40===0)await new Promise(r=>setTimeout(r,20))}}return [RG.fingerprint(),RG.summary(),[...names]]}})()"); return got
+    U, B = through(False), through(True)
+    chk('a match with music ends as the silent one', B[:2] == U[:2] and not U[2] and 'camp' in B[2], f'{B} vs {U}')
+    away = [u for u in pg.outside if not u.startswith(home)]; chk('every request goes to our own address', not away, away); pg.outside.clear(); pg.errors[:] = [e for e in pg.errors if 'music/' not in e]
+    rows += extra_rows(pg, 'music'); pg.close(); srv.shutdown(); return rows, None
+
 def extra_rows(pg, where, errors=True):
     rows = []
     if errors and pg.errors: rows.append(('page errors', where, False, '; '.join(dict.fromkeys(pg.errors))[:300]))
@@ -855,7 +940,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -866,7 +951,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -905,6 +990,7 @@ def main():
     if want('pause'): jobs.append(('pause', (o.quick,)))
     if want('scenery'): jobs.append(('scenery', (o.quick,)))
     if want('sound'): jobs.append(('sound', (o.quick,)))
+    if want('music'): jobs.append(('music', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     if want('tour'): jobs.append(('tour', (o.quick,)))
     if want('favours'): jobs.append(('favours', (o.quick,)))
@@ -913,7 +999,7 @@ def main():
     if want('daily'): jobs.append(('daily', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -932,7 +1018,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'sound', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'sound', 'music', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
