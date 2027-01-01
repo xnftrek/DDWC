@@ -850,6 +850,50 @@ def t_ladder(b, url, quick):
 
 # ---------- the recordings: served by a small server of our own, as tones of the right length, so that the checks are the same whether or not music/ is beside the page ----------
 MUSIC_LEN = {'opening': 132.5, 'tavern': 121.4, 'camp': 97.5, 'march': 55.7, 'fight': 72.5, 'band': 85.1, 'road': 97.6, 'gauntlet': 136, 'win': 13.8, 'defeat': 12.1}      # seconds
+ART_JS = r"""(quick)=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d===undefined?'':d).slice(0,300)]),G=()=>DDWC.G;
+ // written out here on purpose, not read from the game: what each level should look like
+ const K=['keep-1-small','keep-2','keep-3','keep-4','keep-5-grand'], T=i=>[5,13,14,15,16,20,30].includes(i)?'tower-crystal':[9,24].includes(i)?'tower-ballista':'tower-stone';
+ const won=n=>{const p=ladderLoad();p.won=LADDER.slice(0,n).map(L=>L.id).concat(SECRETS[0].id);ladderSave(p)}, go=(id,seed)=>RG.start({mode:'ladder',id,seed:seed||5});      // a hidden level among the won ones never counts
+ const look=()=>{render();const o={};for(const e of G().ents)if(e.kind==='bld'){const a=pgArt(e),m=pgArt({...e,pg:undefined,ghost:true});(o[e.pg+e.owner]=o[e.pg+e.owner]||new Set()).add(a===m?a:a+', in the fog '+m)}return Object.fromEntries(Object.entries(o).map(([k,v])=>[k,[...v].join()]))};
+ const is=(o,k0,k1,t)=>o.keep0===k0&&o.keep1===k1&&(o.tower0===undefined||o.tower0===t)&&(o.tower1===undefined||o.tower1===t);
+ chk('the picture is loaded',ART.pg&&ART.pg.width,ART.pgNone); if(!ART.pg) return out;
+ {const c=document.createElement('canvas');c.width=ART.pg.width;c.height=ART.pg.height;const g=c.getContext('2d');g.drawImage(ART.pg,0,0);const bad=[], at=(n,[x,y],w,h)=>{if(x<0||y<0||x+w>c.width||y+h>c.height){bad.push(n+' outside');return ''}const d=g.getImageData(x,y,w,h).data;let s='',k=0;for(let i=3;i<d.length;i+=4){const on=d[i]>127;k+=on;s+=on?1:0}if(k<w*h*.15)bad.push(n+' empty');return s};
+  for(const n in PGB){const d=PGB[n];if(at(n+' blue',d.at[0],d.w,d.h)!==at(n+' red',d.at[1],d.w,d.h))bad.push(n+': blue and red differ in shape')} for(const f of PGB_FLAG)f.at.forEach((l,o)=>l.forEach((a,i)=>at('flag '+f.w+' '+o+i,a,f.w,f.h))); PGB_FIRE.at.forEach((a,i)=>at('flame '+i,a,PGB_FIRE.w,PGB_FIRE.h));
+  chk('every building, flag and flame is in the picture, blue and red in one shape',!bad.length,bad)}
+ {const bad=[];for(const L of LADDER){won(L.id-1);go(L.id);const o=look();if(!is(o,K[Math.min(4,Math.floor((L.id-1)/6))],K[Math.floor((L.id-1)/6)],T(L.id)))bad.push([L.id,o])} chk('every ladder level: its towers and both Keeps, also as remembered in the fog',!bad.length,bad)}
+ {const r=[0,5,6,11,12,17,18,23,24,30].map(n=>{won(n);go(1);return look().keep0});chk('your Keep grows at 6, 12, 18 and 24 levels won',r.join()===[0,0,1,1,2,2,3,3,4,4].map(i=>K[i]).join(),r)}
+ {won(0);const bad=[];for(const s of [...SECRETS.map(x=>({mode:'ladder',id:x.id,seed:5})),{mode:'gauntlet',level:'normal',seed:5},...BONUS.flatMap((B,i)=>B.game==='cards'?[{mode:'bonus',i}]:[])]){RG.start(s);const o=look();if(!is(o,K[2],K[2],s.mode==='bonus'?T(BONUS[s.i].ladder):'tower-stone'))bad.push([s,o])} ui.tour=null;chk('hidden levels, a quick match and the campaign bonuses: the middle Keep, and stone towers but for The Kindler',!bad.length,bad)}
+ {const bad=[];for(const n of quick?[1,7]:[1,2,5,7,10,20,44]){go('climb-'+n,1);const o=look();if(!is(o,K[4],K[4],'tower-balcony'))bad.push([n,o])} chk('the Climb: the grandest Keep and balcony towers',!bad.length,bad)}
+ {go(1);const b=placeBuilding('tower',1,13,8,true);b.pg='post';chk('a Watch post is the wooden one, also as remembered in the fog',pgArt(b)==='post-wood'&&pgArt({...b,pg:undefined,ghost:true})==='post-wood',pgArt(b))}
+ {won(5);go(6);const a=look().keep0;won(6);const b=look().keep0;go(6,6);const c=look().keep0;chk('a win does not change your Keep before the next match',a===K[0]&&b===K[0]&&c===K[1],[a,b,c])}
+ {const bad=[];won(20);for(const id of [1,8,9,16,18,30,'climb-1']){go(id);RG.drive(id===8?40:24);const g=G(),t=()=>RG.fingerprint({...g,fx:0}),a=t(),rand=g.rand;let n=0;g.rand=()=>{n++;return rand()};const b=(()=>{for(let i=0;i<3;i++)render();return 0})();g.rand=rand;if(t()!==a||n)bad.push([id,n])} chk('drawing leaves the match and its random numbers as they were',!bad.length,bad)}
+ {const bad=[];for(const s of [{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},{mode:'td',waves:10,seed:5},{mode:'warband',id:5,heroes:4}]){RG.start(s);RG.drive(3);render();if(G().ents.some(e=>e.kind==='bld'&&(pgArt(e)!==null||bldTop(e)!==BLD_TOP[e.type]||bldHalf(e)!==e.w*16)))bad.push(s.mode)} chk('the other modes keep their own buildings',!bad.length,bad)}
+ {go(9);const px=()=>{const d=terrainCv.getContext('2d').getImageData(0,0,terrainCv.width,terrainCv.height).data;let h=0;for(let i=0;i<d.length;i++)h=Math.imul(h^d[i],16777619)|0;return h},im=ART.pg,a=px();ART.pg=null;fieldTick(1e9);const old=px();ART.pg=im;fieldTick(1e9);chk('a picture that comes late gets the same ground as one that was there',px()===a&&old!==a,'')}
+ {go(30);const g=G(),t0=g.time,of=t=>{const d=ctx.drawImage,l=[];g.time=t;ctx.drawImage=function(im,...a){if(im===ART.pg)l.push(a.slice(0,2).join());return d.call(this,im,...a)};render();delete ctx.drawImage;g.time=t0;return l.join(' ')},f=[0,.1,.2,.3,.4,.5,.6].map(of);chk(CALM.matches?'with reduced motion flags and flames stand still':'flags and flames move',CALM.matches?new Set(f).size===1:new Set(f).size>2,new Set(f).size)}
+ {const k=iconSrc('g:post-wood');chk('the Watch post card shows the wooden post',k&&pgIcon({k:'post'})==='g:post-wood','')}
+ {const d=document.createElement('div');d.innerHTML=helpPg();chk('Help says a Keep\u2019s size is only for show',/only for show: it adds no health/.test(d.textContent),'')}
+ ui.demo=null;mainMenu();return out}"""
+ART_NONE_JS = r"""()=>{RG.start({mode:'ladder',id:9,seed:5});RG.drive(24);render();const b=DDWC.G.ents.filter(e=>e.kind==='bld');
+ return [ART.pgNone===true&&!ART.pg&&b.every(e=>pgArt(e)===null&&bldTop(e)===BLD_TOP[e.type])&&!!iconSrc('g:post-wood'),RG.fingerprint({...DDWC.G,fx:0})]}"""
+def t_art(b, url, quick):
+    """The Gauntlet's own buildings: looks only. Without the picture the drawn ones stand in and the match is the same."""
+    rows = []; chk = lambda n, ok, d='': rows.append(('gauntlet art', n, bool(ok), '' if ok else str(d)[:300])); pic = 'gauntlet-bld-1.png'
+    pg = Page(b, url); pg.load(); rows += [('gauntlet art', n, ok, d) for n, ok, d in pg.ev(ART_JS, quick)]
+    pg.load(); withpic = pg.ev("()=>{RG.start({mode:'ladder',id:9,seed:5});RG.drive(24);render();return RG.fingerprint({...DDWC.G,fx:0})}")
+    pg.load(); pg.ev("()=>{const p=ladderLoad();p.won=LADDER.slice(0,20).map(L=>L.id);ladderSave(p);RG.start({mode:'ladder',id:9,seed:5});RG.drive(20);ui.started=true;saveNow()}")
+    pg.load(keep=True); pg.p.click('#rGo'); pg.p.wait_for_timeout(150); got = pg.ev("[...new Set(DDWC.G.ents.filter(e=>e.kind==='bld'&&e.pg!=='post').map(e=>e.pg+e.owner+' '+pgArt(e)))].sort()")
+    chk('a resumed match looks as it did', got == ['keep0 keep-4', 'keep1 keep-2', 'tower0 tower-ballista', 'tower1 tower-ballista'], got)
+    rows += extra_rows(pg, 'gauntlet art'); pg.close()
+    pg = Page(b, url); pg.p.emulate_media(reduced_motion='reduce'); pg.load(); still = [r for r in pg.ev(ART_JS, True) if 'reduced motion' in r[0]]
+    chk('with reduced motion flags and flames stand still', len(still) == 1 and still[0][1], still); rows += extra_rows(pg, 'gauntlet art, reduced motion'); pg.close()
+    pg = Page(b, url); pg.p.route('**/' + pic, lambda r: r.abort()); pg.load(); ok, without = pg.ev(ART_NONE_JS)
+    chk('without the picture the drawn buildings stand in, on the card too', ok); chk('the match is the same with and without the picture', without == withpic, f'{withpic} with, {without} without')
+    pg.errors[:] = [e for e in pg.errors if pic not in e]; rows += extra_rows(pg, 'gauntlet art, no picture'); pg.close()
+    from urllib.parse import unquote, urlparse
+    root = Path(unquote(urlparse(url).path)).parent; html = (root / 'index.html').read_text(encoding='utf-8'); sw = (root / 'sw.js').read_text(encoding='utf-8')
+    chk('the picture is beside the game and in the offline list, under one name', (root / pic).exists() and f"im.src='{pic}'" in html and f"'{pic}'" in sw)
+    return rows, None
+
 def music_server(root):
     import http.server, threading, struct
     lacking, asked = set(), []
@@ -940,7 +984,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music', 'art': 'gauntlet art'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -951,7 +995,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a), 'art': lambda: t_art(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -991,6 +1035,7 @@ def main():
     if want('scenery'): jobs.append(('scenery', (o.quick,)))
     if want('sound'): jobs.append(('sound', (o.quick,)))
     if want('music'): jobs.append(('music', (o.quick,)))
+    if want('art'): jobs.append(('art', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     if want('tour'): jobs.append(('tour', (o.quick,)))
     if want('favours'): jobs.append(('favours', (o.quick,)))
@@ -999,7 +1044,7 @@ def main():
     if want('daily'): jobs.append(('daily', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9, 'art': 5}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -1018,7 +1063,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'sound', 'music', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'gauntlet art', 'sound', 'music', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
