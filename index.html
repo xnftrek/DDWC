@@ -547,13 +547,14 @@ const RESEARCH={
   arcane:   {name:'Arcane focus',    note:'mage bolts hit 30% wider',    max:1, tier:()=>3, time:()=>60, cost:()=>[460,150]},
   ballista: {name:'Ballista',        note:'towers +25% damage',          max:1, tier:()=>3, time:()=>60, cost:()=>[440,160]},
   carts:    {name:'Goblin carts',    note:'goblins carry +2 more',       max:1, tier:()=>3, time:()=>60, cost:()=>[480,120]},
-  hall:     {name:'Keep upgrade',    note:'army limit +20, next tier',   max:2, tier:l=>l+1, time:lv([150,180]), cost:lv([[1200,150],[2800,300]]), td:{time:()=>50,cost:l=>[300+200*l,200+150*l]}}
+  hall:     {name:'Keep upgrade',    note:'army limit +20, next tier',   max:2, tier:l=>l+1, time:lv([150,180]), cost:lv([[1200,150],[2800,300]]), td:{time:()=>50,cost:l=>[300+200*l,100+50*l]}}
 };
 /* A building's own level (Spike, 2 Jan 2027). In a skirmish and in the campaign each Farm, Training Ground, Forge, Tower and Tavern is
    upgraded on its own, for a price and a time, and its picture shows its own level. The Keep is the gate: no building passes its
    side's tier, nor the match's. A building with no level is at level 1, so a match saved before this plays on unchanged.
    cost and time: for reaching level 2, then level 3. supply, speed, dmg, hp, heroHp: what each level (1, 2, 3) gives. The Tavern has
-   one step, to level 3 (only): it has one picture for levels 1 and 2. Tower defence, The Warband and The Gauntlet have no such levels.
+   one step, to level 3 (only): it has one picture for levels 1 and 2. Tower defence has a table of its own (TD_UP, below). The Warband and
+   The Gauntlet have no such levels; red's camp towers in The Warband only look the part (WB_MISSIONS, towerLook).
    Every bonus is 1, or nothing, at level 1, so a match in which nothing is upgraded plays exactly as before. */
 const BLD_UP={
   farm:    {cost:[[40,10],[60,20]],   time:[10,14], supply:[8,12,16],    note:['room for 12','room for 16']},
@@ -561,6 +562,14 @@ const BLD_UP={
   forge:   {cost:[[60,60],[110,110]], time:[20,28], speed:[1,1.25,1.5],  note:['research 25% faster','research 50% faster']},
   tower:   {cost:[[70,60],[130,110]], time:[16,24], dmg:[1,1.5,2], hp:[0,250,500], note:['+50% damage, +250 health','double damage, +500 health']},
   tavern:  {cost:[null,[140,100]],    time:[0,28],  heroHp:[1,1,1.15], only:3, note:[null,'its heroes have 15% more health']}
+};
+/* Tower defence's own table, for what can be built there (Spike, 2 Jan 2027). The Keep is the gate there too. No health for the Tower:
+   the waves march past it. Prices lean on ore, as does the Keep upgrade's there: timber is what every new Tower is waiting for, and an
+   upgrade that cost a Tower's worth of it was measured to lose waves (building-upgrades-td/PROGRESS.md in the project folder). */
+const TD_UP={
+  farm:    {cost:[[40,10],[60,20]],   time:[10,14], supply:[8,12,16],    note:['room for 12','room for 16']},
+  forge:   {cost:[[60,10],[110,15]],  time:[20,28], speed:[1,1.25,1.5],  note:['research 25% faster','research 50% faster']},
+  tower:   {cost:[[70,10],[120,15]],  time:[16,24], dmg:[1,1.2,1.4],     note:['+20% damage','+40% damage']}
 };
 const HALL_STEP=20, CARRY_UP=2, FLETCH=0.12, MASONRY=0.15, FORESTRY=0.8, ARCANE=0.3, BALLISTA=0.25;
 const UP0=()=>Object.fromEntries(Object.keys(RESEARCH).map(k=>[k,0]));
@@ -972,12 +981,13 @@ const tourWhy=type=>G.tour&&G.tour.no[type]?'Comes at level '+G.tour.no[type]:nu
 const unitLock=(o,type)=>tourWhy(type)||(G.lead&&UNIT[type].hero?leadWhy():lockWhy(o,UNIT[type].tier));
 const bldLock=(o,type)=>tourWhy(type)||(G.lead&&type==='tavern'?leadWhy():lockWhy(o,BLD[type].tier));
 const rLevel=(o,key)=>G.players[o].up[key]||0;
-// a building's own level, and what it gives (see BLD_UP)
-const bldUps=()=>!G.td&&!G.cards&&!G.wb;
+// a building's own level, and what it gives (see BLD_UP; TD_UP in tower defence)
+const bldUps=()=>!G.cards&&!G.wb, upTable=()=>G.td?TD_UP:BLD_UP;
+const upLock=(o,to)=>G.td?(to<=tierOf(o)?null:'Needs Keep upgrade '+ROMAN[to-1]):lockWhy(o,to);      // the Keep's gate: in tower defence it holds for a building's level and for nothing else
 const bLvl=b=>b.lvl||1;
-const bldNext=b=>{const U=bldUps()&&b.kind==='bld'&&BLD_UP[b.type]; return !U||bLvl(b)>=3?0:U.only||bLvl(b)+1};   // the level its next upgrade reaches, or 0
-const bldGain=(b,k)=>{const U=BLD_UP[b.type]; return U&&U[k]?U[k][bLvl(b)-1]:1};
-const bldSupply=b=>b.type==='farm'?BLD_UP.farm.supply[bLvl(b)-1]:BLD[b.type].supply||0;
+const bldNext=b=>{const U=bldUps()&&b.kind==='bld'&&upTable()[b.type]; return !U||bLvl(b)>=3?0:U.only||bLvl(b)+1};   // the level its next upgrade reaches, or 0
+const bldGain=(b,k)=>{const U=upTable()[b.type]; return U&&U[k]?U[k][bLvl(b)-1]:1};
+const bldSupply=b=>b.type==='farm'?upTable().farm.supply[bLvl(b)-1]:BLD[b.type].supply||0;
 function researchLock(o,key){
   const r=RESEARCH[key], l=rLevel(o,key); if(l>=r.max) return null;
   if(key==='hall') return !G.td&&l+2>maxTier()?NOT_HERE:null;   // each Keep upgrade opens the tier above it
@@ -1237,7 +1247,7 @@ function updateBuilding(b,dt){
   }
   if(b.up){                                   // its own upgrade: it works on meanwhile
     b.up.prog+=dt/b.up.time;
-    if(b.up.prog>=1){const U=BLD_UP[b.type], was=bLvl(b); b.lvl=b.up.to; b.up=null;
+    if(b.up.prog>=1){const U=upTable()[b.type], was=bLvl(b); b.lvl=b.up.to; b.up=null;
       if(U.hp){const more=U.hp[b.lvl-1]-U.hp[was-1]; b.maxHp+=more; b.hp+=more}
       hooks.onEvent('upgraded',b)}
   }
@@ -1370,14 +1380,15 @@ const WB_ABILITY={
   marksman:{name:'Volley',  cd:14, shots:4, mul:1.3, range:260,       note:'Four arrows at one enemy'},
   mage:    {name:'Blast',   cd:18, r:72, dmg:140, bld:0.5, range:300, note:'Tap a spot: fire on everything there'}
 };
-// camps: how many, how strong (troops per camp grow with the index), towers among them; sites: things to find on the way
+// camps: how many, how strong (troops per camp grow with the index), towers among them (towerLook: the level they look like; their strength is
+// the same in every mission: level 2 strength cost a band with one hero a fifth of its wins, measured 2 Jan 2027); sites: things to find on the way
 const WB_MISSIONS=[
   {id:1,name:'The Old Road',       map:'wildwood',size:'small', seed:6101,heroes:2,budget:8, camps:2,troops:3,towers:0,goal:4,up:0,sites:['shrine','chest'],             about:'Two bandit camps between you and their keep.'},
   {id:2,name:'Wolfsgate',          map:'wildwood',size:'medium',seed:6202,heroes:2,budget:10,camps:3,troops:3,towers:1,goal:5,up:0,sites:['prisoners','shrine'],         about:'Three camps on the road, one of them with a tower.'},
   {id:3,name:'Across the Wall',    map:'divide',  size:'medium',seed:6303,heroes:3,budget:12,camps:3,troops:4,towers:1,goal:6,up:1,sites:['shrine','prisoners','chest'], about:'Through a pass in the wall to a fortified keep.'},
   {id:4,name:'The Broken Crags',   map:'crags',   size:'medium',seed:6404,heroes:3,budget:12,camps:4,troops:4,towers:1,goal:5,up:1,sites:['chest','shrine'],             about:'Four camps among the rocks, one of them with a tower.'},
-  {id:5,name:'Ridge of Spears',    map:'crags',   size:'large', seed:6505,heroes:4,budget:14,camps:5,troops:4,towers:2,goal:6,up:1,sites:['prisoners','chest','shrine'], about:'A long ridge held by five camps.'},
-  {id:6,name:'The Iron Court',     map:'divide',  size:'large', seed:6606,heroes:4,budget:16,camps:6,troops:4,towers:2,goal:6,up:1,sites:['shrine','prisoners','chest'], about:'The warlord’s court, behind six camps and two towers.'}
+  {id:5,name:'Ridge of Spears',    map:'crags',   size:'large', seed:6505,heroes:4,budget:14,camps:5,troops:4,towers:2,towerLook:2,goal:6,up:1,sites:['prisoners','chest','shrine'], about:'A long ridge held by five camps.'},
+  {id:6,name:'The Iron Court',     map:'divide',  size:'large', seed:6606,heroes:4,budget:16,camps:6,troops:4,towers:2,towerLook:2,goal:6,up:1,sites:['shrine','prisoners','chest'], about:'The warlord’s court, behind six camps and two towers.'}
 ];
 const WB_LEASH=T*7, WB_SITE_R=T*1.6, WB_PRISONERS=['warrior','warrior','marksman'];
 // the nearest free tile to a point, searching outward; {x,y} in pixels or null
@@ -1791,8 +1802,8 @@ function upgrade(o,b){
   const to=bldNext(b); if(!to) return 'Nothing to upgrade here';
   if(!b.done) return 'Still under construction';
   if(b.up) return 'Already being upgraded';
-  const lock=lockWhy(o,to); if(lock) return lock;
-  const U=BLD_UP[b.type], c=U.cost[to-2]; if(!afford(o,c)) return 'Not enough resources';
+  const lock=upLock(o,to); if(lock) return lock;
+  const U=upTable()[b.type], c=U.cost[to-2]; if(!afford(o,c)) return 'Not enough resources';
   pay(o,c); b.up={to,prog:0,time:U.time[to-2]}; return null;
 }
 function cancelLast(o,b){
@@ -3096,7 +3107,8 @@ const bbName=(type,s)=>type+(type==='tavern'?Math.max(2,s):s), baseArt=b=>ART.ba
 /* A base looks as grand as its Keep's tier. A building remembered in the fog keeps the look it had when last seen: that is noted here, by
    id, and never in the match, so after a resume it has its first look until it is seen again. Nothing here tells more than the eye saw. */
 const STAGE={G:null,by:new Map(),dust:[]}, stageNow=o=>Math.min(3,tierOf(o));
-const stageLive=b=>bldUps()&&BLD_UP[b.type]?bLvl(b):stageNow(b.owner);      // where buildings have their own level, that is their look; the Keep's is its tier
+const campLook=()=>(WB_MISSIONS.find(m=>m.id===G.wb.mission)||{}).towerLook||1;
+const stageLive=b=>G.wb&&b.type==='tower'?campLook():bldUps()&&upTable()[b.type]?bLvl(b):stageNow(b.owner);      // where buildings have their own level, that is their look; the Keep's is its tier
 const stageOf=b=>!b.ghost?stageLive(b):STAGE.G===G&&STAGE.by.has(b.id)?STAGE.by.get(b.id).s:1;
 function noteStages(shown){                              // each frame, with every building the player knows
   if(STAGE.G!==G){STAGE.G=G;STAGE.by.clear();STAGE.dust=[]}
@@ -3714,7 +3726,7 @@ function iconSrc(key){
   ICONS.set(key,c); return c;
 }
 function pixURL(n){try{return iconSrc('px:'+n).toDataURL()}catch(_){return ''}}
-const bldIcon=t=>'b:'+t+':'+(bldUps()&&BLD_UP[t]?1:stageNow(0));                  // as it looks now, or would if it were built now
+const bldIcon=t=>'b:'+t+':'+(bldUps()&&upTable()[t]?1:stageNow(0));                  // as it looks now, or would if it were built now
 function unitIcon(type,owner){const L=G.players[0].leader; return UNIT[type].hero&&owner===0&&L?'h:'+L.slot:'u:'+type+':'+owner}
 const iconOf=e=>e.kind==='unit'?(e.heroSlot!=null?'h:'+e.heroSlot:'u:'+e.type+':'+e.owner):e.kind==='mine'?'px:ore':'b:'+e.type+':'+stageOf(e);
 // an icon in the page: dd/ art as a background, anything else as a canvas filled by paintPics
@@ -3803,8 +3815,8 @@ function infoHtml(sel,one,P){
     const d=BLD[one.type];
     if(one.ghost) return `${face}<div class="tx"><h3 class="cz">${d.name} (enemy)</h3><p>Out of sight. Shown as last seen.</p></div>`;
     let extra=!one.done?`Building ${Math.round(one.prog*100)}%`:one.queue.length?`Queue: ${one.queue.map(q=>UNIT[q].name).join(', ')}`:d.supply?`+${bldSupply(one)} supply`:'';
-    if(bldUps()&&BLD_UP[one.type]&&one.done&&(bLvl(one)>1||one.up)) extra=(extra?extra+' · ':'')+'Level '+bLvl(one)+(one.up?` · upgrading ${Math.round(one.up.prog*100)}%`:'');
-    if(one.type==='keep'&&one.owner===0&&one.done) extra=(extra?extra+' · ':'')+(G.td?'':`Tier ${tierOf(0)} · `)+`Army limit ${supplyMax(0)}`+(one.research?` · upgrading ${Math.round(one.research.prog*100)}%`:'');
+    if(bldUps()&&upTable()[one.type]&&one.done&&(bLvl(one)>1||one.up)) extra=(extra?extra+' · ':'')+'Level '+bLvl(one)+(one.up?` · upgrading ${Math.round(one.up.prog*100)}%`:'');
+    if(one.type==='keep'&&one.owner===0&&one.done) extra=(extra?extra+' · ':'')+`Tier ${tierOf(0)} · Army limit ${supplyMax(0)}`+(one.research?` · upgrading ${Math.round(one.research.prog*100)}%`:'');
     if(one.type==='forge'&&one.owner===0){const fin=researchList(one).filter(k=>RESEARCH[k].max===1&&P.up[k]).map(k=>RESEARCH[k].name);
       extra=(extra?extra+' · ':'')+`Weapons ${P.up.weapons}/3 · Armour ${P.up.armor}/3`+(fin.length?'<br>Done: '+fin.join(', '):'')+(one.research?`<br>${rName(one.research.key,P.up[one.research.key])} ${Math.round(one.research.prog*100)}%`:'')}
     const gun=d.dmg?Math.round(d.dmg*(one.type==='tower'?bldGain(one,'dmg'):1)):(G.td&&one.type==='keep'?TD_KEEP.dmg:0);
@@ -3842,8 +3854,8 @@ function buttons(sel,one,P,used,cap){
     if(bldUps()&&tier<maxTier()) next.push('building level '+(tier+1));
     if(next.length) out.push({k:'n'+tier+next.length,cls:'next',label:'Tier '+(tier+1),sub:next.join(', '),why:'Needs Keep upgrade '+ROMAN[tier],off:true,act:()=>{}})
     // its own upgrade: the button shows the look it will have
-    {const to=bldNext(one), lock=to?lockWhy(0,to):null;
-      if(to&&lock!==NOT_HERE){const U=BLD_UP[one.type], c=U.cost[to-2], why=one.up?'Upgrading…':lock||(afford(0,c)?'':need(c,P));
+    {const to=bldNext(one), lock=to?upLock(0,to):null;
+      if(to&&lock!==NOT_HERE){const U=upTable()[one.type], c=U.cost[to-2], why=one.up?'Upgrading…':lock||(afford(0,c)?'':need(c,P));
         out.push({k:'u'+one.type+to+(one.up?'U':'')+(lock?'L':''),icon:'b:'+one.type+':'+to,label:'Upgrade to level\u00a0'+to,cls:'wide2',sub:cost(c)+' · '+U.note[to-2],why,off:!!why,act:()=>say(upgrade(0,one))})}}
     if(one.queue.length) out.push({k:'c'+one.queue.length,label:'Cancel last',sub:'Refunds cost',act:()=>cancelLast(0,one)});
   }
@@ -3956,7 +3968,7 @@ const andList=a=>a.length<2?a.join(''):a.slice(0,-1).join(', ')+' and '+a[a.leng
 const HELP_FAVOUR=`<li><b>${FAVOUR.many}:</b> help for one tap in the middle of a match, from Heroes &amp; shop: troops at your Keep, a tower on the road, a new hand, a hero back on his feet. One a match (${FAVOUR.limit.td} towers in tower defence). No match needs one.</li>
 <li><b>Second wind:</b> a lost match can go on from where it was lost, your Keep or your band on its feet again. Each one in the same match costs twice the last, ${WIND.most} at most. Trying again is always free.</li>`;
 const HELP_SAVE='<li><b>Saving:</b> the match saves by itself every half minute and when you close the game. Pause has Save, and Save and quit; Resume is then on the menu. One saved match at a time, on this device only. An update of the game drops it.</li>';
-const helpRts=()=>{const A=AI_LEVEL, at=l=>Math.round(A[l].first/60), lim=[0,1,2].map(i=>SUPPLY_MAX+HALL_STEP*i), waves=['easy','normal','hard'].map(l=>TD_LEVEL[l].waves), U=BLD_UP, pc=x=>Math.round((x-1)*100);
+const helpRts=()=>{const A=AI_LEVEL, at=l=>Math.round(A[l].first/60), lim=[0,1,2].map(i=>SUPPLY_MAX+HALL_STEP*i), waves=['easy','normal','hard'].map(l=>TD_LEVEL[l].waves), U=BLD_UP, V=TD_UP, pc=x=>Math.round((x-1)*100);
 return `<ul>
 <li><b>Goal:</b> destroy the red Keep before the AI destroys yours. Red first attacks after about ${at('easy')} minutes on Easy (${A.easy.army} troops), ${at('normal')} on Normal (${A.normal.army}) and ${at('hard')} on Hard (more, and growing); later where it must chop a way through first. You may attack sooner.</li>
 <li><b>Select:</b> tap a unit or building. Drag one finger to box-select. Double-tap a unit to select all of its kind on screen. Army selects all your troops.</li>
@@ -3965,10 +3977,10 @@ return `<ul>
 <li><b>Grow:</b> you start with one goblin; train more at the Keep. New goblins go to the mine by themselves, so send some to the trees: everything but goblins and Warriors needs timber. Each Farm makes room for ${BLD.farm.supply} more, up to the army limit of ${lim[0]}. The Training Ground makes troops, the Forge researches upgrades.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here). Tap a dimmed button to see what it needs.</li>
 <li><b>Science:</b> the Keep sets your tier. Tier 1: Warriors, Marksmen, the first weapons and armour, Goblin packs. Keep upgrade I (tier 2, limit ${lim[1]}) opens Towers, the Tavern and your leader, Mages, and more Forge research. Keep upgrade II (tier 3, limit ${lim[2]}) opens the last. The AI follows the same tree, and a Keep’s look shows its tier, so scouting red tells you how far it has come.</li>
-<li><b>Building levels:</b> after a Keep upgrade, tap a Farm, Training Ground, Forge or Tower and upgrade it as far as your Keep’s tier (the Tavern at tier 3). A Farm makes room for ${U.farm.supply[1]}, then ${U.farm.supply[2]}. A Training Ground trains, and a Forge researches, ${pc(U.training.speed[1])}%, then ${pc(U.training.speed[2])}% faster. A Tower hits ${pc(U.tower.dmg[1])}% harder, then twice as hard, and stands longer. A level 3 Tavern’s heroes have ${pc(U.tavern.heroHp[2])}% more health. A building works on while it is upgraded, and its look shows its level, red’s too. Not in tower defence, The Gauntlet or The Warband.</li>
+<li><b>Building levels:</b> after a Keep upgrade, tap a Farm, Training Ground, Forge or Tower and upgrade it as far as your Keep’s tier (the Tavern at tier 3). A Farm makes room for ${U.farm.supply[1]}, then ${U.farm.supply[2]}. A Training Ground trains, and a Forge researches, ${pc(U.training.speed[1])}%, then ${pc(U.training.speed[2])}% faster. A Tower hits ${pc(U.tower.dmg[1])}% harder, then twice as hard, and stands longer. A level 3 Tavern’s heroes have ${pc(U.tavern.heroHp[2])}% more health. A building works on while it is upgraded, and its look shows its level, red’s too. Tower defence has its own prices and numbers, below. Not in The Gauntlet or The Warband.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. A level’s army limit holds red back, not you. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
-<li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
+<li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. After a Keep upgrade, a Tower there can go to level 2 and hit ${pc(V.tower.dmg[1])}% harder, and after the next to level 3 and ${pc(V.tower.dmg[2])}%; the Forge and Farms go up too. New Towers start at level 1, free ones as well. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
 ${HELP_FAVOUR}
 ${HELP_SAVE}
 </ul>`};
