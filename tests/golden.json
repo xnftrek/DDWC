@@ -680,6 +680,26 @@
   ],
   "fp": "0f742ae6f29cc6c3"
  },
+ "siege": {
+  "end": "lost",
+  "how": null,
+  "t": 832.13,
+  "units": [
+   0,
+   5
+  ],
+  "fp": "5180fe9423e07c45"
+ },
+ "siege, Keep and Towers upgraded": {
+  "end": "won",
+  "how": null,
+  "t": 2528.53,
+  "units": [
+   0,
+   0
+  ],
+  "fp": "fcbdd96c55ff692d"
+ },
  "skirmish crags large easy": {
   "end": "won",
   "how": null,

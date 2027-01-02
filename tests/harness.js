@@ -112,7 +112,24 @@ const TDB={
     if(P.ore<D().BLD.tower.cost[0]||P.timber<D().BLD.tower.cost[1]) return;
     let sp=TDB.spots(); if(!sp.length) return;
     const m=Math.max(...sp.map(x=>x.cov)); sp=sp.filter(x=>x.cov>=m*0.5).sort((a,b)=>a.d-b.d);
-    D().build(0,'tower',sp[0].tx,sp[0].ty,ws.filter(w=>w.order.t==='gather'||G.daily).slice(0,2))}      // a daily has one purse and no mines: its goblins only build
+    D().build(0,'tower',sp[0].tx,sp[0].ty,ws.filter(w=>w.order.t==='gather'||G.daily).slice(0,2))},      // a daily has one purse and no mines: its goblins only build
+  // a stronger player, for Siege (spec.ups): sixteen goblins, moved between ore and timber; the Forge's arrows; the Keep upgraded at 15 Towers and
+  // again at 30; then every Tower goes to the Keep's tier, those that reach most road first, before the next one is built
+  ups(G){const P=G.players[0], E=G.ents, B=D().BLD, keep=E.find(e=>e.type==='keep'&&e.owner===0), can=c=>P.ore>=c[0]&&P.timber>=c[1]; if(!keep) return;
+    const ws=E.filter(e=>e.owner===0&&e.type==='worker'), all=E.filter(e=>e.type==='tower'&&e.owner===0), f=E.find(e=>e.type==='forge'&&e.owner===0), h=P.up.hall;
+    for(const w of ws) if(w.order.t==='idle'){if(P.timber<P.ore) D().gatherTimberNear(w); else D().gatherOre(w)}
+    const g=ws.filter(w=>w.order.t==='gather'), tim=g.filter(w=>w.order.res==='timber'), want=Math.round(g.length*(P.timber>P.ore+80?0.15:P.ore>P.timber+80?0.85:0.5));
+    if(tim.length<want){const w=g.find(w=>w.order.res==='ore'&&!w.carry); if(w) D().gatherTimberNear(w)} else if(tim.length>want+1){const w=tim.find(w=>!w.carry); if(w) D().gatherOre(w)}
+    if(ws.length+keep.queue.length<16&&!keep.queue.length&&ws.length<supplyCap(0)) D().train(0,keep,'worker');
+    let sp=TDB.spots(); const poor=()=>sp.slice().sort((a,b)=>a.cov-b.cov)[0], put=(t,q,n)=>{if(q&&can(B[t].cost)) D().build(0,t,q.tx,q.ty,g.slice(0,n))};
+    if(all.length>=4&&ws.length<16&&ws.length+2>supplyCap(0)&&!E.some(e=>e.type==='farm'&&e.owner===0&&!e.done)) return put('farm',poor(),1);
+    if(!f&&all.length>=5) return put('forge',poor(),1);
+    if(f&&f.done&&!f.research&&all.length>=8&&P.up.weapons<3){D().research(0,f,'weapons'); if(!f.research) return}
+    if(h<2&&!keep.research&&all.length>=15*(h+1)){D().research(0,keep,'hall'); if(!keep.research) return}
+    const road=t=>{let n=0; for(let i=0;i<MW*MH;i++) if(G.noBuild[i]&&Math.hypot((i%MW+0.5)*32-t.x,((i/MW|0)+0.5)*32-t.y)<=206) n++; return n};
+    const up=h?all.filter(t=>t.done&&!t.up&&bldNext(t)&&!upLock(0,bldNext(t))):[];
+    if(up.length){const t=up.map(t=>[bLvl(t),-road(t),t]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]||a[2].id-b[2].id)[0][2]; upgrade(0,t); return}
+    const m=Math.max(0,...sp.map(x=>x.cov)); sp=sp.filter(x=>x.cov>=m*0.5).sort((a,b)=>a.d-b.d); put('tower',sp[0],2)}
 };
 // ---------- the Warband player: marches the band on the next camp (or a thing to find close by), heroes behind their
 // escorts, and presses each ability when an enemy is near (unless spec.noAbility). The band: the first hero of each class.
@@ -142,7 +159,7 @@ const WBB={
   }
 };
 // ---------- starting a match through the game's own paths (what the menus call) ----------
-// spec: {mode:'skirmish',map,size,level,seed} | {mode:'campaign',n} | {mode:'td',waves,seed} | {mode:'bonus',i}
+// spec: {mode:'skirmish',map,size,level,seed} | {mode:'campaign',n} | {mode:'td',waves,seed,level: a strength by name, ups} | {mode:'bonus',i}
 //       {mode:'gauntlet',level,seed} | {mode:'ladder',id,seed} | {mode:'warband',id,heroes,noAbility}
 const S={};
 const G_=()=>D().G;
@@ -152,7 +169,7 @@ function start(spec){
   if(m==='gauntlet'||m==='ladder') ui.pgDeck=spec.deck==='spells'?{heroes:[1816],plain:{warrior:2,marksman:1,goblins:1,fire:1,mend:1,frost:1}}:null;   // blue's deck: the default, or one with spells
   if(m==='skirmish'){ui.camp=null;ui.mode='skirmish';boot(spec.seed,spec.level,spec.map,spec.size);Object.assign(S,{workers:15,thresh:16,limit:40})}
   else if(m==='campaign'){campStart(spec.n);const L=CAMPAIGN[spec.n-1];Object.assign(S,{workers:Math.min(18,Math.round(L.limit*0.38)),thresh:Math.round(Math.min(18,L.limit*0.4)),limit:L.limit})}
-  else if(m==='td'){ui.camp=null;ui.mode='td';boot(spec.seed,{10:'easy',15:'normal',20:'hard'}[spec.waves],'road')}
+  else if(m==='td'){ui.camp=null;ui.mode='td';boot(spec.seed,spec.level||{10:'easy',15:'normal',20:'hard'}[spec.waves],'road')}
   else if(m==='bonus'){bonusStart(spec.i);if(G_().cards) RG.blue()}
   else if(m==='gauntlet'){ui.mode='cards';pgBoot(spec.seed,spec.level);RG.blue()}
   else if(m==='ladder'){ui.mode='cards';ui.pgDeckFor={id:spec.id};ladderBoot(spec.seed,spec.id);RG.blue()}
@@ -168,7 +185,7 @@ function playStep(){
   const G=D().G, m=RG.spec.mode; if(RG.spec.idle&&!G.winds) return;      // spec.idle: nothing is done until a second wind; spec.clock: a daily's clock, shorter
   if(RG.spec.fav&&!G.favours&&G.time>=RG.spec.fav) favour();          // spec.fav: use a favour from this second on, as soon as it can be
   if(m==='skirmish'||m==='campaign'||m==='daily'&&G.tour) BOT.play(G,S);
-  else if(m==='td'||(m==='bonus'||m==='daily')&&G.td) TDB.play(G,S);
+  else if(m==='td'||(m==='bonus'||m==='daily')&&G.td){if(RG.spec.ups) TDB.ups(G); else TDB.play(G,S)}      // spec.ups: a stronger player, who upgrades the Keep and its Towers
   else if(G.wb) WBB.play(G,S);
 }
 // run to time `until` in whole seconds, or the end
