@@ -1072,10 +1072,22 @@ UP_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d
  {RG.start({...SK,level:'hard',idle:false,size:'medium',seed:7});const g=G();g.players[1].up.hall=1;g.players[1].ore=3000;g.players[1].timber=3000;g.time=g.ai.L.first+1;const t=put('tower',1);RG.drive(Math.round(g.time)+60);const bad=g.ents.filter(e=>e.kind==='bld'&&e.owner===1&&(e.lvl||1)>tierOf(1));
   chk('in a match red\u2019s upgrade finishes, its Tower then hits harder, and nothing of red\u2019s passes its tier',t.lvl===2&&t.maxHp===750&&bldGain(t,'dmg')===1.5&&!bad.length,[t.lvl,t.maxHp,bad.length])}
  {const bad=[];for(const s of [{mode:'td',waves:10,seed:5},{mode:'ladder',id:16,seed:5}]){RG.start(s);RG.drive(200);for(const e of G().ents)if(e.kind==='bld'&&(e.lvl||e.up))bad.push([s.mode,e.type])} chk('in tower defence and The Gauntlet nobody has a level, however long the match',!bad.length,bad)}
+ // the words: Help, the level cards, the hint on level 9, the tier button
+ {const h=helpRts().replace(/<[^>]+>/g,'');
+  chk('Help explains building levels with the real numbers, and no longer says the whole base follows the Keep',/Building levels:/.test(h)&&/room for 12, then 16/.test(h)&&/25%, then 50% faster/.test(h)&&/50% harder, then twice as hard/.test(h)&&/15% more health/.test(h)&&/works on while it is upgraded/.test(h)&&/Not in tower defence/.test(h)&&!/whole base/.test(h)&&!/undefined|NaN/.test(h),h.slice(h.indexOf('Science'),h.indexOf('Science')+900))}
+ chk('the cards for levels 9 and 15 say buildings can go to level 2 and 3',/buildings can go to level 2/.test(CAMPAIGN[8].news)&&/level 3 for your buildings/.test(CAMPAIGN[14].news)&&CAMPAIGN.every((L,i)=>i===8||i===14||!/level [23]/.test(L.news)),[CAMPAIGN[8].news,CAMPAIGN[14].news]);
+ {localStorage.removeItem('ddwc.campaign');RG.start({mode:'campaign',n:9});const P=G().players[0],h={done:{}};P.ore=P.timber=50000;const l=[];
+  put('farm');l.push(hintRule('bldup',h).join());P.up.hall=1;l.push(hintRule('bldup',h).join());const f=G().ents.find(e=>e.owner===0&&e.type==='farm');upgrade(0,f);l.push(hintRule('bldup',h).join());
+  const H=HINTS.find(x=>x.id==='bldup');
+  chk('level 9 hints at upgrading a building once the Keep is upgraded, and stops when one is',l.join(' ')==='false,false true,false true,true'&&H&&H.level===9&&/upgrade it too/.test(H.text),l)}
+ {const nx=k=>{const P=G().players[0];return buttons([k],k,P,supplyUsed(0),supplyCap(0)).find(b=>b.cls==='next')};
+  go(SK,0);const k=G().ents.find(e=>e.owner===0&&e.type==='keep'),n1=nx(k);G().players[0].up.hall=1;const n2=nx(k);G().players[0].up.hall=2;const n3=nx(k);
+  RG.start({mode:'td',waves:10,seed:5});const kt=G().ents.find(e=>e.owner===0&&e.type==='keep'),nt=nx(kt);
+  chk('the Keep’s "Tier" line names the building level the next Keep upgrade opens, and not in tower defence',n1&&/building level 2$/.test(n1.sub)&&n2&&/building level 3$/.test(n2.sub)&&!n3&&!(nt&&/building level/.test(nt.sub)),[n1&&n1.sub,n2&&n2.sub,n3&&n3.sub,nt&&nt.sub])}
  mainMenu();return out}"""
 def t_upgrades(b, url, quick):
     """A building's own level: the rules, the button, and a save."""
-    g = 'building levels'; pg = Page(b, url); pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); rows = [(g, n, ok, d) for n, ok, d in pg.ev(UP_JS)]; pg.p.wait_for_load_state('networkidle')      # the menu's pictures, or leaving the page cuts them off
+    g = 'building levels'; pg = Page(b, url); pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); rows = [(g, n, ok, d) for n, ok, d in pg.ev(UP_JS)]; pg.p.wait_for_load_state('networkidle'); pg.p.wait_for_timeout(600); pg.p.wait_for_load_state('networkidle')      # the menu's pictures, or leaving the page cuts them off
     # a save keeps a level and an upgrade under way
     pg.load(); pg.ev("(s)=>RG.start(s)", {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 5, 'idle': True})
     pg.ev("(()=>{const G=DDWC.G,P=G.players[0];P.ore=P.timber=5000;P.up.hall=2;const put=t=>{const d=BLD[t],q=findSpot(0,d.w,d.h);return placeBuilding(t,0,q.tx,q.ty,true)};const a=put('farm');a.lvl=3;const t=put('tower');upgrade(0,t);RG.drive(5);localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}));ui.started=true;saveNow()})()")
