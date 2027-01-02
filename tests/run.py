@@ -1059,11 +1059,23 @@ UP_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d
   chk('the Upgrade button shows the next look, the price and the bonus, starts the upgrade, and the building then shows its level',/Upgrade to level 2/.test(tx)&&/70/.test(tx)&&/60/.test(tx)&&/\+30% damage/.test(tx)&&ic==='b:tower:2'&&bar&&/Upgrading/.test(busy)&&/upgrading/.test(info1)&&art0==='tower1'&&bldArt(b)==='tower2'&&/Level 2/.test(info2)&&/Upgrade to level 3/.test(l3)&&/Needs Keep upgrade II/.test(l3),[tx,ic,busy,info1,info2,l3,bldArt(b)]);ui.fog=true}
  {go(SK,2);const e=put('farm',1),f=G().fog,see=v=>{f.vis.fill(0);if(v)for(let y=e.ty;y<e.ty+2;y++)for(let x=e.tx;x<e.tx+2;x++)f.vis[idx(x,y)]=1;render();const k=known(e);return k?(k.ghost?'g':'')+bldArt(k):null},l=[];see(1);f.mem.set(e.id,{...e,queue:[],research:null,ghost:true});l.push(see(1),see(0));e.lvl=2;l.push(see(0));l.push(see(1));e.lvl=3;l.push(see(0),see(1));
   chk('a red building in the fog keeps the level it showed when last seen',JSON.stringify(l)===JSON.stringify(['farm1','gfarm1','gfarm1','farm2','gfarm2','farm3']),l)}
- {const bad=[];for(const s of [SK,{mode:'campaign',n:16,idle:false}]){RG.start({...s,idle:false});RG.drive(400);for(const e of G().ents)if(e.kind==='bld'&&(e.lvl||e.up))bad.push([s.mode,e.type,e.owner])} chk('nobody upgrades unasked: the scripted players and red leave every building at level 1',!bad.length,bad)}
+ {const bad=[];for(const s of [SK,{mode:'campaign',n:16,idle:false}]){RG.start({...s,idle:false});RG.drive(400);for(const e of G().ents)if(e.kind==='bld'&&e.owner===0&&(e.lvl||e.up))bad.push([s.mode,e.type,e.owner])} chk('the scripted players never upgrade a building, so they play as they always did',!bad.length,bad)}
+ // red: a base of its own, ore to spare, and the clock past its first attack
+ const red=(level,hall,ore,f)=>{RG.start({...SK,level});const g=G(),P=g.players[1];P.up.hall=hall;g.time=Math.max(g.time,g.ai.L.first+1);const bs=['tower','training','forge','farm','tavern'].map(t=>put(t,1));P.ore=ore;P.timber=5000;if(f)f(g,bs);aiTick();return bs};
+ {const l=[];let bs=red('hard',1,5000);l.push(bs.filter(b=>b.up).map(b=>b.type+b.up.to).join());aiTick();l.push(bs.filter(b=>b.up).length);
+  bs=red('hard',0,5000);l.push(bs.filter(b=>b.up).length);bs=red('hard',1,299);l.push(bs.filter(b=>b.up).length);
+  bs=red('easy',1,5000);l.push(bs.filter(b=>b.up).length);bs=red('easy',2,5000);l.push(bs.filter(b=>b.up).map(b=>b.type+b.up.to).join());
+  bs=red('hard',2,5000,(g,bs)=>{for(const b of bs)if(b.type!=='tavern')b.lvl=3;spawnUnit('hero_warrior',1,bs[0].x,bs[0].y+40)});l.push(bs.filter(b=>b.up).map(b=>b.type+b.up.to).join());
+  bs=red('hard',1,5000,(g,bs)=>{bs[0].lvl=2;bs[1].queue.push('warrior');bs[2].research={key:'weapons',prog:0,time:30}});l.push(bs.filter(b=>b.up).map(b=>b.type+b.up.to).join());
+  bs=red('hard',1,5000,g=>{g.time=g.ai.L.first-5});l.push(bs.filter(b=>b.up).length);
+  chk('red upgrades one building at a time, towers first, with ore to spare and never past its tier; Easy stays a level behind; a busy building waits',JSON.stringify(l)===JSON.stringify(['tower2',1,0,0,0,'tower2','tavern3','farm2',0]),l)}
+ {RG.start({...SK,level:'hard',idle:false,size:'medium',seed:7});const g=G();g.players[1].up.hall=1;g.players[1].ore=3000;g.players[1].timber=3000;g.time=g.ai.L.first+1;const t=put('tower',1);RG.drive(Math.round(g.time)+60);const bad=g.ents.filter(e=>e.kind==='bld'&&e.owner===1&&(e.lvl||1)>tierOf(1));
+  chk('in a match red\u2019s upgrade finishes, its Tower then hits harder, and nothing of red\u2019s passes its tier',t.lvl===2&&t.maxHp===650&&bldGain(t,'dmg')===1.3&&!bad.length,[t.lvl,t.maxHp,bad.length])}
+ {const bad=[];for(const s of [{mode:'td',waves:10,seed:5},{mode:'ladder',id:16,seed:5}]){RG.start(s);RG.drive(200);for(const e of G().ents)if(e.kind==='bld'&&(e.lvl||e.up))bad.push([s.mode,e.type])} chk('in tower defence and The Gauntlet nobody has a level, however long the match',!bad.length,bad)}
  mainMenu();return out}"""
 def t_upgrades(b, url, quick):
     """A building's own level: the rules, the button, and a save."""
-    g = 'building levels'; pg = Page(b, url); pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); rows = [(g, n, ok, d) for n, ok, d in pg.ev(UP_JS)]
+    g = 'building levels'; pg = Page(b, url); pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); rows = [(g, n, ok, d) for n, ok, d in pg.ev(UP_JS)]; pg.p.wait_for_load_state('networkidle')      # the menu's pictures, or leaving the page cuts them off
     # a save keeps a level and an upgrade under way
     pg.load(); pg.ev("(s)=>RG.start(s)", {'mode': 'skirmish', 'map': 'wildwood', 'size': 'small', 'level': 'normal', 'seed': 5, 'idle': True})
     pg.ev("(()=>{const G=DDWC.G,P=G.players[0];P.ore=P.timber=5000;P.up.hall=2;const put=t=>{const d=BLD[t],q=findSpot(0,d.w,d.h);return placeBuilding(t,0,q.tx,q.ty,true)};const a=put('farm');a.lvl=3;const t=put('tower');upgrade(0,t);RG.drive(5);localStorage.setItem('regress.S',JSON.stringify({S:RG.S,spec:RG.spec}));ui.started=true;saveNow()})()")

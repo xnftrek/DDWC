@@ -598,6 +598,9 @@ const TD_KEEP={dmg:20,range:210,cd:1.0}, TD_HERO_HP=0.7;   // the Keep's own bow
 const AI_LEVEL={easy:{army:4,workers:5,first:780,wave:3,grow:1,queue:1,grounds:1,researchOre:300,timber:0.5,hero:false,towers:1,gap:34,rest:260,behind:1,hallAt:[1080,2100],armyUp:0},
                 normal:{army:6,workers:6,first:600,wave:4,grow:1,queue:1,grounds:1,researchOre:250,timber:0.5,hero:false,towers:1,gap:22,rest:150,behind:1,hallAt:[840,1680],armyUp:0},
                 hard:{army:14,workers:9,first:420,wave:6,grow:2,queue:1,grounds:2,researchOre:300,timber:0.5,hero:true,towers:2,gap:9,rest:75,behind:0,hallAt:[480,960],armyUp:4}};
+// Its buildings' own levels. ore: what it must have before it upgrades one; behind: how many levels below its tier they stay. By strength;
+// tour is the campaign's, where a level may set its own (red: bldOre, bldBehind). Kept out of AI_LEVEL so that a match's state is as it was.
+const AI_BLD={easy:{ore:500,behind:1},normal:{ore:400,behind:0},hard:{ore:300,behind:0},tour:{ore:400,behind:0}};
 
 /* ---------- 2. State and map ---------- */
 let G=null;
@@ -653,7 +656,7 @@ function newGame(seed,level,map,size,maxTier,rules){
    together; gap: seconds between two trained; workers; hero (raid: it marches with the attacks); towers; grounds; purse: ore and
    timber at the start; goblins: how many more than one it starts with; hall: Keep upgrades it starts with; arms: weapons and armour it starts with (0 to 3); camp and hold: [warriors, marksmen] standing at the main Keep
    and at each other Keep from the start, with the Farms they need.
-   The rest (queue, researchOre, timber, behind, hallAt, armyUp) is as in AI_LEVEL. */
+   The rest (queue, researchOre, timber, behind, hallAt, armyUp) is as in AI_LEVEL; bldOre and bldBehind, when a level sets them, stand in for AI_BLD.tour. */
 const TOUR_RED={army:40,workers:6,first:600,wave:4,grow:1,most:12,rest:120,attacks:99,flank:false,guard:2,guardUp:0.4,gap:20,hero:false,towers:0,grounds:1,purse:[0,0],goblins:0,hall:0,arms:0,camp:[0,0],hold:[3,2],
   queue:1,researchOre:250,timber:0.5,behind:1,hallAt:[600,1200],armyUp:0,tour:true};
 const LEASH=T*9;                     // campaign: the player's idle troops chase no farther than this from where they stood, then walk back
@@ -1701,6 +1704,13 @@ function aiTick(){
     const top=tier-L.behind, ok=k=>rLevel(1,k)<RESEARCH[k].max&&!researchLock(1,k)&&RESEARCH[k].tier(rLevel(1,k))<=top;
     const wa=P.up.weapons<=P.up.armor?['weapons','armor']:['armor','weapons'];
     const k=[...wa,'packs','forestry','fletching','masonry','carts','ballista','arcane'].find(ok); if(k) research(1,forge,k);
+  }
+  // its buildings' own levels: one at a time, with ore to spare, never while it saves for its Keep, and only a building that stands idle.
+  // Towers first, then where its troops come from, then the rest.
+  const D=AI_BLD[L.tour?'tour':Object.keys(AI_LEVEL).find(k=>AI_LEVEL[k]===L)]||AI_BLD.normal, bOre=L.bldOre!=null?L.bldOre:D.ore, bBehind=L.bldBehind!=null?L.bldBehind:D.behind;
+  if(bldUps()&&keep&&!(saving&&!keep.research)&&G.time>L.first&&P.ore>=bOre&&!mine.some(b=>b.kind==='bld'&&b.up)){
+    const top=tier-bBehind, b=['tower','training','forge','farm','tavern'].flatMap(done).find(b=>{const to=bldNext(b); return to&&to<=top&&!b.queue.length&&!b.research});
+    if(b) upgrade(1,b);
   }
   if(L.tour){aiTour(army,keep,P,A,L);return}
   // attack and defend, knowing only what it has seen

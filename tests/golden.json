@@ -1,5 +1,5 @@
 {
- "_browser": "158.0.8127.107",
+ "_browser": "159.0.8154.113",
  "campaign 1": {
   "end": "won",
   "how": null,
@@ -21,44 +21,44 @@
   "fp": "9f9041c316eb7e40"
  },
  "campaign 13": {
+  "end": "lost",
+  "how": null,
+  "t": 1219.83,
+  "units": [
+   6,
+   52
+  ],
+  "fp": "fa898230ef57ab31"
+ },
+ "campaign 16": {
   "end": "cap",
   "how": null,
   "t": 1500,
   "units": [
-   25,
-   52
+   24,
+   24
   ],
-  "fp": "cc13a7e402d44e99"
- },
- "campaign 16": {
-  "end": "lost",
-  "how": null,
-  "t": 971.07,
-  "units": [
-   1,
-   27
-  ],
-  "fp": "7f294d2f0a2c2c50"
+  "fp": "5c9e9af8c0310bc1"
  },
  "campaign 18": {
   "end": "lost",
   "how": null,
-  "t": 1000.8,
+  "t": 998.23,
   "units": [
-   0,
+   4,
    58
   ],
-  "fp": "12a8b44ead6c1845"
+  "fp": "51cc50403f9acf42"
  },
  "campaign 20": {
   "end": "lost",
   "how": null,
-  "t": 1310.53,
+  "t": 1313.13,
   "units": [
-   2,
-   57
+   5,
+   53
   ],
-  "fp": "0ac9735325ec7ac2"
+  "fp": "9d0bf4d9489a5cf5"
  },
  "campaign 3": {
   "end": "won",
