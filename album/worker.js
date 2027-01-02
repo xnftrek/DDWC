@@ -7,6 +7,7 @@ const MINT='GoLDDDNBPD72mSCYbC75GoFZ1e97Uczakp8yNi7JHrK4', TOKEN='TokenkegQfeZyi
       PRICE=1000n*1000000000n,     // the least a burn must be. Raising it later would lock out earlier buyers: add a date rule first
       TRACKS=11, PASS_DAYS=30, HEAD='DDWC album: One More Stone', COOKIE='ddwc_album',
       RPCS=['https://norrie-k6uju1-fast-mainnet.helius-app.com','https://api.mainnet-beta.solana.com'];
+const TITLES=['The Tavern Band Leads a Simple Life','The Goblin Yard','One More Stone','The Tavern Band','Gauntlet','March','The Old Keep','Battle','Battle High','The Old Keep is Defeated','Lanterns Down the Hill'];
 const B58='123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 function unb58(s){
   if(typeof s!=='string'||!s||s.length>90) return null;
@@ -79,11 +80,21 @@ async function allowed(request,env,host){
   const p=readPass(request); if(!p||await passProblem(p,host,Date.now())) return null;
   try{return await findBurn(env,p.w,p.t)?p.w:null}catch(_){return null}
 }
-async function track(request,env,n){
+// Which tracks the storage holds: names only, for anyone, so a missing upload shows without a purchase. Looked at once a minute at most.
+let SEEN=null;
+async function health(env){
+  if(!env.ALBUM) return {ok:false,storage:false,missing:[]};
+  if(SEEN&&Date.now()-SEEN.at<60000) return SEEN.v;
+  const missing=[];
+  for(let i=1;i<=TRACKS;i++){const n=String(i).padStart(2,'0'); if(!await env.ALBUM.head(n+'.m4a')) missing.push(n)}
+  SEEN={at:Date.now(),v:{ok:!missing.length,storage:true,missing}}; return SEEN.v;
+}
+async function track(request,env,n,save){
   if(!env.ALBUM) return json({ok:false,reason:'no-storage'},503);
   let o; try{o=await env.ALBUM.get(n+'.m4a',{range:request.headers})}catch(_){return new Response(null,{status:416})}
   if(!o) return json({ok:false,reason:'no-track'},404);
-  const h=new Headers({'content-type':'audio/mp4','accept-ranges':'bytes','cache-control':'private, max-age=3600','etag':o.httpEtag,'x-content-type-options':'nosniff','content-disposition':'inline'});
+  const h=new Headers({'content-type':'audio/mp4','accept-ranges':'bytes','cache-control':'private, max-age=3600','etag':o.httpEtag,'x-content-type-options':'nosniff',
+    'content-disposition':save?`attachment; filename="One More Stone - ${n} - ${TITLES[Number(n)-1]}.m4a"`:'inline'});
   let status=200, len=o.size;
   if(request.headers.has('range')&&o.range){
     const r=o.range; let off;
@@ -111,12 +122,13 @@ export default {
         const v=btoa(JSON.stringify(p)).replace(/\+/g,'-').replace(/\//g,'_');
         return json({ok:true,wallet:p.w,tx},200,{'set-cookie':cookie(v,PASS_DAYS*86400)});
       }
+      if(path==='/album/api/health'&&request.method==='GET') return json(await health(env));
       if(path==='/album/api/lock'&&request.method==='POST') return json({ok:true},200,{'set-cookie':cookie('',0)});
       const m=/^\/album\/api\/track\/(\d\d)$/.exec(path);
       if(m&&(request.method==='GET'||request.method==='HEAD')){
         const n=Number(m[1]); if(n<1||n>TRACKS) return json({ok:false,reason:'no-track'},404);
         if(!await allowed(request,env,host)) return json({ok:false,reason:'locked'},401);
-        return track(request,env,m[1]);
+        return track(request,env,m[1],url.searchParams.has('download'));
       }
       return json({ok:false,reason:'not-found'},404);
     }catch(_){return json({ok:false,reason:'error'},500)}

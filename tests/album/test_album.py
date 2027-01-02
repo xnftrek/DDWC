@@ -82,6 +82,10 @@ st,h,d=call('/album/api/track/01',cookie=c,headers={'range':'bytes=-50'});ok('th
 st,h,d=call('/album/api/track/01',cookie=c,headers={'range':'bytes=1000-'});ok('from a point on',st==206 and len(d)==size-1000,(st,len(d)))
 st,h,d=call('/album/api/track/11',cookie=c,method='HEAD');ok('HEAD',st==200 and d==b'' and int(h['content-length'])==os.path.getsize('/Users/cptspike/DDWC/album/tracks/11.m4a'),(st,h.get('content-length')))
 for t in ('00','12','99','1','abc','01.m4a','../01'):ok('no track '+t,call('/album/api/track/'+t,cookie=c)[0] in (404,400),t)
+st,h,d=call('/album/api/track/09?download=1',cookie=c,headers={'range':'bytes=0-9'});ok('download: offered as a file with its name',h.get('content-disposition')=='attachment; filename="One More Stone - 09 - Battle High.m4a"',h.get('content-disposition'))
+ok('playing is not a download',call('/album/api/track/09',cookie=c,headers={'range':'bytes=0-9'})[1].get('content-disposition')=='inline')
+ok('download without a pass is refused',call('/album/api/track/09?download=1')[0]==401)
+j=json.loads(call('/album/api/health')[2]);ok('storage check: all eleven there',j=={'ok':True,'storage':True,'missing':[]},j)
 ok('private caching only','private' in call('/album/api/track/02',cookie=c,headers={'range':'bytes=0-9'})[1]['cache-control'])
 p=json.loads(base64.urlsafe_b64decode(c.split('=',1)[1]+'=='));k3,w3=who()
 forge=lambda q:'ddwc_album='+base64.urlsafe_b64encode(json.dumps(q).encode()).decode().rstrip('=')
@@ -132,7 +136,7 @@ with sync_playwright() as pw:
     br=pw.chromium.launch(executable_path='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',args=['--autoplay-policy=no-user-gesture-required'])
     errs=[]
     def open_(key,wallet,net,ctx=None):
-        ctx=ctx or br.new_context(viewport={'width':393,'height':852});pg=ctx.new_page();pg.on('pageerror',lambda e:errs.append(str(e)))
+        ctx=ctx or br.new_context(viewport={'width':393,'height':852},accept_downloads=True);pg=ctx.new_page();pg.on('pageerror',lambda e:errs.append(str(e)))
         pg.on('console',lambda m:m.type=='error' and 'status of 40' not in m.text and errs.append(m.text))
         pg.add_init_script(WALLET_JS%(list(bytes(key)),wallet));pg.route(HEL+'/**',net.handle);pg.goto(URL);pg.wait_for_function('window.phantom');return ctx,pg
     T=lambda pg,i:pg.inner_text('#'+i)
@@ -145,7 +149,7 @@ with sync_playwright() as pw:
     # a visitor
     k,w=who();net=Net(w);ctx,pg=open_(k,w,net)
     ok('visitor: locked',vis(pg,'locked') and not vis(pg,'open') and 'previews' in T(pg,'listTitle'))
-    ok('visitor: eleven tracks',pg.locator('#tracks li').count()==11)
+    ok('visitor: eleven tracks, no download arrows',pg.locator('#tracks li').count()==11 and pg.locator('#tracks a.dl:visible').count()==0)
     r=playing(pg,1,'0:30');ok('visitor: a preview plays, 30 s',r is True,r)
     r=playing(pg,11,'0:30');ok('visitor: the last preview plays',r is True,r)
     ok('visitor: the cover loads',pg.evaluate("document.getElementById('cover').naturalWidth")==1000)
@@ -162,6 +166,9 @@ with sync_playwright() as pw:
     pg.evaluate("window.__mode='guard'");pg.click('#buy');pg.wait_for_selector('#open',state='visible',timeout=20000)
     ok('purchase: album opens, sent once',net.sent==1 and T(pg,'who')==w and not vis(pg,'locked') and T(pg,'listTitle')=='Tracks',(net.sent,T(pg,'who')))
     r=playing(pg,1,'1:36');ok('owner: track 1 plays in full',r is True,r)
+    ok('owner: eleven download arrows',pg.locator('#tracks a.dl:visible').count()==11)
+    with pg.expect_download() as dl:pg.click('#tracks li:nth-child(9) a.dl')
+    f=dl.value;ok('owner: a download arrives, whole and named',f.suggested_filename=='One More Stone - 09 - Battle High.m4a' and os.path.getsize(f.path())==os.path.getsize('/Users/cptspike/DDWC/album/tracks/09.m4a'),f.suggested_filename)
     r=playing(pg,10,'5:29');ok('owner: track 10 plays in full',r is True,r)
     pg.evaluate("document.getElementById('seek').value=900;document.getElementById('seek').onchange()");pg.wait_for_timeout(700)
     ok('owner: seeking works',T(pg,'time').startswith('4:5') or T(pg,'time').startswith('5:0'),T(pg,'time'))
@@ -171,6 +178,7 @@ with sync_playwright() as pw:
     net2=Net(w);ctx2,pg2=open_(k,w,net2);ok('other device: locked at first',vis(pg2,'locked'))
     pg2.click('#connect');pg2.wait_for_selector('#open',state='visible');ok('other device: opens without paying',net2.sent==0 and T(pg2,'who')==w)
     pg.click('#forget');pg.wait_for_selector('#locked',state='visible')
+    ok('forget: the arrows are gone',pg.locator('#tracks a.dl:visible').count()==0)
     ok('forget: locked again',pg.evaluate("fetch('/album/api/track/01').then(r=>r.status)")==401 and vis(pg,'connect'))
     ok('forget: the other device is untouched',pg2.evaluate("fetch('/album/api/track/01',{headers:{range:'bytes=0-9'}}).then(r=>r.status)")==206)
     # a wallet with too little Gold

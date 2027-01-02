@@ -5,6 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>One More Stone · the DDWC album</title>
 <meta name="description" content="Eleven tracks from the goblins below the old keep. Hear a preview of each, and burn 1,000 Gold to make the album yours.">
+<link rel="icon" type="image/png" href="/ddwc-icon-192.png">
+<link rel="apple-touch-icon" href="/ddwc-icon-180.png">
 <meta property="og:title" content="One More Stone · the DDWC album">
 <meta property="og:description" content="Eleven tracks from the goblins below the old keep. Burn 1,000 Gold to make it yours.">
 <meta property="og:image" content="https://ddwc.xnftrek.com/album/cover.jpg">
@@ -24,8 +26,9 @@ p{margin:0 0 12px}.dim{color:var(--dim);font-size:14px}
 button{font:inherit;color:inherit;cursor:pointer}
 button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #fff;outline-offset:2px}
 ol{list-style:none;margin:0;padding:0;border:1px solid var(--line);background:var(--panel)}
-ol li{border-top:1px solid var(--line)}ol li:first-child{border-top:0}
-ol button{display:flex;gap:12px;align-items:center;width:100%;min-height:52px;padding:8px 12px;background:none;border:0;text-align:left}
+ol li{border-top:1px solid var(--line);display:flex}ol li:first-child{border-top:0}
+ol li a.dl{flex:none;width:52px;display:flex;align-items:center;justify-content:center;border-left:1px solid var(--line);text-decoration:none;font-size:20px}
+ol button{display:flex;gap:12px;align-items:center;flex:1;min-width:0;min-height:52px;padding:8px 12px;background:none;border:0;text-align:left}
 ol button .n{width:22px;color:var(--dim);font-variant-numeric:tabular-nums;text-align:right;flex:none}
 ol button .t{flex:1}ol button .d{color:var(--dim);font-variant-numeric:tabular-nums;font-size:14px;flex:none}
 ol li.on button{color:var(--gold)}ol li.on .n{color:var(--gold)}
@@ -76,7 +79,7 @@ code{font-size:13px;overflow-wrap:anywhere}
       <button class="plain" id="useTx">Check this transaction</button></div></details>
   </div>
   <div id="open" hidden>
-    <p class="ok" style="color:var(--ok)">This album is yours. Every track plays in full.</p>
+    <p class="ok" style="color:var(--ok)">This album is yours. Every track plays in full, and the arrow beside each one downloads it.</p>
     <p class="dim">Wallet <code id="who"></code><br>This device remembers it for 30 days. After that, or on another device, connect the same wallet again. You never pay twice.</p>
     <button class="plain" id="forget">Forget this device</button>
   </div>
@@ -186,14 +189,15 @@ const rows=TRACKS.map(([t,d],i)=>{
   const li=document.createElement('li'),b=document.createElement('button');
   for(const [c,x] of [['n',i+1],['t',t],['d',d]]){const s=document.createElement('span');s.className=c;s.textContent=x;b.append(s)}
   b.onclick=()=>{if(cur===i+1&&!audio.paused)audio.pause();else if(cur===i+1&&audio.src)audio.play().catch(()=>{});else play(i+1)};
-  li.append(b);$('tracks').append(li);return li;
+  const a=document.createElement('a');a.className='dl';a.textContent='↓';a.href=API+'track/'+two(i+1)+'?download=1';a.download='';a.hidden=true;a.setAttribute('aria-label','Download '+t);
+  li.append(b,a);$('tracks').append(li);return li;
 });
 function label(){
   rows.forEach((li,i)=>{li.className=cur===i+1?'on':'';li.firstChild.setAttribute('aria-label',(cur===i+1&&!audio.paused?'Pause ':'Play ')+TRACKS[i][0]+(unlocked?'':', preview'))});
   $('toggle').textContent=audio.paused?'▶':'❚❚';$('toggle').setAttribute('aria-label',audio.paused?'Play':'Pause');
 }
 function play(n){
-  cur=n;audio.src=unlocked?API+'track/'+two(n):'/album/previews/'+two(n)+'.m4a';
+  cur=n;$('seek').value=0;$('time').textContent='0:00 / 0:00';audio.src=unlocked?API+'track/'+two(n):'/album/previews/'+two(n)+'.m4a';
   audio.play().catch(()=>{});label();
 }
 $('toggle').onclick=()=>{if(!cur)play(1);else if(audio.paused)audio.play().catch(()=>{});else audio.pause()};
@@ -206,12 +210,14 @@ audio.onended=()=>{if(unlocked&&cur<TRACKS.length)play(cur+1);else label()};
 audio.onerror=async()=>{
   if(!unlocked){say('That preview did not load. Check your connection and try again.','bad');return}
   try{const s=await api('status');if(!s.unlocked){setOpen(null);say('This device is no longer remembered. Connect the wallet again.','bad');return}}catch(_){}
-  say('That track did not load. Check your connection and try again.','bad');
+  let st=0;try{st=(await fetch(API+'track/'+two(cur),{headers:{range:'bytes=0-1'}})).status}catch(_){}
+  say(st===404||st===503?'That track is not in the album\'s storage right now. Your purchase is safe; please try again later.':'That track did not load. Check your connection and try again.','bad');
 };
 function setOpen(wallet){
   const was=unlocked;unlocked=!!wallet;
   $('locked').hidden=unlocked;$('open').hidden=!unlocked;$('who').textContent=wallet||'';
   $('listTitle').textContent=unlocked?'Tracks':'Tracks · 30 second previews';
+  for(const li of rows) li.lastChild.hidden=!unlocked;
   if(was!==unlocked&&cur){audio.pause();audio.removeAttribute('src');cur=0;$('seek').value=0;$('time').textContent='0:00 / 0:00'}
   label();
 }
