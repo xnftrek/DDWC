@@ -5,7 +5,7 @@
      fetched again. A piece that changes must change its name, or KEEP must.
    Only this site's own files, and only reads. Wallet and chain requests go to other addresses and are never touched or kept. */
 const KEEP='ddwc-files-1';
-const FILES=['./','index.html','net.js','sound.js','heroes.js','traits.js','addrs.txt','heroes.png','traits.png','gauntlet-bld-1.png','manifest.webmanifest',
+const FILES=['./','index.html','net.js','sound.js','heroes.js','traits.js','addrs.txt','heroes.png','traits.png','gauntlet-bld-1.png','base-bld-1.png','manifest.webmanifest',
   'ddwc-icon-180.png','ddwc-icon-192.png','ddwc-icon-512.png','vendor/solana-web3.iife.min.js','fonts/cinzel-600.woff2','fonts/cinzel-800.woff2',
   'dd/banner.png','dd/btn.png','dd/coin.png','dd/dungeon.jpg','dd/gold.png','dd/panel.png','dd/s0.png','dd/s1.png','dd/s2.png','dd/s3.png',
   'dd/square.jpg','dd/tan.png','dd/tavern.jpg','dd/training.jpg'];

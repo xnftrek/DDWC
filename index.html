@@ -2511,13 +2511,14 @@ function bldSprite(type,owner){
 // moving parts on a finished building: flags, chimney smoke, firelight
 function waveFlag(x,y,c){for(let i=0;i<7;i++){const dy=Math.round(Math.sin((CALM.matches?0:G.time*5)+i*0.8)*1.6),h=i>4?6:8;R4(INK,x+i*2,y+dy-1,2,h+2);R4(i%3?c.body:c.hi,x+i*2,y+dy,2,h)}}
 function smoke(x,y){for(let i=0;i<3;i++){const ph=(G.time*0.45+i/3)%1;ctx.fillStyle=`rgba(239,226,196,${(1-ph)*0.5})`;ctx.beginPath();ctx.arc(x+Math.sin(ph*5+i*2)*4,y-ph*30,3+ph*6,0,7);ctx.fill()}}
+function fireGlow(x,y){ctx.fillStyle=`rgba(255,160,60,${0.18+0.12*Math.sin(G.time*9)+0.06*Math.sin(G.time*23)})`;ctx.beginPath();ctx.arc(x,y,17,0,7);ctx.fill()}
 function bldLife(b,ox,oy){
   const c=TEAM[b.owner],Y=BLD_TOP[b.type],at=(px,py)=>[ox+px*2,oy+py*2];
   if(b.type==='keep'){const [x,y]=at(25,Y-24);waveFlag(x,y,c)}
   else if(b.type==='tower'){const [x,y]=at(16,Y-27);R4(INK,x-1,y-10,2,12);waveFlag(x+1,y-10,c)}
   else if(b.type==='training'){for(const px of [1,46]){const [x,y]=at(px,Y-10);waveFlag(x+1,y,c)}}
   else if(b.type==='tavern'){const [x,y]=at(37,Y-18);smoke(x,y)}
-  else if(b.type==='forge'){const [x,y]=at(25,Y-18);smoke(x,y);const [fx,fy]=at(11,Y+27);ctx.fillStyle=`rgba(255,160,60,${0.18+0.12*Math.sin(G.time*9)+0.06*Math.sin(G.time*23)})`;ctx.beginPath();ctx.arc(fx,fy,17,0,7);ctx.fill()}
+  else if(b.type==='forge'){const [x,y]=at(25,Y-18);smoke(x,y);const [fx,fy]=at(11,Y+27);fireGlow(fx,fy)}
 }
 let AW=0,AH=0;
 /* ---------- The field (part of 7): ground, small scenery, paths and shadows ----------
@@ -2666,12 +2667,12 @@ function fieldState(all){
   const F=FD, blds=[]; let sig='';
   for(const e of G.ents) if(e.kind==='bld'&&e.done){const k=known(e); if(k) blds.push(k)}
   if(fogOn()) for(const m of G.fog.mem.values()) if(!G.byId.has(m.id)&&m.done) blds.push(m);
-  for(const b of blds) sig+=b.type+b.owner+','+b.tx+','+b.ty+(pgArt(b)||'')+';';
+  for(const b of blds) sig+=b.type+b.owner+','+b.tx+','+b.ty+(bldArt(b)||'')+';';
   if(all||sig!==F.sig){
-    F.sig=sig; F.blds=blds.map(b=>({type:b.type,owner:b.owner,tx:b.tx,ty:b.ty,w:b.w,h:b.h,top:bldTop(b),art:pgArt(b)})); F.paths=fieldPaths(blds); F.bldAt=new Map(); F.pathAt=new Map();
+    F.sig=sig; F.blds=blds.map(b=>({type:b.type,owner:b.owner,tx:b.tx,ty:b.ty,w:b.w,h:b.h,top:bldTop(b),art:bldArt(b)})); F.paths=fieldPaths(blds); F.bldAt=new Map(); F.pathAt=new Map();
     const key=new Int32Array(N);
     for(const o of F.paths) F.put(F.pathAt,o,Math.min(o.ax,o.bx)-9,Math.min(o.ay,o.by)-9,Math.max(o.ax,o.bx)+9,Math.max(o.ay,o.by)+9);
-    for(const o of F.blds){o.x0=o.tx*16;o.y0=o.ty*16;o.x1=o.x0+o.w*16;o.y1=o.y0+o.h*16;if(o.art){const q=PGB[o.art].foot>>1,m=o.x0+o.w*8;o.x0=m-q;o.x1=m+q}const s=o.top+10;o.sx=s*.42;o.sy=s*.2;F.put(F.bldAt,o,o.x0-10,o.y0-10,o.x1+o.sx+4,o.y1+o.sy+4)}
+    for(const o of F.blds){o.x0=o.tx*16;o.y0=o.ty*16;o.x1=o.x0+o.w*16;o.y1=o.y0+o.h*16;if(o.art){const q=picOf(o.art).foot>>1,m=o.x0+o.w*8;o.x0=m-q;o.x1=m+q}const s=o.top+10;o.sx=s*.42;o.sy=s*.2;F.put(F.bldAt,o,o.x0-10,o.y0-10,o.x1+o.sx+4,o.y1+o.sy+4)}
     for(const [i,l] of F.pathAt) for(const o of l) key[i]=key[i]+Math.imul(o.ax*31+o.ay*17+o.bx*13+o.by*7+o.r*10|0,0x9E3779B1)|0;
     for(const [i,l] of F.bldAt) for(const o of l) key[i]=key[i]+Math.imul(o.x0*7+o.y0*3+o.w*5+o.top|0,0x85EBCA6B)|0;
     if(!all) for(let i=0;i<N;i++) if(key[i]!==F.key[i]) fieldDirty(i%MW,(i/MW)|0,1,1);
@@ -2918,11 +2919,12 @@ function drawToken(u,im,R,selected){
     else drawTool(kind,hx,hy,face,(work||act.a==='attack')?ang:-0.35,u.owner)}
   if(selected||u.hp<u.maxHp) drawHp(x,fy-pw-16,pw*0.9,u.hp/u.maxHp);
 }
-const ART={heroes:null,traits:null,pg:null,pgNone:false}, LOOKS=new Map(), TLIST={};
+const ART={heroes:null,traits:null,pg:null,pgNone:false,base:null,baseNone:false}, LOOKS=new Map(), TLIST={};
 function loadArt(){
   if(HD){const im=new Image();im.onload=()=>{ART.heroes=im};im.src='heroes.png'}
   if(TD){const im=new Image();im.onload=()=>{ART.traits=im};im.src='traits.png'}
   {const im=new Image();im.onload=()=>{ART.pg=im};im.onerror=()=>{ART.pgNone=true};im.src='gauntlet-bld-1.png'}
+  {const im=new Image();im.onload=()=>{ART.base=im;paintPics(document)};im.onerror=()=>{ART.baseNone=true;paintPics(document)};im.src='base-bld-1.png'}
 }
 const UNIT_CLASS={worker:'Merchant',warrior:'Warrior',marksman:'Marksman',mage:'Mage',hero_warrior:'Warrior',hero_marksman:'Marksman',hero_mage:'Mage',hero_merchant:'Merchant'};
 function traitList(C,T){const k=C+T; if(!TLIST[k]) TLIST[k]=Object.values(TD.classes[C][T]); return TLIST[k]}
@@ -3018,6 +3020,49 @@ function drawUnitInner(u,selected){
   if(u.carry){ctx.fillStyle=u.carryType==='ore'?'#e3ab3c':'#a9713f';ctx.fillRect(u.x+r-3,u.y-r-4,6,6)}
   if(selected||u.hp<u.maxHp) drawHp(u.x,u.y-r-9,r*2.2,u.hp/u.maxHp);
 }
+/* The main game's buildings and mines: base-bld-1.png, made by base-art/build_base.py, under the same rules as The Gauntlet's own below.
+   at: blue and red; for a mine, with ore and worked out. foot: how wide it stands on the ground. cap: how much of its height is
+   flagpole. flag, smoke, glow (the forge fire), hub (the windmill's sails): where the moving parts go. */
+const BB={
+  keep1:{at:[[155,138],[196,138]],w:40,h:57,foot:38,cap:11,flag:[[21,2]]},
+  keep2:{at:[[126,0],[185,0]],w:58,h:63,foot:55,cap:11,flag:[[31,2],[10,16],[50,15]]},
+  keep3:{at:[[0,0],[63,0]],w:62,h:73,foot:60,cap:9,flag:[[33,2],[11,18],[53,18]]},
+  farm1:{at:[[165,201],[200,201]],w:34,h:49,foot:31,cap:10,flag:[[20,2]]},
+  farm2:{at:[[315,138],[0,201]],w:36,h:51,foot:34,cap:8,flag:[[22,2]],smoke:[10,11]},
+  farm3:{at:[[237,138],[276,138]],w:38,h:52,foot:33,cap:8,flag:[[22,2]],smoke:[9,18],hub:[22,16]},
+  training1:{at:[[53,138],[104,138]],w:50,h:61,foot:48,cap:8,flag:[[32,2]]},
+  training2:{at:[[280,74],[0,138]],w:52,h:62,foot:50,cap:9,flag:[[26,2]]},
+  training3:{at:[[0,74],[55,74]],w:54,h:63,foot:52,cap:8,flag:[[29,2],[8,13]]},
+  forge1:{at:[[41,253],[77,253]],w:35,h:44,foot:31,cap:10,flag:[[24,2]],glow:[20,34]},
+  forge2:{at:[[235,201],[273,201]],w:37,h:47,foot:34,cap:8,flag:[[28,2]],smoke:[11,8],glow:[16,37]},
+  forge3:{at:[[311,201],[0,253]],w:40,h:46,foot:38,cap:8,flag:[[29,2]],smoke:[14,9],glow:[15,35]},
+  tavern2:{at:[[110,74],[161,74]],w:50,h:62,foot:46,cap:13,flag:[[29,2]],smoke:[13,16]},
+  tavern3:{at:[[244,0],[299,0]],w:54,h:63,foot:48,cap:9,flag:[[33,2]],smoke:[12,17]},
+  tower1:{at:[[37,201],[68,201]],w:30,h:51,foot:28,cap:7,flag:[[17,2]]},
+  tower2:{at:[[99,201],[132,201]],w:32,h:51,foot:30,cap:8,flag:[[17,2]]},
+  tower3:{at:[[212,74],[246,74]],w:33,h:62,foot:31,cap:11,flag:[[17,2]]},
+  mine:{at:[[232,253],[195,253]],w:36,h:36,foot:34,cap:0},
+  mineMid:{at:[[154,253],[113,253]],w:40,h:40,foot:38,cap:1}};
+const BB_FLAG=[{w:9,h:8,at:[[[136,300],[156,300],[176,300],[196,300]],[[146,300],[166,300],[186,300],[206,300]]]},{w:12,h:9,at:[[[32,300],[58,300],[84,300],[110,300]],[[45,300],[71,300],[97,300],[123,300]]]}], BB_SAIL={w:31,at:[[269,253],[301,253],[333,253],[0,300]]};
+// which picture a building or a mine has outside The Gauntlet, or null for the drawn one
+const bbName=(type,s)=>type+(type==='tavern'?Math.max(2,s):s), baseArt=b=>ART.base?bbName(b.type,stageOf(b)):null;
+/* A base looks as grand as its Keep's tier. A building remembered in the fog keeps the look it had when last seen: that is noted here, by
+   id, and never in the match, so after a resume it has its first look until it is seen again. Nothing here tells more than the eye saw. */
+const STAGE={G:null,by:new Map(),dust:[]}, stageNow=o=>Math.min(3,tierOf(o));
+const stageOf=b=>!b.ghost?stageNow(b.owner):STAGE.G===G&&STAGE.by.has(b.id)?STAGE.by.get(b.id).s:1;
+function noteStages(shown){                              // each frame, with every building the player knows
+  if(STAGE.G!==G){STAGE.G=G;STAGE.by.clear();STAGE.dust=[]}
+  for(const b of shown){const n=STAGE.by.get(b.id); if(b.ghost){if(n) n.seen=false;continue}
+    const s=stageNow(b.owner); if(!n){STAGE.by.set(b.id,{s,seen:true});continue}
+    if(s>n.s&&n.seen&&b.done&&ART.base&&!CALM.matches){STAGE.dust.push({x:b.tx*T,y:(b.ty+b.h)*T,w:b.w*T,t:G.time});chips(b.x,(b.ty+b.h)*T-10,b.w*6,['#d7c39a','#ad906e','#efe2c4'],b.w*90)}      // it steps up before the player's eyes
+    n.s=s;n.seen=true}
+}
+function drawDust(){
+  STAGE.dust=STAGE.dust.filter(d=>G.time-d.t<.8);
+  for(const d of STAGE.dust){const p=clamp((G.time-d.t)/.8,0,1);ctx.fillStyle=`rgba(215,195,154,${(1-p)*.75})`;ctx.beginPath();for(let i=0;i<6;i++){const x=d.x+(i+.5)/6*d.w+(i-2.5)*p*7,y=d.y-4-(i%2?10:4)*p*2,q=7+(i%2?15:11)*p;ctx.moveTo(x+q,y);ctx.arc(x,y,q,0,7)}ctx.fill()}
+}
+const mineArt=m=>ART.base?!G.td&&Math.abs(m.x-WW/2)<=T*1.5&&Math.abs(m.y-WH/2)<=T*1.5?'mineMid':'mine':null;      // the one in the middle of the map is bigger
+const bldArt=b=>G.cards?pgArt(b):baseArt(b), picOf=A=>PGB[A]||BB[A], sheetOf=A=>PGB[A]?ART.pg:ART.base;
 /* The Gauntlet's own buildings: one picture, gauntlet-bld-1.png, made by gauntlet-art/build_sprites.py, at the board's own pixel
    size (1 pixel there = 2 here). Looks only: what is drawn is worked out from the match and never written to it. Until the picture
    has loaded, or if it never does, the drawn Keep and tower above stand in. A new picture needs a new name, here and in sw.js.
@@ -3050,42 +3095,49 @@ function pgArt(b){
   if(b.type==='keep') return pgLook().keep[b.owner]; if(b.type!=='tower') return null;
   return (b.pg?b.pg==='tower':b.ty===(b.owner?MH-b.h-PG.towerRow:PG.towerRow)&&(b.tx===3||b.tx===14))?pgLook().tower:'post-wood';
 }
-const bldTop=b=>{const A=pgArt(b);return A?PGB[A].h-1-b.h*16:BLD_TOP[b.type]};       // how far it rises above its footprint, in art pixels
-const bldHalf=b=>{const A=pgArt(b);return A?Math.max(PGB[A].w,b.w*16):b.w*16};        // half its width, in board pixels
-function pgDim(A,o){const k='d'+A+o;if(SPRITES[k])return SPRITES[k];const d=PGB[A],c=document.createElement('canvas');c.width=d.w;c.height=d.h;
-  const g=c.getContext('2d');g.drawImage(ART.pg,...d.at[o],d.w,d.h,0,0,d.w,d.h);g.globalCompositeOperation='source-atop';g.fillStyle=`rgba(12,15,10,${FOG_DIM/255})`;g.fillRect(0,0,d.w,d.h);return SPRITES[k]=c}
+const bldTop=b=>{const A=bldArt(b);return A?picOf(A).h-1-b.h*16:BLD_TOP[b.type]};       // how far it rises above its footprint, in art pixels
+const bldHalf=b=>{const A=bldArt(b);return A?Math.max(picOf(A).w,b.w*16):b.w*16};        // half its width, in board pixels
+function picCut(A,o,dim){const k=(dim?'d':'c')+A+o;if(SPRITES[k])return SPRITES[k];const d=picOf(A),c=document.createElement('canvas');c.width=d.w;c.height=d.h;
+  const g=c.getContext('2d');g.drawImage(sheetOf(A),...d.at[o],d.w,d.h,0,0,d.w,d.h);if(dim){if(d.hub){const w=BB_SAIL.w;g.drawImage(ART.base,...BB_SAIL.at[0],w,w,d.hub[0]-(w>>1),d.hub[1]-(w>>1),w,w)}g.globalCompositeOperation='source-atop';g.fillStyle=`rgba(12,15,10,${FOG_DIM/255})`;g.fillRect(0,0,d.w,d.h)}return SPRITES[k]=c}
 // roof: only what rises above the footprint's bottom row, drawn again over the fog
-function drawPgBld(b,selected,A,roof){
-  const d=PGB[A],o=b.owner,foot=(b.ty+b.h)*T,x=(b.x-d.w)&~1,y=foot+2-d.h*2,rows=roof?d.h-17:d.h,put=(s,k,px,py)=>ctx.drawImage(ART.pg,...s.at[k],s.w,s.h,px,py,s.w*2,s.h*2);
+function drawPicBld(b,selected,A,roof){
+  const d=picOf(A),im=sheetOf(A),base=!PGB[A],o=b.owner,foot=(b.ty+b.h)*T,x=(b.x-d.w)&~1,y=foot+2-d.h*2,rows=roof?d.h-17:d.h,put=(s,k,px,py)=>ctx.drawImage(im,...s.at[k],s.w,s.h,px,py,s.w*2,s.h*2);
   ctx.imageSmoothingEnabled=false;
-  if(b.ghost){ctx.drawImage(pgDim(A,o),0,0,d.w,rows,x,y,d.w*2,rows*2);return}
-  ctx.drawImage(ART.pg,...d.at[o],d.w,rows,x,y,d.w*2,rows*2);
-  const t=CALM.matches?0:G.time, F=PGB_FLAG[b.type==='keep'?1:0], n=Math.floor(t*5);
-  d.flag.forEach(([u,v],i)=>{const s=F.at[o][(n+i+b.id)%4];ctx.drawImage(ART.pg,...s,F.w,F.h,x+u*2,y+v*2-4,F.w*2,F.h*2)});
-  d.fire.forEach(([u,v],i)=>{if(v<rows)put(PGB_FIRE,(Math.floor(t*8)+i+b.id)%3,x+u*2-8,y+v*2-16)});
+  if(b.ghost){ctx.drawImage(picCut(A,o,true),0,0,d.w,rows,x,y,d.w*2,rows*2);return}
+  ctx.drawImage(im,...d.at[o],d.w,rows,x,y,d.w*2,rows*2);
+  const t=CALM.matches?0:G.time, n=Math.floor(t*5);
+  d.flag.forEach(([u,v],i)=>{const F=(base?BB_FLAG:PGB_FLAG)[b.type==='keep'&&!(base&&i)?1:0],s=F.at[o][(n+i+b.id)%4];ctx.drawImage(im,...s,F.w,F.h,x+u*2,y+v*2-4,F.w*2,F.h*2)});
+  if(base){if(d.smoke)smoke(x+d.smoke[0]*2,y+d.smoke[1]*2);if(d.glow)fireGlow(x+d.glow[0]*2,y+d.glow[1]*2);
+    if(d.hub){const w=BB_SAIL.w;ctx.drawImage(im,...BB_SAIL.at[(Math.floor(t*6)+b.id)%4],w,w,x+d.hub[0]*2-w+1,y+d.hub[1]*2-w+1,w*2,w*2)}}
+  else d.fire.forEach(([u,v],i)=>{if(v<rows)put(PGB_FIRE,(Math.floor(t*8)+i+b.id)%3,x+u*2-8,y+v*2-16)});
   if(!roof){if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.strokeRect(b.tx*T+1,b.ty*T+1,b.w*T-2,b.h*T-2)} hearBld(b)}
   if(selected||b.hp<b.maxHp) drawHp(b.x,y-6,b.w*T*0.8,b.hp/b.maxHp);
+  if(base&&!roof) bldBar(b);
+}
+// how far its building, training or research has come
+function bldBar(b){
+  const p=!b.done?b.prog:b.queue.length?b.qprog:b.research?b.research.prog:-1, x=b.tx*T, y=(b.ty+b.h)*T, w=b.w*T;
+  if(p>=0){ctx.fillStyle='#000a';ctx.fillRect(x+6,y-9,w-12,6);ctx.fillStyle=!b.done?'#e3ab3c':TEAM[b.owner].body;ctx.fillRect(x+7,y-8,(w-14)*clamp(p,0,1),4)}
 }
 function drawBuilding(b,selected){
-  const A=pgArt(b); if(A){drawPgBld(b,selected,A);return}
-  const c=TEAM[b.owner], x=b.tx*T, y=b.ty*T, w=b.w*T, h=b.h*T, sp=bldSprite(b.type,b.owner), top=BLD_TOP[b.type]*2;
+  const A=bldArt(b); if(A&&b.done){drawPicBld(b,selected,A);return}
+  const x=b.tx*T, y=b.ty*T, w=b.w*T, h=b.h*T, sp=A?picCut(A,b.owner):bldSprite(b.type,b.owner), top=bldTop(b)*2;
   if(!b.done){ctx.fillStyle='rgba(0,0,0,.28)';ctx.beginPath();ctx.ellipse(b.x+8,y+h-3,w*0.54,h*0.2,0,0,7);ctx.fill()}      // a finished building's shadow is painted on the ground
-  ctx.imageSmoothingEnabled=false;const sw=sp.width*2,sh2=sp.height*2,sx0=x-2,sy0=y-top-2;
+  ctx.imageSmoothingEnabled=false;const sw=sp.width*2,sh2=sp.height*2,sx0=A?(b.x-sp.width)&~1:x-2,sy0=y-top-(A?0:2),pole=A?picOf(A).cap*2:0;      // the scaffold stops below the flagpole
   if(b.done){ctx.drawImage(sp,sx0,sy0,sw,sh2);if(!b.ghost)bldLife(b,sx0+2,sy0+2)}       // a ghost is an enemy building as last seen, so nothing moves on it
   else{
     const cut=Math.round(sp.height*(1-clamp(b.prog,0.08,1)));
     ctx.globalAlpha=0.22;ctx.drawImage(sp,sx0,sy0,sw,sh2);ctx.globalAlpha=1;
     ctx.drawImage(sp,0,cut,sp.width,sp.height-cut,sx0,sy0+cut*2,sw,sh2-cut*2);
-    ctx.fillStyle=INK;for(const px of [x-1,x+w-5]){ctx.fillRect(px,sy0+8,6,sh2-10);} ctx.fillRect(x-1,sy0+cut*2-3,w+2,6);
-    ctx.fillStyle=WOOD[1];for(const px of [x,x+w-4]){ctx.fillRect(px,sy0+9,4,sh2-12);} ctx.fillRect(x,sy0+cut*2-2,w,4);
+    ctx.fillStyle=INK;for(const px of [x-1,x+w-5]){ctx.fillRect(px,sy0+pole+8,6,sh2-pole-10);} ctx.fillRect(x-1,sy0+cut*2-3,w+2,6);
+    ctx.fillStyle=WOOD[1];for(const px of [x,x+w-4]){ctx.fillRect(px,sy0+pole+9,4,sh2-pole-12);} ctx.fillRect(x,sy0+cut*2-2,w,4);
     ctx.fillStyle=WOOD[0];ctx.fillRect(x,sy0+cut*2-2,w,1);
   }
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,w-2,h-2)}
   if(b.ghost) return;
   hearBld(b);
   if(selected||b.hp<b.maxHp) drawHp(b.x,y-top-8,w*0.8,b.hp/b.maxHp);
-  const p=!b.done?b.prog:b.queue.length?b.qprog:b.research?b.research.prog:-1;
-  if(p>=0){ctx.fillStyle='#000a';ctx.fillRect(x+6,y+h-9,w-12,6);ctx.fillStyle=!b.done?'#e3ab3c':c.body;ctx.fillRect(x+7,y+h-8,(w-14)*clamp(p,0,1),4)}
+  bldBar(b);
 }
 // Roofs rise into the rows above a building's footprint, which the fog may cover even when part of the building is seen.
 // After the fog is drawn, every building the player knows is drawn again on top, down to its bottom row (dimmed if it is only remembered).
@@ -3093,7 +3145,7 @@ function dimSprite(type,owner){const k='d'+type+owner;if(SPRITES[k])return SPRIT
   const g=c.getContext('2d');g.drawImage(sp,0,0);g.globalCompositeOperation='source-atop';g.fillStyle=`rgba(12,15,10,${FOG_DIM/255})`;g.fillRect(0,0,c.width,c.height);return SPRITES[k]=c}
 function roofHidden(b){const v=G.fog.vis,rows=Math.ceil(bldTop(b)*2/T),o=Math.ceil((bldHalf(b)-b.w*16)/T);for(let y=b.ty-rows;y<b.ty+b.h-1;y++)for(let x=b.tx-o;x<b.tx+b.w+o;x++)if(!v[idx(clamp(x,0,MW-1),clamp(y,0,MH-1))])return true;return false}
 function drawRoof(b,selected){
-  const A=pgArt(b); if(A){drawPgBld(b,selected,A,true);return}
+  const A=bldArt(b); if(A){drawPicBld(b,selected,A,true);return}
   const top=BLD_TOP[b.type]*2, sp=b.ghost?dimSprite(b.type,b.owner):bldSprite(b.type,b.owner), x=b.tx*T, y=b.ty*T, sx0=x-2, sy0=y-top-2, rows=top/2+1+(b.h-1)*T/2;   // everything above the footprint's bottom row: no unit stands there, so nothing should cover it
   ctx.imageSmoothingEnabled=false;ctx.drawImage(sp,0,0,sp.width,rows,sx0,sy0,sp.width*2,rows*2);
   if(b.ghost) return;
@@ -3102,7 +3154,8 @@ function drawRoof(b,selected){
 }
 function drawMine(m,selected){
   const x=m.tx*T,y=m.ty*T;
-  ctx.imageSmoothingEnabled=false;ctx.drawImage(mineSprite(m.amount>0),x-2,y-2,68,68);
+  const A=mineArt(m),d=A&&BB[A]; ctx.imageSmoothingEnabled=false;
+  if(d) ctx.drawImage(ART.base,...d.at[m.amount>0?0:1],d.w,d.h,(m.x-d.w)&~1,y+T*2+2-d.h*2,d.w*2,d.h*2); else ctx.drawImage(mineSprite(m.amount>0),x-2,y-2,68,68);
   if(selected){ctx.strokeStyle='#9cff8a';ctx.lineWidth=2;ctx.strokeRect(x+1,y+1,T*2-2,T*2-2)}
 }
 // where a tree's picture sits, in art pixels: a few pixels off the middle of its tile, so a wood is not a grid
@@ -3195,23 +3248,25 @@ function render(){
   const sel=new Set(ui.sel), fog=fogOn();
   const tx0=Math.max(0,(x0/T|0)-1),tx1=Math.min(MW-1,(x1/T|0)+1),ty0=Math.max(0,(y0/T|0)-1),ty1=Math.min(MH-1,(y1/T|0)+1);
   const vis=e=>e.x>x0-80&&e.x<x1+80&&e.y>y0-80&&e.y<y1+80;
-  for(const e of G.ents) if(e.kind==='mine'&&vis(e)&&seenTile((e.x/T)|0,(e.y/T)|0)) drawMine(e,sel.has(e.id));
+  const ms=G.ents.filter(e=>e.kind==='mine'&&vis(e)&&seenTile((e.x/T)|0,(e.y/T)|0)); if(!ART.base) for(const e of ms) drawMine(e,sel.has(e.id));
   if(G.wb) wbSites();
   // enemy buildings out of sight are drawn as last seen, including ones destroyed since
   const shown=[];
   for(const e of G.ents) if(e.kind==='bld'){const k=known(e); if(k) shown.push(k)}
   if(fog) for(const m of G.fog.mem.values()) if(!G.byId.has(m.id)) shown.push(m);
+  if(!G.cards) noteStages(shown);
   // buildings are tall now: draw them row by row with the trees and units so nearer things cover farther ones
-  const bs=shown.filter(e=>e.x>x0-120&&e.x<x1+120&&e.y>y0-120&&e.y<y1+160).sort((a,b)=>(a.ty+a.h)-(b.ty+b.h));let bi=0;
-  while(bi<bs.length&&bs[bi].ty+bs[bi].h-1<ty0){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
+  const bs=shown.filter(e=>e.x>x0-120&&e.x<x1+120&&e.y>y0-120&&e.y<y1+160).sort((a,b)=>(a.ty+a.h)-(b.ty+b.h));
+  const ds=ART.base&&ms.length?bs.concat(ms).sort((a,b)=>(a.ty+a.h)-(b.ty+b.h)):bs, drawTall=e=>(e.kind==='mine'?drawMine:drawBuilding)(e,sel.has(e.id));let bi=0;      // the new mines are tall too
+  while(bi<ds.length&&ds[bi].ty+ds[bi].h-1<ty0){drawTall(ds[bi]);bi++}
   const us=G.ents.filter(e=>e.kind==='unit'&&vis(e)&&(e.owner===0||seeAt(e.x,e.y))).sort((a,b)=>a.y-b.y);
   let ui_=0;
   for(let y=ty0;y<=ty1;y++){
     ctx.imageSmoothingEnabled=false; for(let x=tx0,i=idx(tx0,y);x<=tx1;x++,i++){const t=G.terrain[i]; if(t===TREE) drawTree(x,y); else if(t===ROCK) drawRock(x,y,i)}
     const lim=(y+1)*T; while(ui_<us.length&&us[ui_].y<lim){drawUnit(us[ui_],sel.has(us[ui_].id));ui_++}
-    while(bi<bs.length&&bs[bi].ty+bs[bi].h-1<=y){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
+    while(bi<ds.length&&ds[bi].ty+ds[bi].h-1<=y){drawTall(ds[bi]);bi++}
   }
-  while(bi<bs.length){drawBuilding(bs[bi],sel.has(bs[bi].id));bi++}
+  while(bi<ds.length){drawTall(ds[bi]);bi++}
   while(ui_<us.length){drawUnit(us[ui_],sel.has(us[ui_].id));ui_++}
   // hero auras for the player's selected hero
   for(const id of ui.sel){const u=G.byId.get(id); if(u&&u.owner===0&&u.kind==='unit'&&UNIT[u.type].hero&&!UNIT[u.type].econ){ctx.strokeStyle='#f1c45355';ctx.lineWidth=1.5;ctx.setLineDash([4,7]);ctx.beginPath();ctx.arc(u.x,u.y,AURA_R,0,7);ctx.stroke();ctx.setLineDash([])}}
@@ -3244,6 +3299,7 @@ function render(){
     }
     else if(f.k==='puff'){if(!f.seen){f.seen=1;chips(f.x,f.y,f.big?18:7,['#d7c39a','#ad906e','#74665b','#efe2c4'],f.big?220:120)}const a=clamp(f.t/0.5,0,1),r=(f.big?46:16)*(1.3-a);ctx.fillStyle=`rgba(215,195,154,${a*0.45})`;ctx.beginPath();ctx.arc(f.x,f.y,r,0,7);ctx.fill()}
   }
+  if(STAGE.dust.length) drawDust();
   {const now=performance.now(),dt=ui.paused?0:Math.min(0.05,(now-(render.last||now))/1000);render.last=now;
    for(let i=PFX.length-1;i>=0;i--){const q=PFX[i];q.t-=dt;if(q.t<=0){PFX.splice(i,1);continue}q.x+=q.vx*dt;q.y+=q.vy*dt;q.vy+=260*dt;ctx.fillStyle=INK;ctx.fillRect(q.x-2,q.y-2,4,4);ctx.fillStyle=q.c;ctx.fillRect(q.x-1,q.y-1,2,2)}
    if(PFX.length>400) PFX.length=0}
@@ -3597,7 +3653,10 @@ function iconSrc(key){
   if(ICONS.has(key)) return ICONS.get(key);
   const [k,a,o]=key.split(':'), c=document.createElement('canvas'), g=c.getContext('2d');
   if(k==='px'){c.width=c.height=12;const m=PIX[a],oy=(12-m.length)>>1;m.forEach((row,y)=>[...row].forEach((ch,x)=>{if(PIX_PAL[ch]){g.fillStyle=PIX_PAL[ch];g.fillRect(x,y+oy,1,1)}}))}
-  else if(k==='b'){const sp=bldSprite(a,0),z=Math.min(48/sp.width,48/sp.height);c.width=c.height=48;g.imageSmoothingEnabled=false;g.drawImage(sp,(48-sp.width*z)/2,(48-sp.height*z)/2,sp.width*z,sp.height*z)}
+  else if(k==='b'){if(!ART.base&&!ART.baseNone) return null; const A=ART.base?bbName(a,+o||1):null;
+    if(A){const d=BB[A],F=BB_FLAG[a==='keep'?1:0],[u,v]=d.flag[0],n=Math.max(48,d.w,d.h+2),x=(n-d.w)>>1,y=(n-d.h+2)>>1;c.width=c.height=n;g.drawImage(ART.base,...d.at[0],d.w,d.h,x,y,d.w,d.h);g.drawImage(ART.base,...F.at[0][0],F.w,F.h,x+u,y+v-2,F.w,F.h);
+      if(d.hub){const w=BB_SAIL.w;g.drawImage(ART.base,...BB_SAIL.at[0],w,w,x+d.hub[0]-(w>>1),y+d.hub[1]-(w>>1),w,w)} ICONS.set(key,c);return c}
+    const sp=bldSprite(a,0),z=Math.min(48/sp.width,48/sp.height);c.width=c.height=48;g.imageSmoothingEnabled=false;g.drawImage(sp,(48-sp.width*z)/2,(48-sp.height*z)/2,sp.width*z,sp.height*z)}
   else if(k==='g'){if(!ART.pg) return ART.pgNone?iconSrc('b:tower'):null;const d=PGB[a],F=PGB_FLAG[0],x=(48-d.w)>>1,y=(48-d.h)>>1;c.width=c.height=48;g.drawImage(ART.pg,...d.at[0],d.w,d.h,x,y,d.w,d.h);      // a Gauntlet building, with its flag
     for(const [u,v] of d.flag) g.drawImage(ART.pg,...F.at[0][0],F.w,F.h,x+u,y+v-2,F.w,F.h)}
   else if(k==='h'){if(!ART.heroes) return null;const sl=+a;c.width=c.height=26;g.drawImage(ART.heroes,(sl%HD.cols)*26,((sl/HD.cols)|0)*26,26,26,0,0,26,26)}
@@ -3607,9 +3666,9 @@ function iconSrc(key){
   ICONS.set(key,c); return c;
 }
 function pixURL(n){try{return iconSrc('px:'+n).toDataURL()}catch(_){return ''}}
-const bldIcon=t=>'b:'+t;
+const bldIcon=t=>'b:'+t+':'+stageNow(0);                  // as it looks now, or would if it were built now
 function unitIcon(type,owner){const L=G.players[0].leader; return UNIT[type].hero&&owner===0&&L?'h:'+L.slot:'u:'+type+':'+owner}
-const iconOf=e=>e.kind==='unit'?(e.heroSlot!=null?'h:'+e.heroSlot:'u:'+e.type+':'+e.owner):e.kind==='mine'?'px:ore':'b:'+e.type;
+const iconOf=e=>e.kind==='unit'?(e.heroSlot!=null?'h:'+e.heroSlot:'u:'+e.type+':'+e.owner):e.kind==='mine'?'px:ore':'b:'+e.type+':'+stageOf(e);
 // an icon in the page: dd/ art as a background, anything else as a canvas filled by paintPics
 const pic=(key,cls='pic')=>!key?'':key.startsWith('dd/')?`<span class="${cls}" style="background-image:url(${key})"></span>`:`<canvas class="${cls}" data-ic="${key}" width="26" height="26"></canvas>`;
 function paintPics(root){
@@ -3664,12 +3723,13 @@ function hud(){
   const sel=[]; ui.sel=ui.sel.filter(id=>{const k=known(G.byId.get(id)); if(k) sel.push(k); return !!k});   // enemies that slip into the fog drop out of the selection
   const one=sel.length===1?sel[0]:null;
   // info box
-  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+Object.values(P.up).join('')+(one.research?Math.round(one.research.prog*100):'')+(one.ghost?'|g':''):'');
+  const iSig=ui.sel.join(',')+'|'+(one?Math.round(one.hp)+'|'+(one.amount||0)+'|'+(one.queue?one.queue.length:'')+'|'+(one.done?1:0)+'|'+(one.carry||0)+'|'+Object.values(P.up).join('')+(one.research?Math.round(one.research.prog*100):'')+(one.ghost?'|g':'')+(one.kind==='bld'?'|'+stageOf(one):''):'');
   if(iSig!==infoSig){infoSig=iSig;$('info').innerHTML=infoHtml(sel,one,P)}
+  {const c=$('bHome').firstElementChild,k=bldIcon('keep'); if(c.dataset.ic!==k){c.dataset.ic=k;delete c.dataset.ok}}      // the Keep button shows the Keep as it is now
   paintPics($('info'));paintPics($('cmds'));paintPics($('side'));
   // command buttons
   const list=buttons(sel,one,P,used,cap);
-  const sig='#'+list.map(b=>b.k+'|'+(b.icon?1:0)).join(',');      // never empty, so a new match with nothing selected clears the last one's buttons
+  const sig='#'+list.map(b=>b.k+'|'+(b.icon||0)).join(',');      // never empty, so a new match with nothing selected clears the last one's buttons
   acts=list.map(b=>b.act);
   if(sig!==cmdSig){                                  // a different set of buttons: build them
     cmdSig=sig;
@@ -3728,7 +3788,7 @@ function buttons(sel,one,P,used,cap){
       const lock=researchLock(0,key); if(lock===NOT_HERE) continue;
       if(lock&&key!=='hall'){const t=r.tier(l); if(t===tier+1&&t<=maxTier()) next.push(rName(key,l)); continue}   // the next tier: one line below
       const c=rCost(key,l), why=maxed?'':lock||(busy?(one.research.key===key?(key==='hall'?'Upgrading…':'Researching…'):one.type==='forge'?' ':d.name+' busy'):!afford(0,c)?need(c,P):'');   // in a busy Forge the one under way says so; the rest just wait
-      out.push({k:'r'+key+l+(busy?one.research.key:'')+(lock?'L':''),icon:RICON[key],label:rName(key,l),cls:'wide2',sub:maxed?'Maxed':cost(c)+' · '+r.note,why,off:maxed||!!why,act:()=>say(research(0,one,key))})}
+      out.push({k:'r'+key+l+(busy?one.research.key:'')+(lock?'L':''),icon:key==='hall'?'b:keep:'+Math.min(3,stageNow(0)+1):RICON[key].startsWith('b:')?bldIcon(RICON[key].slice(2)):RICON[key],label:rName(key,l),cls:'wide2',sub:maxed?'Maxed':cost(c)+' · '+r.note,why,off:maxed||!!why,act:()=>say(research(0,one,key))})}
     // what the next Keep upgrade opens here, in one button's space rather than a locked button each
     if(next.length) out.push({k:'n'+tier+next.length,cls:'next',label:'Tier '+(tier+1),sub:next.join(', '),why:'Needs Keep upgrade '+ROMAN[tier],off:true,act:()=>{}})
     if(one.queue.length) out.push({k:'c'+one.queue.length,label:'Cancel last',sub:'Refunds cost',act:()=>cancelLast(0,one)});
@@ -3850,7 +3910,7 @@ return `<ul>
 <li><b>Map:</b> two fingers to pan and pinch to zoom, or tap the small map.</li>
 <li><b>Grow:</b> you start with one goblin; train more at the Keep. New goblins go to the mine by themselves, so send some to the trees: everything but goblins and Warriors needs timber. Each Farm makes room for ${BLD.farm.supply} more, up to the army limit of ${lim[0]}. The Training Ground makes troops, the Forge researches upgrades.</li>
 <li><b>Build:</b> select a goblin, pick a building, tap or drag to place it, then tap the green footprint again (or press Build here). Tap a dimmed button to see what it needs.</li>
-<li><b>Science:</b> the Keep sets your tier. Tier 1: Warriors, Marksmen, the first weapons and armour, Goblin packs. Keep upgrade I (tier 2, limit ${lim[1]}) opens Towers, the Tavern and your leader, Mages, and more Forge research. Keep upgrade II (tier 3, limit ${lim[2]}) opens the last. The AI follows the same tree.</li>
+<li><b>Science:</b> the Keep sets your tier. Tier 1: Warriors, Marksmen, the first weapons and armour, Goblin packs. Keep upgrade I (tier 2, limit ${lim[1]}) opens Towers, the Tavern and your leader, Mages, and more Forge research. Keep upgrade II (tier 3, limit ${lim[2]}) opens the last. The AI follows the same tree. Each Keep upgrade makes the whole base look grander, yours and red’s, so scouting red shows its tier.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. A level’s army limit holds red back, not you. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
 <li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>

@@ -449,7 +449,7 @@ SCENERY_JS = r"""(quick)=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String
  for(const [k,V] of Object.entries(DEC)) for(const d of V) if(d.some(l=>l.length!==d[0].length)||[...d.join('')].some(c=>c!=='.'&&!'lmdf'.includes(c)&&!DEC_PAL[c])) chk('scenery picture '+k,false,'uneven rows or an unknown colour');
  // no unit is lost behind a building: one standing behind each kind is drawn through the roof
  for(const type of Object.keys(BLD)){RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'easy',seed:5});ui.fog=false;const d=BLD[type],q=type==='keep'?G().ents.find(e=>e.type==='keep'&&e.owner===0):(()=>{const f=DDWC.findSpot(0,d.w,d.h);return placeBuilding(type,0,f.tx,f.ty,true)})();
-   const u=spawnUnit('warrior',1,q.x,q.ty*32-3);cam.z=1;centreOn(q.x,q.y);const real=drawUnit,faint=drawFaint;let n=0,seen=0;drawUnit=(x,y)=>{if(x===u)n++;return real(x,y)};drawFaint=(x,y)=>{if(x===u)seen++;return faint(x,y)};render();drawUnit=real;drawFaint=faint;const hid=BLD_TOP[type]*2+5>COVER;
+   const u=spawnUnit('warrior',1,q.x,q.ty*32-3);cam.z=1;centreOn(q.x,q.y);const real=drawUnit,faint=drawFaint;let n=0,seen=0;drawUnit=(x,y)=>{if(x===u)n++;return real(x,y)};drawFaint=(x,y)=>{if(x===u)seen++;return faint(x,y)};render();drawUnit=real;drawFaint=faint;const hid=bldTop(q)*2+5>COVER;
    chk('a unit behind a '+BLD[type].name+' shows through',n>=1&&(!hid||seen===1),n+' '+seen)}
  // and with real pixels: a soldier stood on open tiles just behind trees, rocks, ridges and buildings always shows a good part of itself
  for(const map of ['wildwood','divide','crags','deepwood']){RG.start({mode:'skirmish',map,size:'small',level:'easy',seed:5});RG.drive(3);ui.fog=false;cam.z=1;const seen=[];let least=[9,''];
@@ -867,7 +867,7 @@ ART_JS = r"""(quick)=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.strin
  {go(1);const b=placeBuilding('tower',1,13,8,true);b.pg='post';chk('a Watch post is the wooden one, also as remembered in the fog',pgArt(b)==='post-wood'&&pgArt({...b,pg:undefined,ghost:true})==='post-wood',pgArt(b))}
  {won(5);go(6);const a=look().keep0;won(6);const b=look().keep0;go(6,6);const c=look().keep0;chk('a win does not change your Keep before the next match',a===K[0]&&b===K[0]&&c===K[1],[a,b,c])}
  {const bad=[];won(20);for(const id of [1,8,9,16,18,30,'climb-1']){go(id);RG.drive(id===8?40:24);const g=G(),t=()=>RG.fingerprint({...g,fx:0}),a=t(),rand=g.rand;let n=0;g.rand=()=>{n++;return rand()};const b=(()=>{for(let i=0;i<3;i++)render();return 0})();g.rand=rand;if(t()!==a||n)bad.push([id,n])} chk('drawing leaves the match and its random numbers as they were',!bad.length,bad)}
- {const bad=[];for(const s of [{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},{mode:'td',waves:10,seed:5},{mode:'warband',id:5,heroes:4}]){RG.start(s);RG.drive(3);render();if(G().ents.some(e=>e.kind==='bld'&&(pgArt(e)!==null||bldTop(e)!==BLD_TOP[e.type]||bldHalf(e)!==e.w*16)))bad.push(s.mode)} chk('the other modes keep their own buildings',!bad.length,bad)}
+ {const bad=[];for(const s of [{mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5},{mode:'td',waves:10,seed:5},{mode:'warband',id:5,heroes:4}]){RG.start(s);RG.drive(3);render();if(G().ents.some(e=>e.kind==='bld'&&(pgArt(e)!==null||PGB[bldArt(e)])))bad.push(s.mode)} chk('the other modes use none of The Gauntlet\u2019s buildings',!bad.length,bad)}
  {go(9);const px=()=>{const d=terrainCv.getContext('2d').getImageData(0,0,terrainCv.width,terrainCv.height).data;let h=0;for(let i=0;i<d.length;i++)h=Math.imul(h^d[i],16777619)|0;return h},im=ART.pg,a=px();ART.pg=null;fieldTick(1e9);const old=px();ART.pg=im;fieldTick(1e9);chk('a picture that comes late gets the same ground as one that was there',px()===a&&old!==a,'')}
  {go(30);const g=G(),t0=g.time,of=t=>{const d=ctx.drawImage,l=[];g.time=t;ctx.drawImage=function(im,...a){if(im===ART.pg)l.push(a.slice(0,2).join());return d.call(this,im,...a)};render();delete ctx.drawImage;g.time=t0;return l.join(' ')},f=[0,.1,.2,.3,.4,.5,.6].map(of);chk(CALM.matches?'with reduced motion flags and flames stand still':'flags and flames move',CALM.matches?new Set(f).size===1:new Set(f).size>2,new Set(f).size)}
  {const k=iconSrc('g:post-wood');chk('the Watch post card shows the wooden post',k&&pgIcon({k:'post'})==='g:post-wood','')}
@@ -889,6 +889,48 @@ def t_art(b, url, quick):
     pg = Page(b, url); pg.p.route('**/' + pic, lambda r: r.abort()); pg.load(); ok, without = pg.ev(ART_NONE_JS)
     chk('without the picture the drawn buildings stand in, on the card too', ok); chk('the match is the same with and without the picture', without == withpic, f'{withpic} with, {without} without')
     pg.errors[:] = [e for e in pg.errors if pic not in e]; rows += extra_rows(pg, 'gauntlet art, no picture'); pg.close()
+    from urllib.parse import unquote, urlparse
+    root = Path(unquote(urlparse(url).path)).parent; html = (root / 'index.html').read_text(encoding='utf-8'); sw = (root / 'sw.js').read_text(encoding='utf-8')
+    chk('the picture is beside the game and in the offline list, under one name', (root / pic).exists() and f"im.src='{pic}'" in html and f"'{pic}'" in sw)
+    return rows, None
+
+BASE_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d===undefined?'':d).slice(0,300)]),G=()=>DDWC.G;
+ // written out here on purpose, not read from the game
+ const ART1={keep:'keep1',farm:'farm1',training:'training1',forge:'forge1',tavern:'tavern2',tower:'tower1'}, MODES=[...['wildwood','divide','crags','deepwood'].map(map=>({mode:'skirmish',map,size:'small',level:'normal',seed:5})),{mode:'campaign',n:3},{mode:'td',waves:10,seed:5},{mode:'warband',id:5,heroes:4}];
+ const all=o=>{for(const t of Object.keys(BLD)){if(t==='keep')continue;const q=findSpot(o,BLD[t].w,BLD[t].h);if(q)placeBuilding(t,o,q.tx,q.ty,true)}};
+ chk('the picture is loaded',ART.base&&ART.base.width,ART.baseNone); if(!ART.base) return out;
+ {const c=document.createElement('canvas');c.width=ART.base.width;c.height=ART.base.height;const g=c.getContext('2d');g.drawImage(ART.base,0,0);const bad=[],at=(n,[x,y],w,h)=>{if(x<0||y<0||x+w>c.width||y+h>c.height){bad.push(n+' outside');return ''}const d=g.getImageData(x,y,w,h).data;let m='',k=0;for(let i=3;i<d.length;i+=4){const o=d[i]>0;m+=o?1:0;k+=o}if(!k)bad.push(n+' empty');return m};
+  for(const n in BB){const d=BB[n],a=at(n+' 0',d.at[0],d.w,d.h),b=at(n+' 1',d.at[1],d.w,d.h);if(!n.startsWith('mine')&&a!==b)bad.push(n+': blue and red differ in shape')} for(const f of BB_FLAG)f.at.forEach((l,o)=>l.forEach((a,i)=>at('flag '+o+i,a,f.w,f.h))); BB_SAIL.at.forEach((a,i)=>at('sail '+i,a,BB_SAIL.w,BB_SAIL.w));
+  chk('every building, mine, flag and sail is in the picture, blue and red in one shape',!bad.length,bad)}
+ {const bad=[];for(const s of MODES){RG.start(s);ui.fog=false;if(s.mode!=='warband'){all(0);all(1)}render();for(const e of G().ents)if(e.kind==='bld'&&(bldArt(e)!==ART1[e.type]||bldArt({...e,ghost:true})!==ART1[e.type]))bad.push([s.map||s.mode,e.type,bldArt(e)])} ui.fog=true;chk('every building in every main mode has its picture, also as remembered in the fog',!bad.length,bad)}
+ const ART3={keep:['keep1','keep2','keep3'],farm:['farm1','farm2','farm3'],training:['training1','training2','training3'],forge:['forge1','forge2','forge3'],tavern:['tavern2','tavern2','tavern3'],tower:['tower1','tower2','tower3']}, hall=(o,n)=>{G().players[o].up.hall=n};
+ {const bad=[];for(const s of MODES.filter(s=>s.mode!=='warband'&&s.mode!=='campaign')){RG.start(s);ui.fog=false;all(0);all(1);for(const [a,b] of [[0,1],[1,0],[1,2],[2,1],[2,2]]){hall(0,a);hall(1,b);render();for(const e of G().ents)if(e.kind==='bld'&&bldArt(e)!==ART3[e.type][e.owner?b:a])bad.push([s.map||s.mode,e.type,e.owner,a,b,bldArt(e)])}} ui.fog=true;chk('each side\u2019s whole base follows its own Keep\u2019s tier',!bad.length,bad)}
+ {const bad=[];CAMPAIGN.forEach((L,i)=>{RG.start({mode:'campaign',n:i+1});for(const o of [0,1]){const k=G().ents.find(e=>e.type==='keep'&&e.owner===o),want=o?Math.min((L.red&&L.red.hall||0)+1,L.tier||1):1;if(stageOf(k)!==want)bad.push([i+1,o,stageOf(k),want]);const was=G().players[o].up.hall;hall(o,2);if(stageOf(k)!==Math.min(3,G().maxTier))bad.push([i+1,o,'over the limit',stageOf(k)]);hall(o,was)}});chk('campaign: red starts at its own tier, and no base passes the level\u2019s limit',!bad.length,bad)}
+ {RG.start(MODES[0]);const g=G(),e=g.ents.find(e=>e.type==='keep'&&e.owner===1),f=g.fog,see=v=>{f.vis.fill(0);if(v)for(let y=e.ty;y<e.ty+3;y++)for(let x=e.tx;x<e.tx+3;x++)f.vis[idx(x,y)]=1;render();const k=known(e);return k?(k.ghost?'g':'')+bldArt(k):null},l=[];
+  l.push(see(0));see(1);f.mem.set(e.id,{...e,queue:[],research:null,ghost:true});l.push(see(1),see(0));hall(1,1);STAGE.dust=[];l.push(see(0));l.push(STAGE.dust.length);l.push(see(1),STAGE.dust.length);hall(1,2);l.push(see(1),STAGE.dust.length);l.push(see(0));STAGE.G=null;l.push(see(0));
+  chk('red\u2019s base in the fog keeps the look it had when last seen, and shows no dust for what was missed',JSON.stringify(l)===JSON.stringify([null,'keep1','gkeep1','gkeep1',0,'keep2',0,'keep3',CALM.matches?0:1,'gkeep3','gkeep1']),l)}
+ {RG.start(MODES[0]);all(0);render();const n=G().ents.filter(e=>e.kind==='bld'&&e.owner===0&&e.done).length;hall(0,1);render();const a=STAGE.dust.length;render();const b=STAGE.dust.length;G().time+=1;render();const c=STAGE.dust.length;RG.start(MODES[0]);render();chk('a puff of dust for each building, once, and gone in a second',CALM.matches?!a&&!b:a===n&&b===n&&!c&&!STAGE.dust.length,[n,a,b,c])}
+ {const bad=[];ui.fog=false;for(const st of [0,1,2])for(const type of Object.keys(BLD)){RG.start(MODES[0]);ui.fog=false;hall(0,st);const d=BLD[type],q=type==='keep'?G().ents.find(e=>e.type==='keep'&&e.owner===0):(()=>{const f=findSpot(0,d.w,d.h);return placeBuilding(type,0,f.tx,f.ty,true)})(),u=spawnUnit('warrior',1,q.x,q.ty*32-3);cam.z=1;centreOn(q.x,q.y);const real=drawUnit,faint=drawFaint;let n=0,seen=0;drawUnit=(x,y)=>{if(x===u)n++;return real(x,y)};drawFaint=(x,y)=>{if(x===u)seen++;return faint(x,y)};render();drawUnit=real;drawFaint=faint;if(!n||bldTop(q)*2+5>COVER&&seen!==1)bad.push([type,st,n,seen])} ui.fog=true;chk('a unit behind a building shows through at every tier',!bad.length,bad)}
+ {RG.start(MODES[0]);const w=G().ents.find(e=>e.type==='worker'&&e.owner===0),k=G().ents.find(e=>e.type==='keep'&&e.owner===0),ics=()=>[...document.querySelectorAll('#cmds [data-ic],#bHome [data-ic]')].map(c=>c.dataset.ic),l=[];for(const n of [0,1,2]){hall(0,n);select([w.id]);hud();l.push(ics().filter(x=>x.startsWith('b:')).every(x=>x.endsWith(':'+(n+1)))&&ics().length>4);select([k.id]);hud();l.push(n===2||ics().includes('b:keep:'+(n+2)))} chk('the build buttons show today\u2019s look, and the Keep upgrade the next one',l.every(Boolean),l)}
+ {const bad=[];for(const size of ['small','large'])for(const s of MODES){if(s.mode!=='skirmish'&&size==='large')continue;RG.start({...s,size});const ms=G().ents.filter(e=>e.kind==='mine'),mid=ms.filter(m=>mineArt(m)==='mineMid'),near=ms.filter(m=>Math.hypot(m.x-WW/2,m.y-WH/2)<T*2);if(s.mode==='td'?mid.length:mid.length!==near.length||s.mode==='skirmish'&&mid.length!==1)bad.push([s.map||s.mode,size,mid.length])} chk('the mine in the middle of the map, and only that one, is the big one',!bad.length,bad)}
+ {RG.start(MODES[0]);ui.fog=false;const m=G().ents.find(e=>e.kind==='mine'),of=n=>{const a=m.amount,d=ctx.drawImage;let g='';m.amount=n;ctx.drawImage=function(im,...a){if(im===ART.base)g=a.slice(0,2).join();return d.call(this,im,...a)};drawMine(m,false);delete ctx.drawImage;m.amount=a;return g};const k=mineArt(m);chk('a worked-out mine looks empty',of(5)===BB[k].at[0].join()&&of(0)===BB[k].at[1].join(),[of(5),of(0)]);ui.fog=true}
+ {const bad=[];for(const s of MODES){RG.start(s);RG.drive(s.mode==='td'?60:90);render();const g=G();g.players.forEach(p=>p.up.hall=Math.min(2,p.up.hall+1));const fp=()=>RG.fingerprint({...g,fx:0}),a=fp(),rand=g.rand;let n=0;g.rand=()=>{n++;return rand()};for(let i=0;i<3;i++)render();fieldTick(1e9);g.rand=rand;if(fp()!==a||n)bad.push([s.map||s.mode,n])} chk('drawing leaves the match as it was and uses none of its chance',!bad.length,bad)}
+ {RG.start(MODES[0]);all(0);const px=()=>{const d=terrainCv.getContext('2d').getImageData(0,0,terrainCv.width,terrainCv.height).data;let h=0;for(let i=0;i<d.length;i++)h=Math.imul(h^d[i],16777619)|0;return h},im=ART.base;fieldTick(1e9);const a=px();ART.base=null;render();fieldTick(1e9);const old=px();ART.base=im;fieldTick(1e9);chk('a picture that comes late gets the same ground as one in time',a===px()&&a!==old,[a,old,px()])}
+ {RG.start(MODES[0]);all(0);hall(0,2);render();const g=G(),t0=g.time,k=g.ents.find(e=>e.type==='keep'&&e.owner===0);centreOn(k.x,k.y);const of=t=>{const d=ctx.drawImage,l=[];g.time=t;ctx.drawImage=function(im,...a){if(im===ART.base)l.push(a.slice(0,2).join());return d.call(this,im,...a)};render();delete ctx.drawImage;g.time=t0;return l.join(' ')},f=[0,.1,.2,.3,.4,.5,.6].map(of);chk(CALM.matches?'with reduced motion the flags stand still':'the flags move and the windmill turns',(new Set(f).size===1)===!!CALM.matches&&new Set(f.join(' ').split(' ').filter(a=>BB_SAIL.at.some(s=>a===s.slice(0,1).concat(s[1]).join()))).size===(CALM.matches?1:4),[new Set(f).size,f[0]])}
+ {RG.start(MODES[0]);const q=findSpot(0,2,2),b=placeBuilding('farm',0,q.tx,q.ty,false),bad=[];centreOn(b.x,b.y);for(const p of [0,.01,.3,.7,.99]){b.prog=p;b.hp=b.maxHp*.5;try{drawBuilding(b,true)}catch(e){bad.push(String(e))}} chk('a building site draws at every stage',!bad.length,bad)}
+ {const bad=Object.keys(BLD).flatMap(t=>['',':1',':2',':3'].map(n=>t+n)).filter(t=>{const c=iconSrc('b:'+t);return !c||c.width!==c.height||c.width<48});chk('every building has a menu picture at every tier',!bad.length,bad)}
+ mainMenu();return out}"""
+BASE_RUN = "()=>{RG.start({mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5});RG.drive(120);render();return [DDWC.G.ents.filter(e=>e.kind==='bld').every(e=>bldArt(e)===null&&bldTop(e)===BLD_TOP[e.type])&&DDWC.G.ents.filter(e=>e.kind==='mine').every(m=>mineArt(m)===null)&&!!iconSrc('b:farm')&&!!iconSrc('b:farm:3'),RG.fingerprint({...DDWC.G,fx:0})]}"
+def t_base(b, url, quick):
+    """The main game's own buildings and mines: looks only, like The Gauntlet's."""
+    rows = []; chk = lambda n, ok, d='': rows.append(('base art', n, bool(ok), '' if ok else str(d)[:300])); pic = 'base-bld-1.png'
+    pg = Page(b, url); pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); rows += [('base art', n, ok, d) for n, ok, d in pg.ev(BASE_JS)]
+    pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); _, withpic = pg.ev(BASE_RUN); rows += extra_rows(pg, 'base art'); pg.close()
+    pg = Page(b, url); pg.p.emulate_media(reduced_motion='reduce'); pg.load(); pg.p.wait_for_function('ART.base||ART.baseNone'); still = [r for r in pg.ev(BASE_JS) if 'reduced motion' in r[0]]
+    chk('with reduced motion the flags stand still', len(still) == 1 and still[0][1], still); rows += extra_rows(pg, 'base art, reduced motion'); pg.close()
+    pg = Page(b, url); pg.p.route('**/' + pic, lambda r: r.abort()); pg.load(); pg.p.wait_for_function('ART.baseNone'); ok, without = pg.ev(BASE_RUN)
+    chk('without the picture the drawn buildings and mines stand in, in the menus too', ok); chk('the match is the same with and without the picture', without == withpic, f'{withpic} with, {without} without')
+    pg.errors[:] = [e for e in pg.errors if pic not in e]; rows += extra_rows(pg, 'base art, no picture'); pg.close()
     from urllib.parse import unquote, urlparse
     root = Path(unquote(urlparse(url).path)).parent; html = (root / 'index.html').read_text(encoding='utf-8'); sw = (root / 'sw.js').read_text(encoding='utf-8')
     chk('the picture is beside the game and in the offline list, under one name', (root / pic).exists() and f"im.src='{pic}'" in html and f"'{pic}'" in sw)
@@ -984,7 +1026,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music', 'art': 'gauntlet art'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music', 'art': 'gauntlet art', 'base': 'base art'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -995,7 +1037,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a), 'art': lambda: t_art(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a), 'art': lambda: t_art(b, url, *a), 'base': lambda: t_base(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -1036,6 +1078,7 @@ def main():
     if want('sound'): jobs.append(('sound', (o.quick,)))
     if want('music'): jobs.append(('music', (o.quick,)))
     if want('art'): jobs.append(('art', (o.quick,)))
+    if want('base'): jobs.append(('base', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     if want('tour'): jobs.append(('tour', (o.quick,)))
     if want('favours'): jobs.append(('favours', (o.quick,)))
@@ -1044,7 +1087,7 @@ def main():
     if want('daily'): jobs.append(('daily', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9, 'art': 5}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9, 'art': 5, 'base': 5}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -1063,7 +1106,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'gauntlet art', 'sound', 'music', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'gauntlet art', 'base art', 'sound', 'music', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:
