@@ -170,6 +170,12 @@ with sync_playwright() as pw:
     with pg.expect_download() as dl:pg.click('#tracks li:nth-child(9) a.dl')
     f=dl.value;ok('owner: a download arrives, whole and named',f.suggested_filename=='One More Stone - 09 - Battle High.m4a' and os.path.getsize(f.path())==os.path.getsize('/Users/cptspike/DDWC/album/tracks/09.m4a'),f.suggested_filename)
     r=playing(pg,10,'5:29');ok('owner: track 10 plays in full',r is True,r)
+    import zipfile
+    with pg.expect_download(timeout=30000) as dl:pg.click('#all')
+    z=zipfile.ZipFile(dl.value.path());names=z.namelist()
+    ok('owner: the album arrives as one zip',dl.value.suggested_filename=='One More Stone.zip' and len(names)==11 and z.testzip() is None and names[8]=='One More Stone/09 - Battle High.m4a',names[:2])
+    ok('owner: every track in the zip is whole',all(z.read(nm)==open('/Users/cptspike/DDWC/album/tracks/%02d.m4a'%(i+1),'rb').read() for i,nm in enumerate(names)))
+    ok('owner: the page says so','One More Stone.zip' in T(pg,'say'),T(pg,'say'))
     pg.evaluate("document.getElementById('seek').value=900;document.getElementById('seek').onchange()");pg.wait_for_timeout(700)
     ok('owner: seeking works',T(pg,'time').startswith('4:5') or T(pg,'time').startswith('5:0'),T(pg,'time'))
     pg.screenshot(path='album-open.png',full_page=True)

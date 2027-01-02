@@ -81,6 +81,7 @@ code{font-size:13px;overflow-wrap:anywhere}
   <div id="open" hidden>
     <p class="ok" style="color:var(--ok)">This album is yours. Every track plays in full, and the arrow beside each one downloads it.</p>
     <p class="dim">Wallet <code id="who"></code><br>This device remembers it for 30 days. After that, or on another device, connect the same wallet again. You never pay twice.</p>
+    <button class="big" id="all">Download the album</button>
     <button class="plain" id="forget">Forget this device</button>
   </div>
   <div id="say" role="status" aria-live="polite"></div>
@@ -284,6 +285,41 @@ $('useTx').onclick=async()=>{
   catch(e){say(e.message,'bad')}finally{busy=false}
 };
 $('forget').onclick=async()=>{try{await api('lock',{})}catch(_){} setOpen(null);$('connect').hidden=false;$('buy').hidden=true;$('byHand').hidden=true;say('This device has forgotten the wallet. The album is still yours.')};
+
+/* ---- the whole album as one file: the tracks are fetched here and packed, unshrunk, into a zip ---- */
+const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=CRC[(c^u[i])&255]^(c>>>8);return (c^0xFFFFFFFF)>>>0};
+function zip(files){      // files: [{name, data}]
+  const parts=[],dir=[];let at=0;const enc=new TextEncoder();
+  for(const f of files){
+    const name=enc.encode(f.name),crc=crc32(f.data),head=new DataView(new ArrayBuffer(30));
+    head.setUint32(0,0x04034b50,true);head.setUint16(4,20,true);head.setUint16(6,0x0800,true);head.setUint16(8,0,true);head.setUint16(10,0,true);head.setUint16(12,0x5E21,true);   // stored, 1 Jan 2027
+    head.setUint32(14,crc,true);head.setUint32(18,f.data.length,true);head.setUint32(22,f.data.length,true);head.setUint16(26,name.length,true);head.setUint16(28,0,true);
+    const c=new DataView(new ArrayBuffer(46));
+    c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,0,true);c.setUint16(14,0x5E21,true);
+    c.setUint32(16,crc,true);c.setUint32(20,f.data.length,true);c.setUint32(24,f.data.length,true);c.setUint16(28,name.length,true);c.setUint32(42,at,true);
+    parts.push(head,name,f.data);dir.push(c,name);at+=30+name.length+f.data.length;
+  }
+  const size=dir.reduce((n,x)=>n+x.byteLength,0),end=new DataView(new ArrayBuffer(22));
+  end.setUint32(0,0x06054b50,true);end.setUint16(8,files.length,true);end.setUint16(10,files.length,true);end.setUint32(12,size,true);end.setUint32(16,at,true);
+  return new Blob([...parts,...dir,end],{type:'application/zip'});
+}
+$('all').onclick=async()=>{
+  if(busy||!unlocked) return; busy=true;$('all').disabled=true;
+  try{
+    const files=[];
+    for(let n=1;n<=TRACKS.length;n++){
+      say('Fetching track '+n+' of '+TRACKS.length+'…');
+      let r;try{r=await fetch(API+'track/'+two(n))}catch(_){throw new Error('Track '+n+' did not load. Check your connection and try again.')}
+      if(r.status===401){setOpen(null);throw new Error('This device is no longer remembered. Connect the wallet again.')}
+      if(!r.ok) throw new Error(r.status===404||r.status===503?'Track '+n+' is not in the album\'s storage right now. Your purchase is safe; please try again later.':'Track '+n+' did not load. Try again.');
+      files.push({name:'One More Stone/'+two(n)+' - '+TRACKS[n-1][0]+'.m4a',data:new Uint8Array(await r.arrayBuffer())});
+    }
+    say('Packing…');
+    const a=document.createElement('a'),u=URL.createObjectURL(zip(files));a.href=u;a.download='One More Stone.zip';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),60000);
+    say('The album was handed to your browser as One More Stone.zip.','ok');
+  }catch(e){say(e.message,'bad')}finally{busy=false;$('all').disabled=false}
+};
 
 /* ---- buying: burn the price from the wallet's own Gold, with the album's note ---- */
 function steps(){
