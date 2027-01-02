@@ -170,6 +170,26 @@
   ],
   "fp": "110332fa20236818"
  },
+ "endless": {
+  "end": "lost",
+  "how": null,
+  "t": 1639.37,
+  "units": [
+   1,
+   9
+  ],
+  "fp": "a61a04eb46f69edd"
+ },
+ "endless, Keep and Towers upgraded": {
+  "end": "lost",
+  "how": null,
+  "t": 2526.47,
+  "units": [
+   0,
+   13
+  ],
+  "fp": "3dcf1d98d46193f4"
+ },
  "gauntlet easy": {
   "end": "won",
   "how": "time",

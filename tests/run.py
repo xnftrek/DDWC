@@ -32,7 +32,8 @@ def golden_specs(quick):
                 out.append((f'skirmish {mp_} {sz} {lv}', {'mode': 'skirmish', 'map': mp_, 'size': sz, 'level': lv, 'seed': seed}, 900))
     for n in ([1] if quick else [1, 3, 5, 8, 10, 13, 16, 18, 20]): out.append((f'campaign {n}', {'mode': 'campaign', 'n': n}, 1500))
     for w in ([10] if quick else [10, 15, 20]): out.append((f'tower defence {w} waves', {'mode': 'td', 'waves': w, 'seed': 300 + w}, 4000))
-    if not quick: out += [('siege', {'mode': 'td', 'level': 'siege', 'waves': 20, 'seed': 340}, 4000), ('siege, Keep and Towers upgraded', {'mode': 'td', 'level': 'siege', 'waves': 20, 'seed': 341, 'ups': 1}, 4000)]
+    if not quick: out += [('siege', {'mode': 'td', 'level': 'siege', 'waves': 20, 'seed': 340}, 4000), ('siege, Keep and Towers upgraded', {'mode': 'td', 'level': 'siege', 'waves': 20, 'seed': 341, 'ups': 1}, 4000),
+                          ('endless', {'mode': 'td', 'level': 'endless', 'seed': 360}, 9000), ('endless, Keep and Towers upgraded', {'mode': 'td', 'level': 'endless', 'seed': 361, 'ups': 1}, 9000)]
     for lv in (['normal'] if quick else ['easy', 'normal', 'hard']): out.append((f'gauntlet {lv}', {'mode': 'gauntlet', 'level': lv, 'seed': 77}, 400))
     for i in ([1, 6] if quick else [1, 2, 3, 4, 5, 6]): out.append((f'warband {i} · full band', {'mode': 'warband', 'id': i, 'heroes': 4}, 900))
     if not quick: out.append(('warband 6 · one hero', {'mode': 'warband', 'id': 6, 'heroes': 1}, 900))
@@ -60,7 +61,7 @@ RESUME_SPECS = [('skirmish wildwood small normal', {'mode': 'skirmish', 'map': '
 
 RESUME_SPECS += [('campaign 6, a favour used', {'mode': 'campaign', 'n': 6, 'fav': 150}, 900), ('ladder 5, a favour used', {'mode': 'ladder', 'id': 5, 'seed': 51, 'fav': 40}, 400), ('warband 6, a favour used', {'mode': 'warband', 'id': 6, 'heroes': 4, 'fav': 1}, 900)]
 
-RESUME_SPECS += [('campaign 20, two second winds', {'mode': 'campaign', 'n': 20, 'wind': 2}, 1200), ('tower defence 20 waves, a second wind', {'mode': 'td', 'waves': 20, 'seed': 320, 'wind': 1}, 4000), ('ladder 13, two second winds', {'mode': 'ladder', 'id': 13, 'seed': 131, 'wind': 2}, 600), ('warband 6 alone, a second wind', {'mode': 'warband', 'id': 6, 'heroes': 1, 'wind': 1}, 900), ('siege, Keep and Towers upgraded', {'mode': 'td', 'level': 'siege', 'waves': 20, 'seed': 341, 'ups': 1}, 4000)]
+RESUME_SPECS += [('campaign 20, two second winds', {'mode': 'campaign', 'n': 20, 'wind': 2}, 1200), ('tower defence 20 waves, a second wind', {'mode': 'td', 'waves': 20, 'seed': 320, 'wind': 1}, 4000), ('ladder 13, two second winds', {'mode': 'ladder', 'id': 13, 'seed': 131, 'wind': 2}, 600), ('warband 6 alone, a second wind', {'mode': 'warband', 'id': 6, 'heroes': 1, 'wind': 1}, 900), ('siege, Keep and Towers upgraded', {'mode': 'td', 'level': 'siege', 'waves': 20, 'seed': 341, 'ups': 1}, 4000), ('endless, a second wind', {'mode': 'td', 'level': 'endless', 'seed': 362, 'ups': 1, 'wind': 1}, 9000)]
 
 # Pause, Save and quit, Resume: (name, match, cap, how many moments). At least three moments per mode, one of them mid-fight.
 QUIT_SPECS = [('skirmish', RESUME_SPECS[0][1], 900), ('campaign 1', RESUME_SPECS[1][1], 1500), ('campaign 7', {'mode': 'campaign', 'n': 7}, 900), ('campaign 13', {'mode': 'campaign', 'n': 13}, 900), ('campaign 20', {'mode': 'campaign', 'n': 20}, 900), ('tower defence', next(s[1] for s in RESUME_SPECS if s[0].startswith('tower')), 4000),
@@ -198,7 +199,7 @@ def t_pause(b, url, quick):
     # one tap on Abandon is taken back by any other button
     fresh(); tap('bPause'); tap('psDrop'); tap('psSave'); tap('psDrop'); chk('abandon · another button takes back the first tap', ev("ui.started&&!!document.getElementById('psDrop')"))
     # starting over a saved match: every Start button asks once; no keeps the save and the page, yes starts
-    starts = [('skirmish', "(ui.mode='skirmish',freePlay())", '#go', '!G.td&&!G.cards&&!G.wb'), ('tower defence', "(ui.mode='td',freePlay())", '#go2', '!!G.td'), ('siege', "(ui.mode='td',freePlay())", '#go4', "!!G.td&&G.td.level==='siege'"), ('ladder', "deckPage({id:1})", '#dStart', '!!G.cards'), ('quick match', "deckPage({quick:'easy'})", '#dStart', '!!G.cards'),
+    starts = [('skirmish', "(ui.mode='skirmish',freePlay())", '#go', '!G.td&&!G.cards&&!G.wb'), ('tower defence', "(ui.mode='td',freePlay())", '#go2', '!!G.td'), ('siege', "(ui.mode='td',freePlay())", '#go4', "!!G.td&&G.td.level==='siege'"), ('endless', "(ui.mode='td',freePlay())", '#go5', "!!G.td&&G.td.level==='endless'"), ('ladder', "deckPage({id:1})", '#dStart', '!!G.cards'), ('quick match', "deckPage({quick:'easy'})", '#dStart', '!!G.cards'),
               ('bonus gauntlet', "bonusCard(0)", '#cGo', '!!G.cards&&ui.tour===0'), ('bonus gauntlet, its deck page', "bonusPick(0)", '#dStart', '!!G.cards&&ui.tour===0'), ('bonus warband', "bonusCard(2)", '#cGo', '!!G.wb&&ui.tour===2'), ('warband', "(ui.mode='warband',wbBandPage(1))", '#wbStart', '!!G.wb'), ('campaign', "levelCard(1)", '#cGo', "ui.camp&&ui.camp.n===1"),
               ('bonus tower defence', "bonusCard(1)", '#cGo', '!!G.td&&ui.tour===1')]
     for n, js, sel, is_ in starts:
@@ -295,7 +296,7 @@ def t_levels(b, url, quick):
     rows = [('every level starts', n, ok, d) for n, ok, d in pg.ev(LEVEL_JS, w)]
     rows += extra_rows(pg, 'every level starts'); pg.close(); return rows, None
 
-KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband', 'ddwc.sound', 'ddwc.daily']
+KEYS = ['ddwc.save', 'ddwc.campaign', 'ddwc.ladder', 'ddwc.hints', 'ddwc.mode', 'ddwc.map', 'ddwc.size', 'ddwc.mute', 'ddwc.pgdeck', 'ddwc.warband', 'ddwc.sound', 'ddwc.daily', 'ddwc.endless']
 BAD = ['{not json', '"a string"', '12345', '[]', '{"won":"x","found":[1,2],"v":99}', 'null', '']
 WALK = r"""(()=>{const steps=[];const click=id=>{const e=document.getElementById(id);if(!e)throw new Error('missing #'+id);e.click()};
   if(!document.getElementById('mFree')) return 'menu did not draw';
@@ -336,6 +337,8 @@ PAGES_JS = {
  'result card · daily lost': "(DAYAT(20813),DAYS(20812,9),RG.start({mode:'daily',day:20813}),DDWC.G.time=DDWC.G.daily.clock-1,DDWC.fast(2))",
  'share view · daily': "(DAYAT(20812),RG.start({mode:'daily',day:20812}),RG.drive(20),pgEnd(0,'extra'),shareArt().then(()=>new Promise(ok=>{const c=shareDraw(shareFacts());c.toBlob(b=>{shareView(c,b,'x.png');setTimeout(ok,300)})})))",
  'free play · tower defence': "(ui.mode='td',freePlay())",
+ 'free play · tower defence, an Endless best': "(localStorage.setItem('ddwc.endless','29'),ui.mode='td',freePlay())",
+ 'result card · endless': "(localStorage.removeItem('ddwc.endless'),RG.start({mode:'td',level:'endless',seed:5}),RG.drive(20),DDWC.G.td.wave=30,DDWC.G.time=3400,kill(DDWC.G.ents.find(e=>e.type==='keep')),DDWC.fast(0.1))",
  'free play · ladder': "(ui.mode='cards',freePlay())",
  'deck page': "deckPage({id:1})",
  'ladder, both tiers open': "(LADH([...Array(22).keys()].map(i=>i+1),['mirror','den']),ui.mode='cards',ui.lFold=[true,true],freePlay())",
@@ -570,7 +573,7 @@ CLARITY_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'
  // Help says what the tables say
  helpPage();const H=document.getElementById('ovCard').innerText.replace(/\s+/g,' '),has=(w,t)=>chk('help · '+w,H.includes(t),'missing: '+t);
  has('ladder levels',LADDER.length+' levels, each a different opponent');has('secrets',SECRETS.length+' more are hidden');has('first attack on Easy','on Easy ('+AI_LEVEL.easy.army+' troops)');
- has('waves',['easy','normal'].map(l=>TD_LEVEL[l].waves).join(', ')+' or '+TD_LEVEL.hard.waves+' waves, or Siege: '+TD_LEVEL.siege.waves+' far bigger waves');has('missions',WB_MISSIONS.length+' missions');has('health decides','more building health wins');for(const L of LADDER)for(const k of ladderTwists(ladderRules(L,{})))has('twist '+k+' ('+L.name+')',twistText(k,1,ladderRules(L,{})).replace(/\s+/g,' '));for(const b of BONUS)has('bonus '+b.name,b.name);
+ has('waves',['easy','normal'].map(l=>TD_LEVEL[l].waves).join(', ')+' or '+TD_LEVEL.hard.waves+' waves, or Siege: '+TD_LEVEL.siege.waves+' far bigger waves');has('endless','Endless has no last wave: it starts as Hard does and grows until your Keep falls, and your best is kept on this device');has('missions',WB_MISSIONS.length+' missions');has('health decides','more building health wins');for(const L of LADDER)for(const k of ladderTwists(ladderRules(L,{})))has('twist '+k+' ('+L.name+')',twistText(k,1,ladderRules(L,{})).replace(/\s+/g,' '));for(const b of BONUS)has('bonus '+b.name,b.name);
  chk('help · nothing undefined',!/undefined|NaN|\[object/.test(H),'');
  deckPage({id:1});chk('deck page · the goal',[...document.querySelectorAll('.lline')].some(p=>p.textContent==='Goal: Have more buildings standing at 3:00. Fell the Keep to win at once.'),[...document.querySelectorAll('.lline')].map(p=>p.textContent).join(' | '));
  mainMenu();return out}"""
@@ -592,7 +595,7 @@ TOUR_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':String(d||'')]
    ui.cFold=CHAPTERS.map(()=>true);levelSelect();document.querySelector('.lvl[data-b="'+i+'"]').click();const c=text();chk('bonus '+B.id+' · its card',c.includes(B.what)&&(!B.job||c.includes(B.job))&&!/undefined|NaN/.test(c),c);ui.cFold=null}
  chk('bonuses · the hero’s job is said once per kind of hero',BONUS.filter(B=>B.job).length===2,'');
  // the door at the end: once won, or lost twice; its numbers are the tables', its buttons go where they say
- const say={gauntlet:()=>(LADDER.length-1)+' more levels in '+PG_NAME+', and '+(SECRETS.length-ladderLoad().found.length)+' secrets',gate:()=>[10,15].join(', ')+' or '+TD_LEVEL.hard.waves+' waves, or Siege',warband:()=>'Five more missions',kindler:()=>(LADDER.length-1)+' more levels in '+PG_NAME,court:()=>'The Endless Climb'};
+ const say={gauntlet:()=>(LADDER.length-1)+' more levels in '+PG_NAME+', and '+(SECRETS.length-ladderLoad().found.length)+' secrets',gate:()=>[10,15].join(', ')+' or '+TD_LEVEL.hard.waves+' waves, Siege or Endless',warband:()=>'Five more missions',kindler:()=>(LADDER.length-1)+' more levels in '+PG_NAME,court:()=>'The Endless Climb'};
  const there={gauntlet:()=>!!document.querySelector('[data-lad]'),gate:()=>ui.mode==='td'&&!!$('go2'),warband:()=>!!document.querySelector('[data-wb]'),kindler:()=>!!document.querySelector('[data-lad]'),court:()=>!!document.querySelector('[data-lad]')||!!document.querySelector('[data-floor]')};
  for(let i=0;i<BONUS.length;i++){const B=BONUS[i];wipe();
    end(i,true);const d=document.querySelector('.rdoor');let t=d&&d.textContent;chk('door '+B.id+' · won, with its numbers',t&&t.toLowerCase().includes(say[B.id]().toLowerCase()),t+' / '+say[B.id]());
@@ -1106,14 +1109,51 @@ SIEGE_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringif
  const row=(l,ns)=>{const R=TD_LEVEL[l];return [R.waves,R.first,R.gap,R.hp,...ns.map(n=>R.size(n))].join()};
  // written out here on purpose, not read from the game
  chk('its own numbers',row('siege',[1,5,10,15,20])==='20,75,3,0.23,10,18,32,52,76',row('siege',[1,5,10,15,20]));
- chk('Easy, Normal and Hard are as they were',row('easy',[1,5,10])==='10,75,30,0.07,3,7,12'&&row('normal',[1,8,15])==='15,75,25,0.09,4,14,24'&&row('hard',[1,10,20])==='20,75,25,0.12,5,19,35'&&Object.keys(TD_LEVEL).join()==='easy,normal,hard,siege',[row('easy',[1,5,10]),row('normal',[1,8,15]),row('hard',[1,10,20])]);
- {const bad=[];for(const m of ['skirmish','td']){ui.mode=m;freePlay();const b=[...document.querySelectorAll('.starts .go')].map(x=>x.id+' '+x.innerText.replace(/\s+/g,' '));if(b.length!==(m==='td'?4:3)||!!$('siegeNote')!==(m==='td')||/Siege/.test(b.join())!==(m==='td'))bad.push(b)}
+ chk('Easy, Normal and Hard are as they were',row('easy',[1,5,10])==='10,75,30,0.07,3,7,12'&&row('normal',[1,8,15])==='15,75,25,0.09,4,14,24'&&row('hard',[1,10,20])==='20,75,25,0.12,5,19,35'&&Object.keys(TD_LEVEL).join()==='easy,normal,hard,siege,endless',[row('easy',[1,5,10]),row('normal',[1,8,15]),row('hard',[1,10,20])]);
+ {const bad=[];for(const m of ['skirmish','td']){ui.mode=m;freePlay();const b=[...document.querySelectorAll('.starts .go')].map(x=>x.id+' '+x.innerText.replace(/\s+/g,' '));if(b.length!==(m==='td'?5:3)||!!$('siegeNote')!==(m==='td')||/Siege/.test(b.join())!==(m==='td'))bad.push(b)}
   chk('the fourth button is there in tower defence only, first visit included',!bad.length&&/^Siege · 20 waves · about \d+ minutes$/.test($('go4').innerText.replace(/\s+/g,' '))&&!$('go4').disabled,bad)}
  {const l=[];for(const [id,lv] of [['go','easy'],['go2','normal'],['go3','hard'],['go4','siege']]){ui.started=false;ui.mode='td';freePlay();$(id).click();l.push(G().td.level===lv&&ui.started&&G().map==='road')}chk('each button starts its own strength',l.every(Boolean),l)}
  {ladderLoad();ui.mode='cards';freePlay();const a=/Siege/.test(card());const L=[];for(let d=20811;d<20900;d++){const P=dailyPlan(d);if(P.id==='purse'){dailyBoot(d);L.push(G().td.level+(G().td.rules?'':' no rules'))}}bonusStart(1);L.push(G().td.level+' bonus');chk('not in The Gauntlet, the daily or the campaign’s bonus',!a&&L.length>1&&!/siege/.test(L.join()),[a,L.slice(0,4)])}
  {const l=[];for(const [w,re] of [[0,/held all 20 waves/],[1,/fell on wave 3 of 20/]]){RG.start({mode:'td',level:'siege',waves:20,seed:5});RG.drive(20);G().td.wave=w?3:20;G().time=900;ui.paused=false;G().over={winner:w};hooks.onEvent('over',G().over);const t=card();l.push(re.test(t)&&/The Road · 20 waves · Siege/.test(t)&&!/undefined|NaN/.test(t)||t)}chk('the result card names it, won and lost',l.every(x=>x===true),l)}
  {RG.start({mode:'td',level:'siege',waves:20,seed:5});RG.drive(90);ui.paused=true;const P=saveLabel();chk('the pause page names it',/^Tower defence · Siege · wave 1 of 20 · /.test(P),P);RG.start({mode:'td',waves:20,seed:5});RG.drive(90);chk('and still names Hard by its waves',/^Tower defence · 20 waves · wave 1 of 20 · /.test(saveLabel()),saveLabel())}
  mainMenu();return out}"""
+ENDLESS_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d===undefined?'':d).slice(0,300)]),G=()=>DDWC.G,$=i=>document.getElementById(i),card=()=>$('ovCard').innerText.replace(/\s+/g,' ');
+ const K='ddwc.endless',best=()=>localStorage.getItem(K),L=TD_LEVEL.endless,H=TD_LEVEL.hard,S=TD_LEVEL.siege,go=(t=20)=>{RG.start({mode:'td',level:'endless',seed:5});RG.drive(t)},two=x=>Math.round(x*100)/100;
+ // the Keep falls while wave n is out
+ const fall=n=>{go();G().td.wave=n;G().td.next=null;G().time=900;ui.paused=false;kill(G().ents.find(e=>e.type==='keep'&&e.owner===0));DDWC.fast(.1);return card()};
+ // written out here on purpose, not read from the game
+ const now=[1,10,11,15,16,20,25,26,40].map(n=>[L.size(n),two(L.tough(n)),L.rest(n),two(L.pace(n))].join('/')).join(' ');
+ chk('its own numbers',L.first===75&&L.waves===Infinity&&now==='5/1/25/0.9 19/2.08/12/0.9 23/2.33/3/0.87 39/3.33/3/0.75 43/3.58/3/0.72 59/3.82/3/0.6 79/4.39/3/0.6 80/4.66/3/0.6 80/14.74/3/0.6',now);
+ {const bad=[];for(let n=1;n<=10;n++)if(L.size(n)!==H.size(n)||Math.abs(L.tough(n)-(1+H.hp*(n-1)))>1e-9||n<10&&L.rest(n)!==H.gap||L.pace(n)!==.9)bad.push(n);chk('up to wave 10 it is Hard',!bad.length,bad)}
+ {const bad=[];for(let n=2;n<=300;n++)if(!(L.tough(n)>L.tough(n-1))||L.size(n)<L.size(n-1)||L.size(n)>80||L.rest(n)<3||L.pace(n)<.6)bad.push(n);chk('it grows at every wave, and never sends more than 80 troops',!bad.length,bad)}
+ localStorage.removeItem(K);
+ {const b=()=>[...document.querySelectorAll('.starts .go')].map(x=>x.innerText.replace(/\s+/g,' '));ui.mode='skirmish';freePlay();const a=b();ui.mode='td';freePlay();const c=b();localStorage.setItem(K,'1');freePlay();const d=b();localStorage.setItem(K,'29');freePlay();const e=b();localStorage.removeItem(K);
+  chk('the fifth button, in tower defence only, says your best once there is one',!/Endless/.test(a.join())&&c[4]==='Endless · waves without end'&&d[4]==='Endless · your best: 1 wave'&&e[4]==='Endless · your best: 29 waves'&&e.length===5,[a,c,d,e])}
+ {ui.started=false;ui.mode='td';freePlay();$('go5').click();chk('it starts an Endless match on The Road',G().td.level==='endless'&&ui.started&&G().map==='road',G().td.level)}
+ {go(74);const t=[];const say=()=>$('toast').textContent;DDWC.fast(3);hud();t.push(say());const n1=$('nWave').textContent;ui.paused=true;const P=saveLabel();G().td.wave=24;G().td.next=G().time;G().td.queue=[];DDWC.fast(.1);hud();t.push(say());
+  chk('nothing says "of N": the counter, the message and the pause page',n1==='1'&&$('nWave').textContent==='25'&&t[0]==='Wave 1'&&t[1]==='Wave 25 · a hero leads it'&&/^Tower defence · Endless · wave 1 · \d+:\d\d$/.test(P),[n1,t,P]);
+  chk('a hero leads every fifth wave for good, and the wave is as big as it should be',G().td.queue.length===80-1&&/^hero_/.test(G().td.queue[G().td.queue.length-1]),G().td.queue.length)}
+ {go();const D=G().td;D.wave=400;D.next=null;D.queue=[];DDWC.fast(.1);const ore=G().players[0].ore,a=!G().over&&D.next!=null,b=sendWave();chk('no wave is the last, and the next can always be called early',a&&b>=3&&G().players[0].ore===ore+b,[G().over,D.next,b]);DDWC.fast(.1);chk('and it comes',D.wave===401&&D.queue.length>70,D.wave)}
+ {const a=fall(12),w=best(),win=document.querySelector('.result').className,b=fall(9),x=best(),c=fall(12),d=fall(14),y=best();
+  chk('the result card: waves held, a new best, or the best so far',/You held 11 waves\. A new best!/.test(a)&&/You held 8 waves\. Your best is 11\./.test(b)&&/You held 11 waves\. Your best is 11\./.test(c)&&/You held 13 waves\. A new best!/.test(d),[a,b,c,d]);
+  chk('the record is kept, and only a better run changes it',w==='11'&&x==='11'&&y==='13',[w,x,y]);
+  chk('it is not a defeat',/ENDLESS/i.test(document.querySelector('.result h1').textContent)&&win==='result win'&&![a,b].some(t=>/defeat|Infinity|undefined|NaN| of \d/i.test(t)),[win,b]);
+  const F=shareFacts();chk('the share picture says so too',F.brag==='13 waves held · Endless'&&F.out==='Endless'&&F.won,F);
+  $('go').click();chk('Play again starts another',!G().over&&G().td.level==='endless'&&G().td.wave===0&&ui.started,G().td)}
+ {localStorage.removeItem(K);const a=fall(1);chk('a run that held nothing sets no record',/You held 0 waves\./.test(a)&&!/best/.test(a)&&best()===null,[a,best()]);go();G().td.wave=40;mainMenu();chk('leaving a run sets none either',best()===null,best())}
+ {const l=[];for(const v of ['x','-3','2.5','null','1e999','[]','']){localStorage.setItem(K,v);l.push(endlessBest())}localStorage.setItem(K,'7');l.push(endlessBest());localStorage.removeItem(K);chk('a broken record reads as none',l.join()==='0,0,0,0,0,0,0,7',l)}
+ {fall(12);const w=secondWind();hideCard();ui.paused=true;DDWC.fast(13);chk('a second wind goes on with the wave that broke through',w&&!G().over&&G().td.wave===12&&G().td.queue.length>0,[w,G().td.wave]);localStorage.removeItem(K)}
+ // Towers on both sides of the last stretch wall in the spot the troops make for: they must come all the same
+ {go(1);let n=0;for(const y of [18,23])for(const x of [7,9,11,13])if(canPlace('tower',x,y)){placeBuilding('tower',0,x,y,true);n++}const k=G().ents.find(e=>e.type==='keep'),shut=!findPath(62*32,6.5*32,k.x,k.y);DDWC.fast(260);chk('Towers all round the Keep do not stop the waves at the gate',shut&&G().td.wave>=2,[n,shut,G().td.wave,G().ents.filter(e=>e.owner===1).map(e=>e.x/32|0)])}
+ {ladderLoad();ui.mode='cards';freePlay();const L=[];for(let d=20811;d<20900;d++)if(dailyPlan(d).id==='purse'){dailyBoot(d);L.push(G().td.level)}bonusStart(1);L.push(G().td.level);chk('not in the daily or the campaign’s bonus',L.length>1&&!/endless/.test(L.join()),L)}
+ mainMenu();return out}"""
+def t_endless(b, url, quick):
+    """Tower defence with no last wave: its numbers, its button, its record and its words, and that it never ends but with the Keep."""
+    pg = Page(b, url); pg.load(); rows = [('endless', n, ok, d) for n, ok, d in pg.ev(ENDLESS_JS)]; rows += extra_rows(pg, 'endless'); pg.close()
+    for size in ((393, 852), (820, 1180), (1180, 820)):
+        pg = Page(b, url, size); pg.load(); r = pg.ev("()=>{ui.mode='td';freePlay();return [...document.querySelectorAll('.starts .go')].map(x=>{const r=x.getBoundingClientRect();return [r.top|0,r.bottom|0]})}")
+        rows.append(('endless', f'all five buttons are in view without scrolling, {size[0]}x{size[1]}', len(r) == 5 and all(a >= 0 and z <= size[1] for a, z in r), str(r))); pg.close()
+    return rows, None
 def t_siege(b, url, quick):
     """The fourth tower defence strength: its numbers, its button, its name everywhere, and the three others left alone."""
     pg = Page(b, url); pg.load(); rows = [('siege', n, ok, d) for n, ok, d in pg.ev(SIEGE_JS)]; rows += extra_rows(pg, 'siege'); pg.close(); return rows, None
@@ -1142,7 +1182,7 @@ def extra_rows(pg, where, errors=True):
     return rows
 
 # ---------- running ----------
-GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music', 'art': 'gauntlet art', 'base': 'base art', 'upgrades': 'building levels', 'siege': 'siege'}
+GROUP = {'golden': 'golden', 'same': 'same seed twice', 'resume': 'save and resume', 'levels': 'every level starts', 'storage': 'broken storage', 'layout': 'layout', 'leave': 'help and leave', 'quit': 'save and quit', 'pause': 'pause page', 'scenery': 'scenery', 'clarity': 'clarity', 'tour': 'the tour', 'favours': 'favours', 'wind': 'second wind', 'share': 'share', 'daily': 'daily', 'ladder': 'ladder', 'sound': 'sound', 'music': 'music', 'art': 'gauntlet art', 'base': 'base art', 'upgrades': 'building levels', 'siege': 'siege', 'endless': 'endless'}
 def worker(args):
     from playwright.sync_api import sync_playwright
     url, jobs, golden = args; out = []
@@ -1153,7 +1193,7 @@ def worker(args):
             try:
                 rows, gold = {'golden': lambda: t_golden(b, url, *a, golden), 'same': lambda: t_same(b, url, *a), 'resume': lambda: t_resume(b, url, *a),
                               'levels': lambda: t_levels(b, url, *a), 'storage': lambda: t_storage(b, url, *a), 'layout': lambda: t_layout(b, url, *a),
-                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a), 'art': lambda: t_art(b, url, *a), 'base': lambda: t_base(b, url, *a), 'upgrades': lambda: t_upgrades(b, url, *a), 'siege': lambda: t_siege(b, url, *a)}[kind]()
+                              'leave': lambda: t_leave(b, url, *a), 'quit': lambda: t_quit(b, url, *a), 'pause': lambda: t_pause(b, url, *a), 'scenery': lambda: t_scenery(b, url, *a), 'clarity': lambda: t_clarity(b, url, *a), 'tour': lambda: t_tour(b, url, *a), 'favours': lambda: t_favours(b, url, *a), 'wind': lambda: t_wind(b, url, *a), 'share': lambda: t_share(b, url, *a), 'daily': lambda: t_daily(b, url, *a), 'ladder': lambda: t_ladder(b, url, *a), 'sound': lambda: t_sound(b, url, *a), 'music': lambda: t_music(b, url, *a), 'art': lambda: t_art(b, url, *a), 'base': lambda: t_base(b, url, *a), 'upgrades': lambda: t_upgrades(b, url, *a), 'siege': lambda: t_siege(b, url, *a), 'endless': lambda: t_endless(b, url, *a)}[kind]()
             except Exception as e:
                 rows, gold = [(GROUP[kind], str(a[0])[:60], False, 'crashed: ' + str(e).split('\n')[0][:200])], None
             out.append((rows, gold, time.time() - t0))
@@ -1197,6 +1237,7 @@ def main():
     if want('base'): jobs.append(('base', (o.quick,)))
     if want('upgrades'): jobs.append(('upgrades', (o.quick,)))
     if want('siege'): jobs.append(('siege', (o.quick,)))
+    if want('endless'): jobs.append(('endless', (o.quick,)))
     if want('clarity'): jobs.append(('clarity', (o.quick,)))
     if want('tour'): jobs.append(('tour', (o.quick,)))
     if want('favours'): jobs.append(('favours', (o.quick,)))
@@ -1205,7 +1246,7 @@ def main():
     if want('daily'): jobs.append(('daily', (o.quick,)))
     if want('ladder'): jobs.append(('ladder', (o.quick,)))
     # longest first, spread over the workers
-    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9, 'art': 5, 'base': 5, 'upgrades': 5, 'siege': 2}
+    weight = {'golden': 2, 'same': 3, 'resume': 8, 'levels': 6, 'storage': 4, 'layout': 4, 'leave': 3, 'quit': 5, 'pause': 9, 'scenery': 9, 'clarity': 6, 'tour': 4, 'favours': 2, 'wind': 3, 'share': 3, 'daily': 5, 'ladder': 3, 'sound': 9, 'music': 9, 'art': 5, 'base': 5, 'upgrades': 5, 'siege': 2, 'endless': 3}
     jobs.sort(key=lambda j: -(weight[j[0]] * (3 if j[0] == 'golden' and 'large' in j[1][0] else 1)))
     n = max(1, min(o.jobs, len(jobs))); buckets = [[] for _ in range(n)]
     for i, j in enumerate(jobs): buckets[i % n].append(j)
@@ -1224,7 +1265,7 @@ def main():
     # the table
     groups = {}
     for g, nm, ok, det in rows: groups.setdefault(g, []).append((nm, ok, det))
-    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'gauntlet art', 'base art', 'building levels', 'siege', 'sound', 'music', 'page errors', 'outside requests']
+    order = ['golden', 'same seed twice', 'save and resume', 'save and quit', 'pause page', 'every level starts', 'broken storage', 'layout', 'help and leave', 'clarity', 'the tour', 'favours', 'second wind', 'share', 'daily', 'ladder', 'scenery', 'gauntlet art', 'base art', 'building levels', 'siege', 'endless', 'sound', 'music', 'page errors', 'outside requests']
     print(f"\n{'check':<22}{'pass':>6}{'fail':>6}")
     print('-' * 34)
     for g in order:

@@ -402,7 +402,7 @@ button.tile.lock{opacity:.4}
   .wide .lvls{grid-template-columns:repeat(4,1fr)}
   .wide .lvls.six{grid-template-columns:repeat(3,1fr)}
   .wide .maps{grid-template-columns:repeat(4,1fr)}
-  .wide .starts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.wide .starts .go{margin-top:12px!important}.wide .starts.four{grid-template-columns:1fr 1fr}.wide .starts.four .go:nth-child(n+3){margin-top:0!important}
+  .wide .starts{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}.wide .starts .go{margin-top:12px!important}.wide .starts.four{grid-template-columns:1fr 1fr}.wide .starts.four .go:nth-child(n+3){margin-top:0!important}.wide .starts.four .go:nth-child(5){grid-column:1/-1}
   .wide .lvl{min-height:64px;padding:5px 10px}.wide .lvls .lvl[data-b]{grid-column:auto}
   .wide h3.cz{margin-top:8px!important}
 }
@@ -458,6 +458,7 @@ button.tile.lock{opacity:.4}
   #pgNext{min-width:0;padding:4px 1px;text-align:center}#pgNext b{font-size:11px;line-height:1.05}
   /* pages */
   #ov .modes.four{display:grid;grid-template-columns:1fr 1fr}
+  .maps.one{grid-template-columns:1fr;margin-bottom:10px}.maps.one .mapb{display:grid;grid-template-columns:112px 1fr;align-content:center;gap:2px 10px}.maps.one canvas{grid-row:1/3}.maps.one b{align-self:end}      /* tower defence has one map: lying down, it leaves room for five buttons */
   .wal{flex-wrap:wrap}.wal input{flex:1 1 100%}.wal input::placeholder{font:13px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}.wal button{flex:1}
   /* The Gauntlet on a phone: a card is its picture, name and cost; what it does is on the deck page. Shorter cards leave more of the screen to the board. */
   .pgc:not(.hero) small{display:none}.pgc{min-height:84px;height:84px;justify-content:center}
@@ -590,10 +591,17 @@ const MAPS={wildwood:{name:'Wildwood',note:'Open ground and scattered woods. Bas
             road:{name:'The Road',note:'Tower defence. Waves march down a winding road to your Keep; build in the alcoves beside it.',td:true,cliffs:true},
             deepwood:{name:'Deepwood',note:'Forest everywhere. Nobody can reach anybody until a way is chopped through.',sealed:true}};   // sealed: no open way between the bases at the start   // cliffs: rock is painted as raised ridges
 // Tower defence: waves of red troops march from the gate to your Keep. first: seconds before wave 1; gap: the building break
-// after each wave is beaten; size(n): troops in wave n; hp: extra health per wave.
+// after each wave is beaten; size(n): troops in wave n; hp: extra health per wave. Endless has no last wave: it ends when the Keep
+// falls. tough(n) and rest(n) stand for hp and gap there, and pace(n) for the 0.9 seconds between two troops at the gate. Up to wave
+// 10 it is Hard, then it grows without a ceiling; its troops stop at 80 a wave, so that a long run stays quick on a phone, and from
+// there on only their health grows.
 const TD_LEVEL={easy:{waves:10,first:75,gap:30,size:n=>2+n,hp:0.07},normal:{waves:15,first:75,gap:25,size:n=>3+Math.round(n*1.4),hp:0.09},
                 hard:{waves:20,first:75,gap:25,size:n=>3+Math.round(n*1.6),hp:0.12},
-                siege:{waves:20,first:75,gap:3,size:n=>8+Math.round(n*(1.4+0.1*n)),hp:0.23}};   // Siege: Free play only; meant to need level 2 and 3 Towers
+                siege:{waves:20,first:75,gap:3,size:n=>8+Math.round(n*(1.4+0.1*n)),hp:0.23},   // Siege: Free play only; meant to need level 2 and 3 Towers
+                endless:{waves:Infinity,first:75,size:n=>n<=10?3+Math.round(n*1.6):Math.min(80,19+4*(n-10)),
+                         tough:n=>n<=10?1+0.12*(n-1):2.08+0.25*Math.min(6,n-10)+0.06*Math.max(0,n-16)+0.03*Math.max(0,n-22)**2,
+                         rest:n=>n<10?25:n===10?12:3,pace:n=>n<=10?0.9:Math.max(0.6,0.9-0.03*(n-10))}};
+const tdEndless=()=>!!(G&&G.td&&G.td.level==='endless');
 // the waves of the match at hand: its difficulty's, or its own (the daily's, kept in the match as plain numbers)
 const tdLevel=D=>D.rules?{...D.rules,size:n=>D.rules.base+Math.round(n*D.rules.per)}:TD_LEVEL[D.level];
 // waves beaten so far; when they come by the clock, those before the oldest one still on the road
@@ -1333,20 +1341,27 @@ function tick(dt){
 
 /* Tower defence director: sends each wave's troops out of the gate one by one and keeps them marching on your Keep. Once a
    wave is beaten, a building break counts down to the next (D.next; null while a wave is out). The match is won when the
-   last wave is beaten. Troops in later waves have more health and Forge upgrades. */
+   last wave is beaten; Endless has none. Troops in later waves have more health and Forge upgrades. */
+// Sends a troop to your Keep; false if there is no way. The spot it makes for can be walled in by Towers built all round the Keep:
+// in Endless it then walks to the nearest side of the Keep instead. Elsewhere it stops, as it always has, and the wave never ends.
+function tdMarch(u,k){
+  u.order={t:'amove',x:k.x,y:k.y}; if(goTo(u,k.x,k.y)) return true;
+  if(tdEndless()) u.path=findPathAdj(u.x,u.y,k);
+  return !!u.path;
+}
 function tdTick(dt){
   const D=G.td, L=tdLevel(D), k=G.ents.find(e=>e.type==='keep'&&e.owner===0); if(!k) return;
   if(D.queue.length){
     D.spawnT-=dt;
     if(D.spawnT<=0){
-      D.spawnT=0.9;
+      D.spawnT=L.pace?L.pace(D.wave):0.9;
       const u=spawnUnit(D.queue.shift(),1,(TD_GATE.tx-0.5)*T,(TD_GATE.ty+0.5)*T+(G.rand()-.5)*T*1.6);
-      u.maxHp=Math.round(u.maxHp*(1+L.hp*(D.wave-1))*(UNIT[u.type].hero?TD_HERO_HP:1));u.hp=u.maxHp;
-      u.order={t:'amove',x:k.x,y:k.y};goTo(u,k.x,k.y);
+      u.maxHp=Math.round(u.maxHp*(L.tough?L.tough(D.wave):1+L.hp*(D.wave-1))*(UNIT[u.type].hero?TD_HERO_HP:1));u.hp=u.maxHp;
+      tdMarch(u,k);
       if(L.every){u.wave=D.wave; if(!D.queue.length&&D.wave<L.waves) D.next=G.time+L.every}      // waves by the clock: the next one does not wait for this one to be beaten
     }
   }else if(D.next==null){                         // a wave is out: when it is beaten, start the break, or win after the last
-    if(!G.ents.some(e=>e.owner===1)){if(D.wave>=L.waves){G.over={winner:0};hooks.onEvent('over',G.over);return} D.next=G.time+L.gap;hooks.onEvent('break',{n:D.wave})}
+    if(!G.ents.some(e=>e.owner===1)){if(D.wave>=L.waves){G.over={winner:0};hooks.onEvent('over',G.over);return} D.next=G.time+(L.rest?L.rest(D.wave):L.gap);hooks.onEvent('break',{n:D.wave})}
   }else if(G.time>=D.next){
     const n=++D.wave, q=[];
     for(let i=0;i<L.size(n);i++){const r=G.rand();q.push(n>=5&&r<0.2?'mage':n>=3&&r<0.5?'marksman':'warrior')}
@@ -1356,7 +1371,7 @@ function tdTick(dt){
     hooks.onEvent('wave',{n,of:L.waves});
   }
   D.t-=dt;
-  if(D.t<=0){D.t=1; for(const u of G.ents) if(u.owner===1&&u.kind==='unit'&&u.order.t==='idle'){u.order={t:'amove',x:k.x,y:k.y};if(!goTo(u,k.x,k.y))u.order={t:'idle'}}}
+  if(D.t<=0){D.t=1; for(const u of G.ents) if(u.owner===1&&u.kind==='unit'&&u.order.t==='idle'&&!tdMarch(u,k)) u.order={t:'idle'}}
 }
 // Call the next wave now, for a bonus of ore for the time saved. Returns the bonus, or -1 if a wave is still coming out.
 function sendWave(){
@@ -3778,7 +3793,7 @@ function hud(){
   $('nIdle').textContent=idle;$('nArmy').textContent=army;
   document.body.classList.toggle('wb',!!G.wb); {const t=G.wb?'Select all':'Army'; if($('tArmy').textContent!==t) $('tArmy').textContent=t} wbHud();
   if(G.td){const D=G.td,L=tdLevel(D),left=D.next==null?0:Math.max(0,Math.ceil(D.next-G.time));
-    $('bWave').style.display='';$('nWave').textContent=D.wave+'/'+L.waves;
+    $('bWave').style.display='';$('nWave').textContent=D.wave+(tdEndless()?'':'/'+L.waves);
     $('tWave').textContent=D.next==null?(D.queue.length?'Coming':'Fighting'):'Next '+((left/60)|0)+':'+String(left%60).padStart(2,'0')+' · Send'}
   else $('bWave').style.display='none';
   const sel=[]; ui.sel=ui.sel.filter(id=>{const k=known(G.byId.get(id)); if(k) sel.push(k); return !!k});   // enemies that slip into the fog drop out of the selection
@@ -3981,7 +3996,7 @@ return `<ul>
 <li><b>Building levels:</b> after a Keep upgrade, tap a Farm, Training Ground, Forge or Tower and upgrade it as far as your Keep’s tier (the Tavern at tier 3). A Farm makes room for ${U.farm.supply[1]}, then ${U.farm.supply[2]}. A Training Ground trains, and a Forge researches, ${pc(U.training.speed[1])}%, then ${pc(U.training.speed[2])}% faster. A Tower hits ${pc(U.tower.dmg[1])}% harder, then twice as hard, and stands longer. A level 3 Tavern’s heroes have ${pc(U.tavern.heroHp[2])}% more health. A building works on while it is upgraded, and its look shows its level, red’s too. Tower defence has its own prices and numbers, below. Not in The Gauntlet or The Warband.</li>
 <li><b>Fog:</b> you see only what your goblins, troops and buildings can see, and trees block the view (the Keep and Towers see over them). The AI is fogged the same way and has to find you. Black ground is unexplored; dim ground is explored but out of sight, and enemy buildings there show as you last saw them.</li>
 <li><b>Campaign:</b> ${CAMPAIGN.length} levels in ${CHAPTERS.length} chapters; each win opens the next, and each brings one new thing. A level’s army limit holds red back, not you. Your leader’s Tavern opens from level ${LEAD_FROM}, whatever the tier. Some levels have more than one red Keep: all must fall. Your idle troops walk back to where they stood after a fight. A bonus opens after levels ${andList(BONUS.map(b=>b.after))}: ${andList(BONUS.map(b=>b.name))}. Each is one match of another mode; none has to be won.</li>
-<li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves, or Siege: ${TD_LEVEL.siege.waves} far bigger waves with hardly a break, meant for upgraded Towers. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. After a Keep upgrade, a Tower there can go to level 2 and hit ${pc(V.tower.dmg[1])}% harder, and after the next to level 3 and ${pc(V.tower.dmg[2])}%; the Forge and Farms go up too. New Towers start at level 1, free ones as well. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
+<li><b>Tower defence:</b> under Free play, ${waves[0]}, ${waves[1]} or ${waves[2]} waves, or Siege: ${TD_LEVEL.siege.waves} far bigger waves with hardly a break, meant for upgraded Towers. Endless has no last wave: it starts as Hard does and grows until your Keep falls, and your best is kept on this device. They march down the road to your Keep. You have towers only (no troops), built on the grass beside the road, never on it. The Forge sharpens their arrows. After a Keep upgrade, a Tower there can go to level 2 and hit ${pc(V.tower.dmg[1])}% harder, and after the next to level 3 and ${pc(V.tower.dmg[2])}%; the Forge and Farms go up too. New Towers start at level 1, free ones as well. Kills pay ore and timber. The wave button on the left counts down the break and can call the next wave early for a bonus.</li>
 ${HELP_FAVOUR}
 ${HELP_SAVE}
 </ul>`};
@@ -4077,18 +4092,18 @@ const MINS={skirmish:{small:7,medium:9,large:9},td:{easy:21,normal:31,hard:44,si
 const mins=n=>'about '+n+' minute'+(n===1?'':'s');
 const pgMins=R=>mins(Math.max(1,Math.round((pgClock(R).len+(R&&R.firstBlood?0:15))/60)));
 const numWord=n=>['No','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen','Twenty'][n]||String(n);
-const GO_IDS=['go','go2','go3','go4'];
+const GO_IDS=['go','go2','go3','go4','go5'];
 function freePlay(){
   ui.page='free';ui.pgDeckFor=null;
-  const starts=ui.mode==='td'?Object.keys(TD_LEVEL):['easy','normal','hard'];      // Siege is for tower defence only
+  const best=endlessBest(), starts=ui.mode==='td'?Object.keys(TD_LEVEL):['easy','normal','hard'];      // Siege and Endless are for tower defence only
   showCard(`${pageHead('Free play')}
   <h2 style="margin-top:0">${ui.mode==='cards'?PG_NAME+' · '+mins(3)+' a match':ui.mode==='warband'?WB_NAME+' · '+MINS.warband[0]+' to '+MINS.warband[MINS.warband.length-1]+' minutes a mission':ui.mode==='td'?'You are blue. Red comes down the road':'You are blue, the AI is red · '+mins(MINS.skirmish[ui.size])}</h2>
   <h3 class="cz" style="margin:12px 0 6px">Mode</h3><div class="modes four"><button class="modeb" data-mode="skirmish" aria-pressed="${ui.mode!=='td'&&ui.mode!=='cards'&&ui.mode!=='warband'}">Skirmish</button><button class="modeb" data-mode="td" aria-pressed="${ui.mode==='td'}">Tower defence</button><button class="modeb" data-mode="cards" aria-pressed="${ui.mode==='cards'}">${PG_NAME}</button><button class="modeb" data-mode="warband" aria-pressed="${ui.mode==='warband'}">${WB_NAME}</button></div>
   ${ui.mode==='warband'?`<p class="note">Lead a small band of heroes and escorts across a fogged map, clear the camps on the way and destroy the enemy keep. No base and no economy: the band is all you have. Win a mission to open the next.</p>${wbListHtml()}`:
   ui.mode==='cards'?`<p class="note">A three-minute card battle on one small board. Play troops and heroes from a hand of four; they march and fight on their own. Climb the ladder: each level a different opponent, some with a twist.</p>${ladderHtml()}`:`
-  <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
+  <h3 class="cz" style="margin:12px 0 6px">Map</h3><div class="maps${ui.mode==='td'?' one':''}">${Object.keys(MAPS).filter(id=>!!MAPS[id].td===(ui.mode==='td')).map(id=>`<button class="mapb" data-map="${id}" aria-pressed="${ui.mode==='td'||id===ui.map}"><canvas width="128" height="88"></canvas><b>${MAPS[id].name}</b><span>${MAPS[id].note}</span></button>`).join('')}</div>
   ${ui.mode==='td'?'':`<h3 class="cz" style="margin:12px 0 6px">Map size</h3><div class="modes">${Object.keys(SIZES).map(k=>`<button class="modeb sizeb" data-size="${k}" aria-pressed="${k===ui.size}">${SIZES[k].name}</button>`).join('')}</div>`}
-  <div class="starts${ui.mode==='td'?' four':''}">${starts.map((l,i)=>`<button class="go" id="${GO_IDS[i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?(l==='siege'?LEVEL_NAME[l]:'Start')+' · '+TD_LEVEL[l].waves+' waves · '+mins(MINS.td[l]):'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}</div>${ui.mode==='td'?'<p class="note" id="siegeNote">Siege is the hardest. Its waves are far bigger: upgrade your Keep and your Towers.</p>':''}`}`,'training');
+  <div class="starts${ui.mode==='td'?' four':''}">${starts.map((l,i)=>`<button class="go" id="${GO_IDS[i]}" style="margin-top:${i?10:12}px${i?';background:var(--panel2);border-color:var(--line)':''}">${ui.mode==='td'?(l==='endless'?LEVEL_NAME[l]+' · '+(best?'your best: '+countOf(best,'wave'):'waves without end'):(l==='siege'?LEVEL_NAME[l]:'Start')+' · '+TD_LEVEL[l].waves+' waves · '+mins(MINS.td[l])):'Start · '+LEVEL_NAME[l]+' AI'}</button>`).join('')}</div>${ui.mode==='td'?'<p class="note" id="siegeNote">Siege is the hardest. Its waves are far bigger: upgrade your Keep and your Towers. Endless starts as Hard and grows until your Keep falls.</p>':''}`}`,'training');
   bindBack(); $('ovCard').classList.add('wide');
   const seed=()=>(Math.random()*1e6)|0;
   const pick=()=>ui.mode==='td'?'road':ui.map;
@@ -4106,6 +4121,16 @@ function freePlay(){
     b.onclick=()=>{ui.map=b.dataset.map;try{localStorage.setItem('ddwc.map',ui.map)}catch(_){}
       for(const o of document.querySelectorAll('.mapb')) o.setAttribute('aria-pressed',o===b?'true':'false')};
   }
+}
+/* Endless: the most waves ever held, on this device, under one key of its own: a number. A run counts when the Keep falls. It is
+   never a defeat: the card says how many waves were held and whether that is a new best. */
+const endlessKey='ddwc.endless';
+function endlessBest(){let n=0; try{n=Number(localStorage.getItem(endlessKey))}catch(_){} return Number.isInteger(n)&&n>0?n:0}
+function endlessEnd(e){
+  const held=tdHeld(G.td), was=endlessBest(), top=held>was; if(top) try{localStorage.setItem(endlessKey,String(held))}catch(_){}
+  hearEnd(top);
+  showResult(e,'Tower defence','You held '+countOf(held,'wave')+'.'+(top?' A new best!':was?' Your best is '+was+'.':''),'<button class="go" id="go">Play again</button><button class="go" id="go2">Main menu</button>');
+  $('go').onclick=()=>{boot(((Math.random()*1e6)|0),'endless','road');ui.started=true;hideCard()};$('go2').onclick=mainMenu;
 }
 const LIVE=HAS_DOM&&globalThis.DDWC_LIVE||null;
 try{const z=localStorage.getItem('ddwc.size');if(SIZES[z])ui.size=z}catch(_){}
@@ -4307,13 +4332,14 @@ function bindHud(){
     else if(type==='card'){}
     else if(type==='death'&&G.cards&&e.pg==='post'){}
     else if(type==='over'&&ui.camp){hearEnd(e.winner===0);campEnd(e)}
+    else if(type==='over'&&tdEndless()) endlessEnd(e);
     else if(type==='over'){const won=e.winner===0;hearEnd(won);
       showResult(e,G.td?'Tower defence':'Skirmish',G.td?(won?'You held all '+tdLevel(G.td).waves+' waves.':'Your Keep fell on wave '+G.td.wave+' of '+tdLevel(G.td).waves+'.'):won?'The red Keep has fallen.':'Your Keep has fallen.',
         `<button class="go" id="go">${won?'Play again':'Try again'}</button><button class="go" id="go2">Main menu</button>`);
       $('go').onclick=()=>{boot(((Math.random()*1e6)|0),ui.level,G.map);ui.started=true;hideCard()};$('go2').onclick=mainMenu}
     else if(type==='built'&&e.owner===0){toast(BLD[e.type].name+' complete');sfx('built',e.x,e.y)}
     else if(type==='break'){toast('Wave '+e.n+' beaten. Build before the next one');uiSfx('camp')}
-    else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+' of '+e.of+(e.n%5===0?' · a hero leads it':''));uiSfx('wave')}
+    else if(type==='wave'){toast(e.n===e.of?'Last wave!':'Wave '+e.n+(e.of<Infinity?' of '+e.of:'')+(e.n%5===0?' · a hero leads it':''));uiSfx('wave')}
     else if((type==='research'||type==='upgraded')&&e.owner===0){toast(type==='upgraded'?BLD[e.type].name+' is level '+e.lvl:'Upgrade complete');uiSfx('ready')}
     else if(type==='death'&&e.owner===0&&e.kind==='bld') toast(BLD[e.type].name+' destroyed');
     else if(type==='death'&&G.tour&&e.type==='keep'){const n=keepsOf(1).filter(k=>!k.dead).length; if(n){toast('A red Keep has fallen. '+numWord(n)+(n>1?' still stand':' still stands'));uiSfx('camp')}}
@@ -4604,7 +4630,7 @@ const BONUS=[
 ];
 ui.continueBuy=null;                  // set by the wallet's side: continueBuy(n) spends n favours on a second wind and resolves true or false
 ui.supplies={towers:0,heroSlots:1,stock:0};   // free towers in tower defence, hero slots in The Gauntlet, and favours for the other modes (stock). The wallet's side sets them and may set ui.supplySpent(n), which hears of each use
-const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',siege:'Siege',master:'Master'};
+const LEVEL_NAME={easy:'Easy',normal:'Normal',hard:'Hard',siege:'Siege',endless:'Endless',master:'Master'};
 /* Progress: {v:2, won:[level numbers], bonus:[ids], lost:{level or bonus id: losses in a row}}. A record without v is from the
    campaign of twelve levels: each old win becomes a win on every new level that teaches the same or less (CAMP_OLD, by old
    level: the new levels up to that one), and an old bonus, known by the level it came after, the same bonus now. */
@@ -4702,7 +4728,7 @@ function bonusStart(i){
    tables and from what is already won; go opens the place. */
 const DOORS={
   gauntlet:{text:()=>{const l=ladderLoad(), n=LADDER.filter(L=>!l.won.includes(L.id)).length, s=SECRETS.length-l.found.length; return `${n} more levels in ${PG_NAME}, and ${s} secrets`}, label:()=>'Enter '+PG_NAME, go:()=>{ui.mode='cards';freePlay()}},
-  gate:{text:()=>`The Road is always open: ${['easy','normal','hard'].map(l=>TD_LEVEL[l].waves).join(', ').replace(/, (\d+)$/,' or $1')} waves, or Siege, whenever you like`, label:()=>'Back to The Road', go:()=>{ui.mode='td';freePlay()}},
+  gate:{text:()=>`The Road is always open: ${['easy','normal','hard'].map(l=>TD_LEVEL[l].waves).join(', ').replace(/, (\d+)$/,' or $1')} waves, Siege or Endless, whenever you like`, label:()=>'Back to The Road', go:()=>{ui.mode='td';freePlay()}},
   warband:{text:()=>{const n=WB_MISSIONS.filter(M=>!wbLoad().won.includes(M.id)).length; return `${numWord(n)} more mission${n===1?'':'s'} for ${WB_NAME.replace('The','the')}`}, label:()=>'Lead the band', go:()=>{ui.mode='warband';freePlay()}},
   kindler:{text:()=>DOORS.gauntlet.text(), label:()=>'Enter '+PG_NAME, go:()=>{ui.mode='cards';freePlay()}},
   court:{text:()=>{const l=ladderLoad(); return climbOpen(l)?'The Endless Climb: how high can you go?':`The Endless Climb: floors without end. It opens with level ${LADDER_TIER} of ${PG_NAME}; you have won ${LADDER.filter(L=>l.won.includes(L.id)).length}`}, label:()=>climbOpen(ladderLoad())?'The Endless Climb':PG_NAME, go:()=>{ui.mode='cards';climbOpen(ladderLoad())?climbPage():freePlay()}}
@@ -5176,8 +5202,8 @@ function resultHtml(e,name,note,found,line){
     tiles=[tile({keep:'Keep',time:'At '+mmss(pgClock().len),extra:'Extra time',health:'Health',first:'First blood',held:'Red held'}[e.how]||'–','How it ended'),tile(pgCount(0)+'\u00a0–\u00a0'+pgCount(1),'Buildings left · you – red'),
       tile(t,'Match time'),tile(C.side[0].played,'Cards played'),tile(s.lost[1],'Enemy troops felled'),tile(s.lost[0],'Troops lost')];
   }else if(G.td){const L=tdLevel(G.td), held=won?L.waves:tdHeld(G.td);
-    where=MAPS[G.map].name+' · '+L.waves+' waves · '+LEVEL_NAME[G.td.level];
-    tiles=[tile(t,'Match time'),tile(held+' of '+L.waves,'Waves held'),tile(s.towers[0],'Towers built'),tile(s.lost[1],'Enemy troops felled')];
+    where=MAPS[G.map].name+(tdEndless()?'':' · '+L.waves+' waves · '+LEVEL_NAME[G.td.level]);
+    tiles=[tile(t,'Match time'),tile(held+(tdEndless()?'':' of '+L.waves),'Waves held'),tile(s.towers[0],'Towers built'),tile(s.lost[1],'Enemy troops felled')];
   }else if(G.wb){const W=G.wb, alive=W.band.filter(h=>G.byId.get(h.id));
     where=WB_NAME+' · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' map';
     tiles=[tile(t,'Match time'),tile(alive.length+' of '+W.band.length,'Heroes surviving'),tile(W.camps.filter(c=>c.cleared&&!c.goal).length+' of '+(W.camps.length-1),'Camps cleared'),
@@ -5189,8 +5215,8 @@ function resultHtml(e,name,note,found,line){
   if(G.daily) where=dailyTitle(G.daily)+' · '+dailyPlan(G.daily.day).K.what;
   const gold=won&&typeof ui.shopTotal==='number'&&Number.isFinite(ui.shopTotal)?`<p class="rgold">Gold burned in DDWC so far: <b>${Math.round(ui.shopTotal).toLocaleString('en-US')}</b></p>`:'';
   const ld=won&&lead&&HD&&lead.slot!=null?`<div class="rlead"><span class="tile" style="${tileCss(lead.slot,52)}"></span><span><small>${G.cards||G.wb?'Hero':'Leader'}</small><b>#${lead.num} · ${CLS_NAME[lead.cls]}</b></span></div>`:'';
-  return `<div class="result ${won?'win':'loss'}"><p class="rbrand cz">DDWC</p>
-    <h1 class="cz">${W<0?'Draw':won?'Victory':'Defeat'}</h1><p class="rname">${name}</p><p class="rwhere">${where}${note?'<br>'+note:''}</p>
+  return `<div class="result ${won||tdEndless()?'win':'loss'}"><p class="rbrand cz">DDWC</p>
+    <h1 class="cz">${tdEndless()?LEVEL_NAME.endless:W<0?'Draw':won?'Victory':'Defeat'}</h1><p class="rname">${name}</p><p class="rwhere">${where}${note?'<br>'+note:''}</p>
     <div class="rtiles n${tiles.length}">${tiles.join('')}</div>${line||''}${ld}${found&&found.length?`<div class="rfound">${found.map(n=>`<p>Found: <b>${n}</b></p>`).join('')}</div>`:''}${gold}<p class="rurl">${GAME_URL}</p></div>`;
 }
 // the card with this mode's buttons under it, and Hide buttons last
@@ -5223,7 +5249,7 @@ function shareFacts(){
     else if(def){const num=typeof def.id==='number'; brag=num?'Level '+def.id+' of '+LADDER.length:'A secret level'; name=def.name; nums=[left,[p.found.length+' of '+SECRETS.length,'Secrets found'],felled]}
     else{brag=(won?'Won ':e.winner<0?'Drawn ':'Lost ')+pgCount(0)+' – '+pgCount(1); name='Quick match'; nums=[left,[G.cards.side[0].played,'Cards played'],felled]}
   }else if(G.td){const L=tdLevel(G.td), held=won?L.waves:tdHeld(G.td);
-    brag=held+' of '+L.waves+' waves held'; name=B?B.name:'Tower defence'; where=bonus+(B?'Tower defence · ':'')+MAPS[G.map].name+' · '+LEVEL_NAME[G.td.level]; nums=[[s.towers[0],'Towers built'],felled];
+    brag=tdEndless()?countOf(held,'wave')+' held · '+LEVEL_NAME.endless:held+' of '+L.waves+' waves held'; name=B?B.name:'Tower defence'; where=bonus+(B?'Tower defence · ':'')+MAPS[G.map].name+' · '+LEVEL_NAME[G.td.level]; nums=[[s.towers[0],'Towers built'],felled];
   }else if(G.wb){const W=G.wb, M=wbDef(W.mission), up=W.band.filter(h=>G.byId.get(h.id)).length;
     brag='Mission '+M.id+' of '+WB_MISSIONS.length; name=M.name; where=bonus+WB_NAME; nums=[[up+' of '+W.band.length,'Heroes standing'],[W.camps.filter(c=>c.cleared&&!c.goal).length+' of '+(W.camps.length-1),'Camps cleared'],felled];
   }else{
@@ -5236,7 +5262,7 @@ function shareFacts(){
   const fav=favoursUsed(), mk=[];
   if(winds) mk.push(countOf(winds,'second wind')+inRun); if(fav) mk.push(countOf(fav,FAVOUR.name,FAVOUR.many));
   const gold=v=>typeof v==='number'&&Number.isFinite(v)?Math.floor(v):null, mine=gold(ui.shopMine), all=gold(ui.shopTotal), big=v=>v.toLocaleString('en-US');
-  return {out:e.winner<0?'Draw':won?'Victory':'Defeat',won,brag,brag2,name,where,lead:resultLead(),time,nums,marks:mk.length?'With '+mk.join(' and '):'',
+  return {out:tdEndless()?LEVEL_NAME.endless:e.winner<0?'Draw':won?'Victory':'Defeat',won:won||tdEndless(),brag,brag2,name,where,lead:resultLead(),time,nums,marks:mk.length?'With '+mk.join(' and '):'',
     mine:mine>0?big(mine)+' Gold burned':'',all:all!=null?big(all)+' Gold burned by all players':''};
 }
 // the picture itself, 1080 by 1350, big things first; every line of text shrinks to its width rather than be cut
@@ -5332,7 +5358,7 @@ function windNote(e){ui.windSnap=null; if(e.winner!==1) return; const S=ui.windS
 function showResult(e,name,note,buttons,found,line){      // line: one more sentence under the numbers (what comes next, or advice)
   const won=e.winner===0;
   const can=windCan();
-  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns${can?' rw':''}">${buttons}${can?`<button class="go" id="cWind"></button><p id="windMsg" role="status"></p>`:''}<button class="big rshare" id="rShare">Share</button></div>`,won?'square':e.winner<0?'tavern':'dungeon');
+  showCard(resultHtml(e,name,note,found,line)+`<div class="rbtns${can?' rw':''}">${buttons}${can?`<button class="go" id="cWind"></button><p id="windMsg" role="status"></p>`:''}<button class="big rshare" id="rShare">Share</button></div>`,won?'square':e.winner<0||tdEndless()?'tavern':'dungeon');
   if(can){windLabel();$('cWind').onclick=windTap}
   ui.result={e,name,match:G}; shareArt();                  // the picture's art is fetched now, so a tap can share at once
   $('rShare').onclick=shareTap;
@@ -5693,7 +5719,7 @@ function saveLabel(){
   if(G.cards) return PG_NAME+' · '+(LEVEL_NAME[G.cards.side[1].level]||'')+' opponent · '+t;
   if(G.wb){const M=wbDef(G.wb.mission);return WB_NAME+' · '+M.id+' · '+M.name+' · '+t}
   if(ui.camp&&ui.camp.kind==='level') return ui.camp.n+' · '+CAMPAIGN[ui.camp.n-1].name+' · '+t;
-  if(G.td){const L=tdLevel(G.td);return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+(G.td.level==='siege'?LEVEL_NAME.siege:L.waves+' waves'))+' · wave '+G.td.wave+' of '+L.waves+' · '+t}
+  if(G.td){const L=tdLevel(G.td);return (ui.camp&&ui.camp.kind==='bonus'?BONUS[ui.camp.i].name:'Tower defence · '+(G.td.level==='siege'||tdEndless()?LEVEL_NAME[G.td.level]:L.waves+' waves'))+' · wave '+G.td.wave+(tdEndless()?'':' of '+L.waves)+' · '+t}
   return 'Skirmish · '+MAPS[G.map].name+' · '+SIZES[G.size].name+' · '+LEVEL_NAME[ui.level]+' AI · '+t;
 }
 function saveNow(){
