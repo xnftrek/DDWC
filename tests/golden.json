@@ -23,42 +23,42 @@
  "campaign 13": {
   "end": "lost",
   "how": null,
-  "t": 1219.83,
+  "t": 1240.77,
   "units": [
-   6,
+   0,
    52
   ],
-  "fp": "fa898230ef57ab31"
+  "fp": "c21a58c9d9e6c058"
  },
  "campaign 16": {
   "end": "cap",
   "how": null,
   "t": 1500,
   "units": [
-   24,
-   24
+   22,
+   20
   ],
-  "fp": "5c9e9af8c0310bc1"
+  "fp": "dce51dc6de40d3b3"
  },
  "campaign 18": {
   "end": "lost",
   "how": null,
-  "t": 998.23,
+  "t": 842.3,
   "units": [
-   4,
+   2,
    58
   ],
-  "fp": "51cc50403f9acf42"
+  "fp": "7e9840524f140525"
  },
  "campaign 20": {
-  "end": "lost",
+  "end": "cap",
   "how": null,
-  "t": 1313.13,
+  "t": 1500,
   "units": [
-   5,
-   53
+   24,
+   46
   ],
-  "fp": "9d0bf4d9489a5cf5"
+  "fp": "a7009cc8077b9919"
  },
  "campaign 3": {
   "end": "won",

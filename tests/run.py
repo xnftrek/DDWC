@@ -1021,7 +1021,7 @@ def t_music(b, url, quick):
 
 UP_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d===undefined?'':d).slice(0,300)]),G=()=>DDWC.G;
  // written out here on purpose, not read from the game
- const COST={farm:[[50,20],[90,40]],training:[[100,50],[180,90]],forge:[[80,80],[150,150]],tower:[[70,60],[130,110]],tavern:[null,[160,140]]}, TIME={farm:[12,16],training:[20,28],forge:[20,28],tower:[16,24],tavern:[0,28]};
+ const COST={farm:[[40,10],[60,20]],training:[[80,40],[140,70]],forge:[[60,60],[110,110]],tower:[[70,60],[130,110]],tavern:[null,[140,100]]}, TIME={farm:[10,14],training:[20,28],forge:[20,28],tower:[16,24],tavern:[0,28]};
  const SK={mode:'skirmish',map:'wildwood',size:'small',level:'normal',seed:5,idle:true};
  const go=(s,hall)=>{RG.start(s||SK);const P=G().players[0];P.ore=P.timber=50000;if(hall!=null)P.up.hall=hall;return P};
  const put=(t,o)=>{const d=BLD[t],q=findSpot(o||0,d.w,d.h);return placeBuilding(t,o||0,q.tx,q.ty,true)};
@@ -1037,26 +1037,26 @@ UP_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d
  {const bad=[];for(const [n,top] of [[3,1],[9,2],[15,3]]){go({mode:'campaign',n,idle:true},2);G().players[0].up.hall=Math.min(2,G().maxTier-1);for(const t of ['farm','tower']){const b=put(t);for(let l=1;l<3;l++){b.lvl=l;b.up=null;const r=upgrade(0,b);select([b.id]);hud();const has=[...document.querySelectorAll('#cmds button')].some(x=>/Upgrade to level/.test(x.innerText));if(l+1<=top?r!==null||!has:r!=='Not in this match'||has)bad.push([n,t,l,r,has])}}}
   chk('campaign: a level\u2019s science limit holds for buildings too, and what it never reaches is not offered',!bad.length,bad)}
  {const bad=[];for(const t of TYPES)for(const to of t==='tavern'?[3]:[2,3]){const P=go(SK,2),b=put(t);if(to===3&&t!=='tavern')b.lvl=2;const o=P.ore,w=P.timber,r=upgrade(0,b),c=COST[t][to-2];if(r!==null||o-P.ore!==c[0]||w-P.timber!==c[1]||!b.up||b.up.to!==to)bad.push([t,to,r,o-P.ore,w-P.timber]);const o2=P.ore;if(upgrade(0,b)!=='Already being upgraded'||P.ore!==o2)bad.push([t,to,'twice']);const s=wait(()=>b.up);if(Math.abs(s-TIME[t][to-2])>1||b.lvl!==to||b.up)bad.push([t,to,'time',s,b.lvl])}
-  {const P=go(SK,1),b=put('farm');P.ore=49;const r=upgrade(0,b);if(r!=='Not enough resources'||P.ore!==49||b.up)bad.push(['poor',r])}
+  {const P=go(SK,1),b=put('farm');P.ore=39;const r=upgrade(0,b);if(r!=='Not enough resources'||P.ore!==39||b.up)bad.push(['poor',r])}
   {go(SK,1);const q=findSpot(0,2,2),b=placeBuilding('farm',0,q.tx,q.ty,false),r=upgrade(0,b);if(r!=='Still under construction')bad.push(['site',r])}
   chk('each upgrade costs its price once, takes its time, and is refused without the ore or on a building site',!bad.length,bad)}
  {const P=go(SK,2),a=supplyCap(0),f=put('farm'),l=[supplyCap(0)-a];f.lvl=2;l.push(supplyCap(0)-a);f.lvl=3;l.push(supplyCap(0)-a);for(let i=0;i<8;i++)put('farm').lvl=3;l.push(supplyCap(0),supplyMax(0));
-  chk('a Farm makes room for 8, 11 and 14, and the army limit still comes from the Keep',JSON.stringify(l.slice(0,3))==='[8,11,14]'&&l[3]===l[4]&&l[4]===80,l)}
+  chk('a Farm makes room for 8, 12 and 16, and the army limit still comes from the Keep',JSON.stringify(l.slice(0,3))==='[8,12,16]'&&l[3]===l[4]&&l[4]===80,l)}
  {const l=[];for(const lv of [1,2,3]){go(SK,2);const b=put('training');b.lvl=lv;put('farm');train(0,b,'warrior');l.push(wait(()=>b.queue.length))} const f=[];for(const lv of [1,2,3]){const P=go(SK,2),b=put('forge');b.lvl=lv;research(0,b,'weapons');f.push(wait(()=>b.research))}
-  const near=(a,b)=>Math.abs(a-b)<=1;chk('a Training Ground trains, and a Forge researches, 15% and 30% faster',near(l[0],13)&&near(l[1],13/1.15)&&near(l[2],13/1.3)&&l[0]>l[1]&&l[1]>l[2]&&near(f[0],30)&&near(f[1],30/1.15)&&near(f[2],30/1.3)&&f[0]>f[1]&&f[1]>f[2],[l,f])}
+  const near=(a,b)=>Math.abs(a-b)<=1;chk('a Training Ground trains, and a Forge researches, 25% and 50% faster',near(l[0],13)&&near(l[1],13/1.25)&&near(l[2],13/1.5)&&l[0]>l[1]&&l[1]>l[2]&&near(f[0],30)&&near(f[1],30/1.25)&&near(f[2],30/1.5)&&f[0]>f[1]&&f[1]>f[2],[l,f])}
  {const l=[];for(const lv of [1,2,3]){go(SK,2);const b=put('tower'),g=G();b.lvl=lv;const u=spawnUnit('warrior',1,b.x+40,b.y);u.maxHp=u.hp=9999;u.order={t:'hold'};b.cd=0;const h=u.hp;let n=0;while(u.hp===h&&n++<200)updateBuilding(b,.05);l.push(+(h-u.hp).toFixed(3))}
   go(SK,2);const b=put('tower');b.hp=200;upgrade(0,b);wait(()=>b.up);const h2=[b.hp,b.maxHp];upgrade(0,b);wait(()=>b.up);
-  chk('a Tower hits 30% and 60% harder and gains 150 and 300 health, keeping the wounds it had',Math.abs(l[1]/l[0]-1.3)<1e-9&&Math.abs(l[2]/l[0]-1.6)<1e-9&&h2[0]===350&&h2[1]===650&&b.hp===500&&b.maxHp===800,[l,h2,b.hp,b.maxHp])}
+  chk('a Tower hits half as hard again, then twice as hard, and gains 250 and 500 health, keeping the wounds it had',Math.abs(l[1]/l[0]-1.5)<1e-9&&Math.abs(l[2]/l[0]-2)<1e-9&&h2[0]===450&&h2[1]===750&&b.hp===700&&b.maxHp===1000,[l,h2,b.hp,b.maxHp])}
  {const l=[];for(const lv of [1,3]){const P=go(SK,2),b=put('tavern');put('farm');b.lvl=lv;const t=trainList(b)[0];train(0,b,t);wait(()=>b.queue.length);const h=G().ents.find(e=>e.kind==='unit'&&e.owner===0&&UNIT[e.type].hero);l.push(h?h.maxHp/UNIT[h.type].hp:0,h?h.hp===h.maxHp:0)}
   go(SK,2);const b=put('tavern');chk('a Tavern has one step, to level 3, and its heroes then have 15% more health',l[0]===1&&Math.abs(l[2]-1.15)<0.005&&l[1]&&l[3]&&bldNext(b)===3,l)}
  {go(SK,2);const b=put('training');put('farm');train(0,b,'warrior');const n0=G().ents.filter(e=>e.type==='warrior'&&e.owner===0).length,r=upgrade(0,b),t=train(0,b,'warrior'),q=b.queue.length;wait(()=>b.queue.length);const n1=G().ents.filter(e=>e.type==='warrior'&&e.owner===0).length;
-  const f=put('forge');research(0,f,'weapons');upgrade(0,f);const f2=put('forge');upgrade(0,f2);const r2=research(0,f2,'armor'),w0=G().players[0].up.weapons;wait(()=>f.research||f.up||f2.up||b.up);const t2=train(0,b,'warrior'),r3=research(0,f,'armor');
-  chk('during its upgrade a building finishes what it had begun, starts nothing new, and works again after',r===null&&t==='Training Ground is being upgraded'&&q===1&&n1===n0+1&&r2==='Forge is being upgraded'&&G().players[0].up.weapons===w0+1&&t2===null&&r3===null&&b.lvl===2&&f.lvl===2,[r,t,q,n1-n0,r2,t2,r3,b.lvl,f.lvl])}
+  const f=put('forge');upgrade(0,f);const r2=research(0,f,'weapons'),w0=G().players[0].up.weapons;wait(()=>f.research||f.up||b.up);
+  chk('a building works on while it is upgraded: it trains and researches as before',r===null&&t===null&&q===2&&n1===n0+2&&r2===null&&G().players[0].up.weapons===w0+1&&b.lvl===2&&f.lvl===2,[r,t,q,n1-n0,r2,b.lvl,f.lvl])}
  {go(SK,2);const b=put('farm'),g=G(),rand=g.rand;let n=0;g.rand=()=>{n++;return rand()};upgrade(0,b);for(let i=0;i<400;i++)updateBuilding(b,.05);g.rand=rand;const lv=b.lvl;const c=put('farm');upgrade(0,c);kill(c);RG.drive(Math.round(g.time)+20);
   chk('an upgrade uses none of the match\u2019s chance, and a building lost during one is simply lost',n===0&&lv===2&&!g.ents.includes(c)&&!g.byId.get(c.id),[n,lv])}
  {const P=go(SK,1),b=put('tower');ui.fog=false;select([b.id]);hud();const btn=()=>[...document.querySelectorAll('#cmds button')].find(x=>/Upgrade to level/.test(x.innerText)),B=btn(),tx=B?B.innerText.replace(/\s+/g,' '):'',ic=B&&B.querySelector('[data-ic]')?B.querySelector('[data-ic]').dataset.ic:'';
   const art0=bldArt(b);B&&B.click();hud();const B2=btn(),busy=B2?B2.innerText.replace(/\s+/g,' '):'',info1=document.getElementById('info').innerText;render();const bar=b.up&&b.up.prog===0;wait(()=>b.up);hud();render();const info2=document.getElementById('info').innerText.replace(/\s+/g,' '),B3=btn(),l3=B3?B3.innerText.replace(/\s+/g,' '):'';
-  chk('the Upgrade button shows the next look, the price and the bonus, starts the upgrade, and the building then shows its level',/Upgrade to level 2/.test(tx)&&/70/.test(tx)&&/60/.test(tx)&&/\+30% damage/.test(tx)&&ic==='b:tower:2'&&bar&&/Upgrading/.test(busy)&&/upgrading/.test(info1)&&art0==='tower1'&&bldArt(b)==='tower2'&&/Level 2/.test(info2)&&/Upgrade to level 3/.test(l3)&&/Needs Keep upgrade II/.test(l3),[tx,ic,busy,info1,info2,l3,bldArt(b)]);ui.fog=true}
+  chk('the Upgrade button shows the next look, the price and the bonus, starts the upgrade, and the building then shows its level',/Upgrade to level 2/.test(tx)&&/70/.test(tx)&&/60/.test(tx)&&/\+50% damage/.test(tx)&&ic==='b:tower:2'&&bar&&/Upgrading/.test(busy)&&/upgrading/.test(info1)&&art0==='tower1'&&bldArt(b)==='tower2'&&/Level 2/.test(info2)&&/Upgrade to level 3/.test(l3)&&/Needs Keep upgrade II/.test(l3),[tx,ic,busy,info1,info2,l3,bldArt(b)]);ui.fog=true}
  {go(SK,2);const e=put('farm',1),f=G().fog,see=v=>{f.vis.fill(0);if(v)for(let y=e.ty;y<e.ty+2;y++)for(let x=e.tx;x<e.tx+2;x++)f.vis[idx(x,y)]=1;render();const k=known(e);return k?(k.ghost?'g':'')+bldArt(k):null},l=[];see(1);f.mem.set(e.id,{...e,queue:[],research:null,ghost:true});l.push(see(1),see(0));e.lvl=2;l.push(see(0));l.push(see(1));e.lvl=3;l.push(see(0),see(1));
   chk('a red building in the fog keeps the level it showed when last seen',JSON.stringify(l)===JSON.stringify(['farm1','gfarm1','gfarm1','farm2','gfarm2','farm3']),l)}
  {const bad=[];for(const s of [SK,{mode:'campaign',n:16,idle:false}]){RG.start({...s,idle:false});RG.drive(400);for(const e of G().ents)if(e.kind==='bld'&&e.owner===0&&(e.lvl||e.up))bad.push([s.mode,e.type,e.owner])} chk('the scripted players never upgrade a building, so they play as they always did',!bad.length,bad)}
@@ -1068,9 +1068,9 @@ UP_JS = r"""()=>{const out=[],chk=(n,c,d)=>out.push([n,!!c,c?'':JSON.stringify(d
   bs=red('hard',2,5000,(g,bs)=>{for(const b of bs)if(b.type!=='tavern')b.lvl=3;spawnUnit('hero_warrior',1,bs[0].x,bs[0].y+40)});l.push(bs.filter(b=>b.up).map(b=>b.type+b.up.to).join());
   bs=red('hard',1,5000,(g,bs)=>{bs[0].lvl=2;bs[1].queue.push('warrior');bs[2].research={key:'weapons',prog:0,time:30}});l.push(bs.filter(b=>b.up).map(b=>b.type+b.up.to).join());
   bs=red('hard',1,5000,g=>{g.time=g.ai.L.first-5});l.push(bs.filter(b=>b.up).length);
-  chk('red upgrades one building at a time, towers first, with ore to spare and never past its tier; Easy stays a level behind; a busy building waits',JSON.stringify(l)===JSON.stringify(['tower2',1,0,0,0,'tower2','tavern3','farm2',0]),l)}
+  chk('red upgrades one building at a time, towers first, with ore to spare and never past its tier; Easy stays a level behind; a busy building is upgraded all the same',JSON.stringify(l)===JSON.stringify(['tower2',1,0,0,0,'tower2','tavern3','training2',0]),l)}
  {RG.start({...SK,level:'hard',idle:false,size:'medium',seed:7});const g=G();g.players[1].up.hall=1;g.players[1].ore=3000;g.players[1].timber=3000;g.time=g.ai.L.first+1;const t=put('tower',1);RG.drive(Math.round(g.time)+60);const bad=g.ents.filter(e=>e.kind==='bld'&&e.owner===1&&(e.lvl||1)>tierOf(1));
-  chk('in a match red\u2019s upgrade finishes, its Tower then hits harder, and nothing of red\u2019s passes its tier',t.lvl===2&&t.maxHp===650&&bldGain(t,'dmg')===1.3&&!bad.length,[t.lvl,t.maxHp,bad.length])}
+  chk('in a match red\u2019s upgrade finishes, its Tower then hits harder, and nothing of red\u2019s passes its tier',t.lvl===2&&t.maxHp===750&&bldGain(t,'dmg')===1.5&&!bad.length,[t.lvl,t.maxHp,bad.length])}
  {const bad=[];for(const s of [{mode:'td',waves:10,seed:5},{mode:'ladder',id:16,seed:5}]){RG.start(s);RG.drive(200);for(const e of G().ents)if(e.kind==='bld'&&(e.lvl||e.up))bad.push([s.mode,e.type])} chk('in tower defence and The Gauntlet nobody has a level, however long the match',!bad.length,bad)}
  mainMenu();return out}"""
 def t_upgrades(b, url, quick):
@@ -1085,7 +1085,7 @@ def t_upgrades(b, url, quick):
         pg.p.click('#rGo'); pg.p.wait_for_timeout(150); pg.ev("document.getElementById('go').click();ui.paused=true")
         now = pg.ev("DDWC.G.ents.filter(e=>e.kind==='bld'&&e.owner===0).map(e=>[e.type,e.lvl||1,e.up?[e.up.to,+e.up.prog.toFixed(4),e.up.time]:0,e.maxHp])")
         end = pg.ev("(()=>{RG.drive(40);const G=DDWC.G,t=G.ents.find(e=>e.type==='tower'&&e.owner===0);return [t.lvl,t.maxHp,supplyCap(0)]})()")
-        ok = now == was and any(r[2] for r in was) and end == [2, 650, 24]
+        ok = now == was and any(r[2] for r in was) and end == [2, 750, 26]
         rows.append((g, 'a saved match comes back with its levels and the upgrade under way, which then finishes', ok, '' if ok else f'saved {was}; resumed {now}; then {end}'))
     else: rows.append((g, 'a saved match comes back with its levels and the upgrade under way, which then finishes', False, 'no Resume on the menu'))
     rows += extra_rows(pg, g); pg.close()
