@@ -1343,10 +1343,10 @@ function tick(dt){
    wave is beaten, a building break counts down to the next (D.next; null while a wave is out). The match is won when the
    last wave is beaten; Endless has none. Troops in later waves have more health and Forge upgrades. */
 // Sends a troop to your Keep; false if there is no way. The spot it makes for can be walled in by Towers built all round the Keep:
-// in Endless it then walks to the nearest side of the Keep instead. Elsewhere it stops, as it always has, and the wave never ends.
+// it then walks to the nearest side of the Keep instead, in every strength. (Before, it stood at the gate and the wave never ended.)
 function tdMarch(u,k){
   u.order={t:'amove',x:k.x,y:k.y}; if(goTo(u,k.x,k.y)) return true;
-  if(tdEndless()) u.path=findPathAdj(u.x,u.y,k);
+  u.path=findPathAdj(u.x,u.y,k);
   return !!u.path;
 }
 function tdTick(dt){
@@ -4010,7 +4010,7 @@ function drawMapThumb(c,id){
   G=keep; setMapSize(kw,kh);
 }
 function mainMenu(){ui.windBack=null;if(ui.started&&G&&!G.over)saveClear();ui.started=false;ui.camp=null;ui.tour=null;ui.pgSel=null;ui.pgAim=null;select([]);if(ui.placing)cancelPlace();startScreen()}      // back to the start screen; a match still running is dropped, save and all
-const BUILD='2 Jan 19:19';   // stamped at release; shown on the menu page only
+const BUILD='2 Jan 19:30';   // stamped at release; shown on the menu page only
 /* The start screen is three pages and a help page, each doing one thing:
    the menu page (Resume, Campaign, Free play, Heroes & shop, Help and the leader line), Free play (modes, maps, sizes and
    the Start buttons), and Heroes & shop (the wallet box, hero grid and Gold shop that walletUi draws into, unchanged).
