@@ -82,6 +82,13 @@ code{font-size:13px;overflow-wrap:anywhere}
     <p class="ok" style="color:var(--ok)">This album is yours. Every track plays in full, and the arrow beside each one downloads it.</p>
     <p class="dim">Wallet <code id="who"></code><br>This device remembers it for 30 days. After that, or on another device, connect the same wallet again. You never pay twice.</p>
     <button class="big" id="all">Download the album</button>
+    <p class="dim" style="margin-top:14px">Downloads often do not work inside a wallet app. Open your album in Safari, Chrome or any other browser to save the files there.</p>
+    <button class="big" id="carry">Open in another browser</button>
+    <div id="carried" hidden>
+      <p class="dim" style="margin-top:12px">This is your album link. Copy it and paste it into Safari or another browser. It opens your album there for 30 days, so keep it to yourself.</p>
+      <input type="text" id="link" readonly aria-label="Your album link">
+      <button class="plain" id="copy">Copy the link</button> <button class="plain" id="share" hidden>Share…</button>
+    </div>
     <button class="plain" id="forget">Forget this device</button>
   </div>
   <div id="say" role="status" aria-live="polite"></div>
@@ -256,18 +263,47 @@ async function gold(){
   let best=null;for(const a of v){const n=BigInt(a.account.data.parsed.info.tokenAmount.amount);if(a.account.owner===TOKEN&&(!best||n>best.amount))best={address:a.pubkey,amount:n}}
   return best;
 }
+// Connect the wallet here and have it sign the free message that proves it is the visitor's
+async function prove(){
+  const p=find();
+  if(!p) throw new Error("No wallet found here. Open this page in the browser inside your wallet app, or in a desktop browser that has the wallet's extension. If you own the album already, open it in your wallet app and press \"Open in another browser\".");
+  if(!W) throw new Error('The Solana library did not load. Reload the page.');
+  let r;try{r=await p.connect()}catch(_){throw new Error('The wallet did not connect.')}
+  const w=(p.publicKey||r.publicKey).toString();
+  const message=[HEAD,'Signing this proves the wallet is yours. It is free and sends nothing.','Wallet: '+w,'Site: '+location.host,'Date: '+new Date().toISOString()].join('\n');
+  say('Sign the free message in your wallet.');
+  let s;try{s=await p.signMessage(new TextEncoder().encode(message),'utf8')}catch(_){throw new Error('Not signed. Nothing was sent.')}
+  provider=p;wallet=w;pass={message,signature:b64(s.signature||s)};return p;
+}
+const b64url=t=>btoa(t).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+// The album link: the signed message and the purchase, after the # so that it is never sent to a server as part of an address
+$('carry').onclick=async()=>{
+  if(busy||!unlocked) return; busy=true;
+  try{
+    const owner=$('who').textContent;
+    if(!pass||wallet!==owner){await prove(); if(wallet!==owner){pass=null;throw new Error('That is a different wallet from the one this album is open for.')}}
+    $('link').value=location.origin+'/album/#pass='+b64url(JSON.stringify({w:wallet,m:pass.message,s:pass.signature,t:hint()||undefined}));
+    $('carried').hidden=false;$('share').hidden=!navigator.share;say('');
+  }catch(e){say(e.message,'bad')}finally{busy=false}
+};
+$('copy').onclick=async()=>{
+  try{await navigator.clipboard.writeText($('link').value);say('Copied. Paste it into the other browser.','ok')}
+  catch(_){$('link').focus();$('link').select();say('Press and hold the link to copy it.')}
+};
+$('share').onclick=()=>{navigator.share({url:$('link').value}).catch(()=>{})};
+// Arriving with an album link
+async function arrive(){
+  if(!location.hash.startsWith('#pass=')) return false;
+  const raw=location.hash.slice(6);history.replaceState(null,'',location.pathname);
+  try{const q=JSON.parse(atob(raw.replace(/-/g,'+').replace(/_/g,'/')));wallet=q.w;pass={message:q.m,signature:q.s};
+    if(await unlock(q.t)){say('Your album is open in this browser.','ok');return true}}catch(_){}
+  wallet=null;pass=null;say('That album link did not work. Open the album in your wallet app and make a new one.','bad');return true;
+}
 $('connect').onclick=async()=>{
-  if(busy) return; const p=find();
-  if(!p){say("No wallet found here. Open this page in the browser inside your wallet app, or in a desktop browser that has the wallet's extension.",'bad');return}
-  if(!W){say('The Solana library did not load. Reload the page.','bad');return}
+  if(busy) return;
   busy=true;
   try{
-    let r;try{r=await p.connect()}catch(_){throw new Error('The wallet did not connect.')}
-    provider=p;wallet=(p.publicKey||r.publicKey).toString();
-    const message=[HEAD,'Signing this proves the wallet is yours. It is free and sends nothing.','Wallet: '+wallet,'Site: '+location.host,'Date: '+new Date().toISOString()].join('\n');
-    say('Sign the free message in your wallet.');
-    let s;try{s=await p.signMessage(new TextEncoder().encode(message),'utf8')}catch(_){throw new Error('Not signed. Nothing was sent.')}
-    pass={message,signature:b64(s.signature||s)};
+    const p=await prove();
     say('Looking for your purchase…');
     if(await unlock()) return;
     account=await gold();
@@ -284,7 +320,7 @@ $('useTx').onclick=async()=>{
   try{say('Checking…');if(!await unlock($('tx').value.trim())) say('That transaction is not a purchase of the album by this wallet.','bad')}
   catch(e){say(e.message,'bad')}finally{busy=false}
 };
-$('forget').onclick=async()=>{try{await api('lock',{})}catch(_){} setOpen(null);$('connect').hidden=false;$('buy').hidden=true;$('byHand').hidden=true;say('This device has forgotten the wallet. The album is still yours.')};
+$('forget').onclick=async()=>{try{await api('lock',{})}catch(_){} setOpen(null);$('carried').hidden=true;$('link').value='';$('connect').hidden=false;$('buy').hidden=true;$('byHand').hidden=true;say('This device has forgotten the wallet. The album is still yours.')};
 
 /* ---- the whole album as one file: the tracks are fetched here and packed, unshrunk, into a zip ---- */
 const CRC=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -384,7 +420,7 @@ $('buy').onclick=async()=>{
   finally{busy=false;$('buy').disabled=sent||unlocked}
 };
 label();
-api('status').then(s=>{if(s.unlocked)setOpen(s.wallet)}).catch(()=>{});
+arrive().then(came=>{if(!came)return api('status').then(s=>{if(s.unlocked)setOpen(s.wallet)})}).catch(()=>{});
 })();
 </script>
 </body>
